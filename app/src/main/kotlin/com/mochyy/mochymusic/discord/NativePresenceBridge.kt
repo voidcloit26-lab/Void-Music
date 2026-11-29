@@ -17,8 +17,29 @@ internal object NativePresenceBridge {
     private val _attachmentEpoch = MutableStateFlow(0L)
     val attachmentEpoch = _attachmentEpoch.asStateFlow()
 
+    // Retain no strong Activity reference: service playback outlives the UI.
+    private var engineActivity = java.lang.ref.WeakReference<Activity>(null)
+    private var nextAttachAt = 0L
+
     fun attach(activity: Activity) {
         if (!included) return
+        engineActivity = java.lang.ref.WeakReference(activity)
+        nextAttachAt = 0L
+        initialize(activity, android.os.SystemClock.elapsedRealtime())
+    }
+
+    /** Called on the main dispatcher while authorized playback needs presence. */
+    fun ensureReady(now: Long): Boolean {
+        if (!included) return false
+        if (_ready.value) return true
+        if (now < nextAttachAt) return false
+        val activity = engineActivity.get() ?: return false
+        if (activity.isDestroyed || activity.isFinishing) return false
+        return initialize(activity, now)
+    }
+
+    private fun initialize(activity: Activity, now: Long): Boolean {
+        nextAttachAt = now + 5_000L
         _ready.value = runCatching {
             val cls = Class.forName("com.discord.socialsdk.DiscordSocialSdkInit")
             val method = cls.methods.first { it.name == "setEngineActivity" &&
@@ -29,9 +50,11 @@ internal object NativePresenceBridge {
             true
         }.getOrDefault(false)
         if (_ready.value) _attachmentEpoch.value += 1L
+        return _ready.value
     }
 
     fun publish(payload: NativePresencePayload) {
+        check(ready.value)
         val first = payload.buttons.firstOrNull()
         val second = payload.buttons.getOrNull(1)
         val fields = listOf(payload.name, payload.details, payload.state, payload.largeAsset,
