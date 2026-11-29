@@ -4,6 +4,14 @@ import java.util.Properties
 import java.security.KeyStore
 import java.security.MessageDigest
 import java.net.URL
+import java.net.URI
+import java.security.KeyFactory
+import java.security.AlgorithmParameters
+import java.security.interfaces.ECPublicKey
+import java.security.spec.X509EncodedKeySpec
+import java.security.spec.ECGenParameterSpec
+import java.security.spec.ECParameterSpec
+import java.util.Base64
 
 val localProperties = Properties()
 val localPropertiesFile = rootProject.file("local.properties")
@@ -223,9 +231,9 @@ extensions.configure<ApplicationExtension> {
         if (productionGuardian) {
             fun validateOrigin(origin: String) {
                 require(origin.matches(Regex("https://[a-z0-9](?:[a-z0-9.-]{0,251}[a-z0-9])?"))) { "Expected canonical HTTPS production origin" }
-                val host = java.net.URI(origin).host ?: error("Invalid production host")
+                val host = URI(origin).host ?: error("Invalid production host")
                 require(host.contains('.') && host.split('.').all { it.isNotEmpty() && it.length <= 63 && !it.startsWith('-') && !it.endsWith('-') })
-                require(host !in listOf(java.net.URI(stageAccountOrigin).host, java.net.URI(stageBusinessOrigin).host)) {
+                require(host !in listOf(URI(stageAccountOrigin).host, URI(stageBusinessOrigin).host)) {
                     "Production must not target the staging service"
                 }
             }
@@ -236,15 +244,15 @@ extensions.configure<ApplicationExtension> {
             }
             require(clerkQaKey.matches(Regex("pk_live_[A-Za-z0-9+/=_-]{8,512}")) &&
                 System.getenv("VOID_CLERK_QA_PUBLISHABLE_KEY").isNullOrEmpty()) { "Production Clerk key required; do not supply QA key" }
-            fun p256Key(value: String): java.security.interfaces.ECPublicKey {
+            fun p256Key(value: String): ECPublicKey {
                 require(value.matches(Regex("[A-Za-z0-9_-]{64,256}")))
-                val bytes = java.util.Base64.getUrlDecoder().decode(value)
-                require(java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(bytes) == value)
-                val key = java.security.KeyFactory.getInstance("EC")
-                    .generatePublic(java.security.spec.X509EncodedKeySpec(bytes)) as java.security.interfaces.ECPublicKey
-                val expected = java.security.AlgorithmParameters.getInstance("EC").apply {
-                    init(java.security.spec.ECGenParameterSpec("secp256r1"))
-                }.getParameterSpec(java.security.spec.ECParameterSpec::class.java)
+                val bytes = Base64.getUrlDecoder().decode(value)
+                require(Base64.getUrlEncoder().withoutPadding().encodeToString(bytes) == value)
+                val key = KeyFactory.getInstance("EC")
+                    .generatePublic(X509EncodedKeySpec(bytes)) as ECPublicKey
+                val expected = AlgorithmParameters.getInstance("EC").apply {
+                    init(ECGenParameterSpec("secp256r1"))
+                }.getParameterSpec(ECParameterSpec::class.java)
                 require(key.params.curve == expected.curve && key.params.generator == expected.generator &&
                     key.params.order == expected.order && key.params.cofactor == expected.cofactor)
                 return key
