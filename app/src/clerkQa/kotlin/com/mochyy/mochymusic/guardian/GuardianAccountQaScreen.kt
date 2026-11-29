@@ -41,6 +41,7 @@ internal fun GuardianAccountQaScreen(client: GuardianAccountClient, lease: Guard
     var key by remember(client) { mutableStateOf(initialCode.takeIf { Regex("[A-Za-z0-9_-]{43}").matches(it) } ?: "") }
     var error by remember(client) { mutableStateOf("") }
     var busy by remember(client) { mutableStateOf(false) }
+    var signingOut by remember(client) { mutableStateOf(false) }
     var newRecovery by remember(client) { mutableStateOf<String?>(null) }
     var confirmRecovery by remember(client) { mutableStateOf(false) }
     var leaseVerified by remember(client) { mutableStateOf(false) }
@@ -149,9 +150,18 @@ internal fun GuardianAccountQaScreen(client: GuardianAccountClient, lease: Guard
     fun signOutAccount() {
         if (newRecovery != null) return
         run {
+            signingOut = true
             if (GuardianGate.v2Enforced) GuardianV2Runtime.clear(context.applicationContext)
-            onSignOut()
+            lease.clear()
             recognizedOwner = false
+            profile = null
+            attemptedAutoEntry = null
+            onboarding = ""
+            activationAvailable = false
+            confirmLibraryAccount = null
+            confirmRecovery = false
+            confirmAutoSync = null
+            confirmCloudRestore = null
             businessOpen = false
             showAdvanced = false
             showClaim = false
@@ -172,6 +182,9 @@ internal fun GuardianAccountQaScreen(client: GuardianAccountClient, lease: Guard
             approvedClear = null
             exportAccount = null
             expiredDataPage = false
+            // Remove all account UI and pending actions before the network request.
+            // If Clerk sign-out fails, keep this session locally locked until retry.
+            onSignOut()
         }
     }
 
@@ -210,7 +223,7 @@ internal fun GuardianAccountQaScreen(client: GuardianAccountClient, lease: Guard
     // Recovery code acknowledgement remains a one-time requirement.
     LaunchedEffect(result, busy, newRecovery, updateState, gateEntry) {
         val current = result
-        if (!busy && current !== attemptedAutoEntry && newRecovery == null && gateEntry && GuardianGate.v2Enforced &&
+        if (!signingOut && !busy && current !== attemptedAutoEntry && newRecovery == null && gateEntry && GuardianGate.v2Enforced &&
             updateState == null && current?.optString("status") == "active" &&
             GuardianLocalLibraryOwner.status(context, current.getString("account")) == LocalLibraryBinding.Status.MATCH) {
             attemptedAutoEntry = current
@@ -230,6 +243,18 @@ internal fun GuardianAccountQaScreen(client: GuardianAccountClient, lease: Guard
                 if (loaded.getString("account") == current.getString("account") && result === current) profile = loaded
             } catch (e: CancellationException) { throw e } catch (_: Exception) { /* Optional profile must not block playback. */ }
         }
+    }
+
+    if (signingOut) {
+        GuardianAccountLayout {
+            GuardianBrandHeader("Sign out", "VOID Music")
+            Text(if (busy) "Signing out securely…" else "Local access has been locked. Sign-out did not complete. Retry to finish securely.")
+            if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+            if (error.isNotEmpty()) GuardianAccountNotice(error)
+            OutlinedButton(onClick = { signOutAccount() }, enabled = !busy,
+                modifier = Modifier.fillMaxWidth()) { Text("Retry sign out") }
+        }
+        return
     }
 
     val pendingRelease = updateState
