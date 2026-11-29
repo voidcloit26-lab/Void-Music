@@ -814,6 +814,33 @@ class MusicService :
     }
 
     private var guardianBlocked = false
+    // Unlike guardianBlocked (early onCreate exit), this flag applies to a
+    // fully initialized service; onDestroy must still release every resource.
+    private var guardianPlaybackLocked = false
+
+    internal fun guardianCanPlay(): Boolean = !guardianPlaybackLocked && !guardianBlocked &&
+        com.mochyy.mochymusic.guardian.GuardianGate.isAllowed(this)
+
+    private fun lockGuardianPlayback() {
+        if (guardianPlaybackLocked || guardianBlocked) return
+        guardianPlaybackLocked = true
+        // Cancel pending queue/fade work before stopping every local player.
+        queueGeneration++
+        runCatching { transport.cancel() }
+        crossfadeTriggerJob?.cancel()
+        crossfadeJob?.cancel()
+        prefetchJob?.cancel()
+        runCatching { crossmixDirector.release() }
+        scope.cancel()
+        listOfNotNull(if (::player.isInitialized) player else null, secondaryPlayer, fadingPlayer)
+            .distinct().forEach { engine ->
+                runCatching { engine.playWhenReady = false }
+                runCatching { engine.stop() }
+            }
+        runCatching { discordPresence.update(null) }
+        runCatching { stopForeground(STOP_FOREGROUND_REMOVE) }
+        stopSelf()
+    }
 
     override fun onCreate() {
         super.onCreate()
@@ -1233,10 +1260,14 @@ class MusicService :
         // which both turn up a moment after the song starts
         scope.launch {
             com.mochyy.mochymusic.guardian.GuardianGate.watch(this@MusicService) {
-                player.pause()
-                player.stop()
-                discordPresence.update(null)
-                stopSelf()
+                lockGuardianPlayback()
+            }
+        }
+        // A network refresh can be slow or blocked behind another request.
+        // Observe explicit access changes independently of that network loop.
+        scope.launch {
+            com.mochyy.mochymusic.guardian.GuardianGate.changes.collect {
+                if (!guardianCanPlay()) lockGuardianPlayback()
             }
         }
         currentSong.collect(scope) { publishPresence() }
@@ -2101,6 +2132,7 @@ class MusicService :
         queue: Queue,
         playWhenReady: Boolean = true,
     ) {
+        if (!guardianCanPlay()) return
         if (!scope.isActive) scope = CoroutineScope(Dispatchers.Main) + Job()
 
         if (!playerInitialized.value) {
@@ -2162,6 +2194,7 @@ class MusicService :
         read: Queue.Status? = null,
         manual: List<MediaItem> = upcomingManualItems(),
     ) {
+        if (!guardianCanPlay()) return
         currentQueue = queue
         queueTitle = null
         resetQueueRunway()
@@ -3230,6 +3263,11 @@ class MusicService :
     }
 
     override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+        if (playWhenReady && !guardianCanPlay()) {
+            runCatching { player.pause() }
+            lockGuardianPlayback()
+            return
+        }
 
         if (playWhenReady && castConnectionHandler?.isCasting?.value == true) {
             player.pause()
@@ -3977,6 +4015,7 @@ class MusicService :
 
     /** Tells the Discord status what's playing; it ignores this when Discord isn't signed in or is off. */
     private fun publishPresence() {
+        if (guardianPlaybackLocked) { discordPresence.update(null); return }
         val metadata = player.currentMetadata
         val state = player.playbackState
         if (metadata == null || state == Player.STATE_IDLE || state == Player.STATE_ENDED) {
@@ -4685,7 +4724,7 @@ class MusicService :
     }
 
     override fun onBind(intent: Intent?): android.os.IBinder? =
-        if (guardianBlocked || !com.mochyy.mochymusic.guardian.GuardianGate.isAllowed(this)) null else super.onBind(intent) ?: binder
+        if (!guardianCanPlay()) null else super.onBind(intent) ?: binder
 
     override fun onTaskRemoved(rootIntent: Intent?) {
         if (guardianBlocked) { super.onTaskRemoved(rootIntent); return }
@@ -4701,11 +4740,11 @@ class MusicService :
         CarLyricsPlayer(TransportFadingPlayer(base, transport, audioPass)).also { carLyrics?.attach(it) }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaLibrarySession? =
-        if (guardianBlocked || !com.mochyy.mochymusic.guardian.GuardianGate.isAllowed(this) || !::mediaSession.isInitialized) null else mediaSession
+        if (!guardianCanPlay() || !::mediaSession.isInitialized) null else mediaSession
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (guardianBlocked || !com.mochyy.mochymusic.guardian.GuardianGate.isAllowed(this)) {
-            stopSelf()
+        if (!guardianCanPlay()) {
+            if (guardianBlocked) stopSelf() else lockGuardianPlayback()
             return START_NOT_STICKY
         }
         when (intent?.action) {
