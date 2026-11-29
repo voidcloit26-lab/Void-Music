@@ -235,10 +235,11 @@ class App : Application(), SingletonImageLoader.Factory {
             // values so the legitimate owner can resume after signing in.
             applicationScope.launch(Dispatchers.IO) {
                 combine(dataStore.data, GuardianGate.changes) { settings, _ ->
-                    if (GuardianGate.isAllowed(this@App)) listOf(
-                        settings[VisitorDataKey], settings[DataSyncIdKey],
-                        settings[InnerTubeCookieKey], settings[YtAccountIsPremiumKey]
-                    ) else null
+                    com.mochyy.mochymusic.guardian.ProviderSessionPolicy.select(
+                        GuardianGate.isAllowed(this@App), settings[VisitorDataKey],
+                        settings[DataSyncIdKey], settings[InnerTubeCookieKey],
+                        settings[YtAccountIsPremiumKey]
+                    )
                 }.distinctUntilChanged().collectLatest { values ->
                     if (values == null || !GuardianGate.isAllowed(this@App)) {
                         YouTube.cookie = null
@@ -247,16 +248,11 @@ class App : Application(), SingletonImageLoader.Factory {
                         com.mochyy.mochymusic.utils.YTPlayerUtils.accountIsPremium = null
                         return@collectLatest
                     }
-                    val dataSyncId = values[1] as? String
-                    YouTube.dataSyncId = dataSyncId?.let {
-                        it.takeIf { !it.contains("||") }
-                            ?: it.takeIf { it.endsWith("||") }?.substringBefore("||")
-                            ?: it.substringAfter("||")
-                    }
-                    YouTube.visitorData = (values[0] as? String)?.takeIf { it != "null" }
-                    runCatching { YouTube.cookie = (values[2] as? String)?.takeIf { it.isNotBlank() } }
+                    YouTube.dataSyncId = values.dataSyncId
+                    YouTube.visitorData = values.visitorData
+                    runCatching { YouTube.cookie = values.cookie }
                         .onFailure { YouTube.cookie = null }
-                    com.mochyy.mochymusic.utils.YTPlayerUtils.accountIsPremium = values[3] as? Boolean
+                    com.mochyy.mochymusic.utils.YTPlayerUtils.accountIsPremium = values.premium
                     // An in-flight lookup must not write to the old owner's
                     // settings after a session change or sign-out.
                     if (YouTube.visitorData == null && GuardianGate.isAllowed(this@App)) {
