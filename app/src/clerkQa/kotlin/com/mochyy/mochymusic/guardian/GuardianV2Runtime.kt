@@ -82,8 +82,8 @@ internal object GuardianV2Runtime {
 
     fun clear(context: Context) {
         synchronized(stateLock) { revokeLocked(context) }
-        GuardianAutomaticSync.disable()
         GuardianGate.changed()
+        GuardianAutomaticSync.disable()
     }
 
     /** Recheck under the same lock as lease publication so a stale observer
@@ -94,8 +94,8 @@ internal object GuardianV2Runtime {
             if (allowed(context)) return false
             revokeLocked(context)
         }
-        GuardianAutomaticSync.disable()
         GuardianGate.changed()
+        GuardianAutomaticSync.disable()
         return true
     }
 
