@@ -15,7 +15,7 @@ internal class GuardianBusinessQaClient(
     private val expectedSession: String
 ) {
     private val lock = Mutex()
-    private val origin = "https://void-guardian-v2-business-stage.onrender.com"
+    private val origin = com.mochyy.mochymusic.BuildConfig.VOID_V2_BUSINESS_ORIGIN
     private val allowed = setOf("summary","member","price","state","audit","codes/create","codes/list","codes/cancel","codes/history")
     private suspend fun checked() = ClerkQaBridge.currentSession().also {
         check(it.subject == expectedSubject && it.sessionId == expectedSession)
