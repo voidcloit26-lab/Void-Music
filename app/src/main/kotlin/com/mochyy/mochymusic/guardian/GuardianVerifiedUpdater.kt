@@ -86,8 +86,10 @@ internal class GuardianVerifiedUpdater(
         File(dir, "void-${release.sequence}-${release.apkSha256}.apk")
 
     suspend fun download(payload: ByteArray, signature: ByteArray, trustedNow: Long,
-                         previous: SignedGuardianPolicy.Release?, token: String, ticket: String): File =
+                         previous: SignedGuardianPolicy.Release?, token: String, ticket: String,
+                         isCurrent: () -> Boolean): File =
         withContext(Dispatchers.IO) {
+            check(isCurrent()) { "Update session changed" }
             val release = policy(payload, signature, trustedNow, previous)
             require(token.length in 1..8192 && Regex("[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+").matches(token))
             require(Regex("[A-Za-z0-9_-]{43}").matches(ticket))
@@ -106,16 +108,23 @@ internal class GuardianVerifiedUpdater(
                 connection.setRequestProperty("X-VOID-Release-Ticket", ticket)
                 connection.setRequestProperty("Accept", "application/vnd.android.package-archive")
                 connection.setRequestProperty("Accept-Encoding", "identity")
+                check(isCurrent()) { "Update session changed" }
                 check(connection.responseCode == 200)
+                check(isCurrent()) { "Update session changed" }
                 val length = connection.contentLengthLong
                 require(length == -1L || length == release.apkBytes)
                 val job = currentCoroutineContext()
                 connection.inputStream.use { input ->
                     temp.outputStream().use { out ->
-                        VerifiedApkBytes.copy(input, out, release.apkBytes, release.apkSha256) { job.ensureActive() }
+                        VerifiedApkBytes.copy(input, out, release.apkBytes, release.apkSha256) {
+                            job.ensureActive()
+                            check(isCurrent()) { "Update session changed" }
+                        }
                     }
                 }
+                check(isCurrent()) { "Update session changed" }
                 verifyArchive(temp, release)
+                check(isCurrent()) { "Update session changed" }
                 check(temp.renameTo(output))
                 output
             } finally {
@@ -128,8 +137,9 @@ internal class GuardianVerifiedUpdater(
      * Android still requires the user's approval; no silent installation.
      */
     suspend fun install(payload: ByteArray, signature: ByteArray, trustedNow: Long,
-                        previous: SignedGuardianPolicy.Release?): Boolean {
+                        previous: SignedGuardianPolicy.Release?, isCurrent: () -> Boolean): Boolean {
         val uri = withContext(Dispatchers.IO) {
+            check(isCurrent()) { "Update session changed" }
             val release = policy(payload, signature, trustedNow, previous)
             val file = target(release)
             val job = currentCoroutineContext()
@@ -137,12 +147,17 @@ internal class GuardianVerifiedUpdater(
                 VerifiedApkBytes.copy(input, object : OutputStream() {
                     override fun write(b: Int) = Unit
                     override fun write(b: ByteArray, off: Int, len: Int) = Unit
-                }, release.apkBytes, release.apkSha256) { job.ensureActive() }
+                }, release.apkBytes, release.apkSha256) {
+                    job.ensureActive()
+                    check(isCurrent()) { "Update session changed" }
+                }
             }
             verifyArchive(file, release)
+            check(isCurrent()) { "Update session changed" }
             FileProvider.getUriForFile(app, app.packageName + ".GuardianUpdateProvider", file)
         }
         return withContext(Dispatchers.Main) {
+            check(isCurrent()) { "Update session changed" }
             if (Build.VERSION.SDK_INT >= 26 && !app.packageManager.canRequestPackageInstalls()) return@withContext false
             app.startActivity(Intent(Intent.ACTION_VIEW).apply {
                 setDataAndType(uri, "application/vnd.android.package-archive")
