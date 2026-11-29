@@ -25,7 +25,9 @@ class ClerkQaActivity : ComponentActivity() {
         setContent {
             MochyTheme {
                 Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-                    if (initialized) {
+                    if (!GuardianOfficialClient.allowed(applicationContext)) {
+                        Text("This installation is not an official VOID Music release. Obtain the signed APK from VOID support.")
+                    } else if (initialized) {
                         ClerkGuardianQaHost(BuildConfig.VOID_V2_ACCOUNT_ORIGIN, intent.getBooleanExtra("VOID_GATE_ENTRY", false))
                     } else {
                         Text("Authentication is temporarily unavailable. Reopen VOID Music to retry.")
