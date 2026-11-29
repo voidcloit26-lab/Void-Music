@@ -831,6 +831,7 @@ class MusicService :
         crossfadeJob?.cancel()
         prefetchJob?.cancel()
         runCatching { crossmixDirector.release() }
+        runCatching { castConnectionHandler?.stopForGuardianLock() }
         scope.cancel()
         runCatching { mediaLibrarySessionCallback.release() }
         listOfNotNull(if (::player.isInitialized) player else null, secondaryPlayer, fadingPlayer)
@@ -1268,7 +1269,18 @@ class MusicService :
         // Observe explicit access changes independently of that network loop.
         scope.launch {
             com.mochyy.mochymusic.guardian.GuardianGate.changes.collect {
-                if (!guardianCanPlay()) lockGuardianPlayback()
+                if (!kotlinx.coroutines.withContext(Dispatchers.IO) { guardianCanPlay() }) lockGuardianPlayback()
+            }
+        }
+        if (com.mochyy.mochymusic.guardian.GuardianGate.enforced) scope.launch {
+            // Local expiry checks must continue even during a blocked network
+            // refresh or an outstanding cloud proof request.
+            while (true) {
+                if (!kotlinx.coroutines.withContext(Dispatchers.IO) { guardianCanPlay() }) {
+                    lockGuardianPlayback()
+                    break
+                }
+                kotlinx.coroutines.delay(1_000L)
             }
         }
         currentSong.collect(scope) { publishPresence() }
