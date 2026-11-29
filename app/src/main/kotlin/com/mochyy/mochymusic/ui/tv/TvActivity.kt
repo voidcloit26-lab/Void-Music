@@ -79,6 +79,14 @@ class TvActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Protected VOID currently supports the phone library only. Legacy TV profiles
+        // can select or remove a different database, so do not enter that surface.
+        if (com.mochyy.mochymusic.guardian.GuardianGate.v2Enforced) {
+            guardianBlocked = true
+            startActivity(android.content.Intent(this, com.mochyy.mochymusic.MainActivity::class.java))
+            finish()
+            return
+        }
         guardianBlocked = com.mochyy.mochymusic.guardian.GuardianGate.redirectIfLocked(this)
         if (guardianBlocked) return
         lifecycleScope.launch {
