@@ -18,7 +18,7 @@ import org.json.JSONObject
 
 /** Disconnected QA screen: no playback grant, no production payments. */
 @Composable
-internal fun GuardianAccountQaScreen(client: GuardianAccountClient, lease: GuardianQaLease, cloud: GuardianQaCloud, business: GuardianBusinessQaClient, gateEntry: Boolean, initialCode: String = "", onSignOut: suspend () -> Unit) {
+internal fun GuardianAccountQaScreen(client: GuardianAccountClient, lease: GuardianQaLease, cloud: GuardianQaCloud, business: GuardianBusinessQaClient, gateEntry: Boolean, initialCode: String = "", extended: GuardianExtendedLibraryCloud? = null, onSignOut: suspend () -> Unit) {
     val scope = rememberCoroutineScope()
     val context = androidx.compose.ui.platform.LocalContext.current
     var recognizedOwner by remember(client) { mutableStateOf(false) }
@@ -476,6 +476,14 @@ internal fun GuardianAccountQaScreen(client: GuardianAccountClient, lease: Guard
                             approvedUpdate == null && approvedRestore == null && approvedPreferences == null) {
                         Text("Enable automatic backup")
                     }
+                }
+            }
+            if (!gateEntry && extended != null && account.optBoolean("extended_library_available", false) &&
+                status in setOf("active", "expired")) {
+                key(accountId) {
+                    GuardianExtendedLibraryControls(extended, accountId,
+                        canModifyLocal = status == "active" && libraryMatches,
+                        parentBusy = busy || newRecovery != null)
                 }
             }
             if (!libraryMatches) Text("Local backup and restore require a verified library owner.")
