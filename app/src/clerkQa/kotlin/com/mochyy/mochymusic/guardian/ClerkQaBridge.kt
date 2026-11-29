@@ -173,6 +173,21 @@ internal fun ClerkGuardianQaHost(origin: String, gateEntry: Boolean = false) {
                         expectedSubject = subject, expectedSessionId = sid)
                 }
                 val context = LocalContext.current
+                // The returning-user path runs before the account screen can
+                // allocate network challenges or render membership status.
+                var checkedSavedAccess by remember(client, gateEntry) {
+                    mutableStateOf(!gateEntry || !GuardianGate.v2Enforced)
+                }
+                if (!checkedSavedAccess) {
+                    androidx.compose.runtime.LaunchedEffect(client, gateEntry) {
+                        val restored = GuardianV2Runtime.restore(context.applicationContext, subject, sid)
+                        if (restored) GuardianV2Runtime.openMusic(context)
+                        else checkedSavedAccess = true
+                    }
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator()
+                    }
+                } else {
                 val lease = remember(client, context.applicationContext) {
                     GuardianQaLease(context, client) {
                         Clerk.userFlow.value?.id == subject && Clerk.session?.id == sid
@@ -197,6 +212,7 @@ internal fun ClerkGuardianQaHost(origin: String, gateEntry: Boolean = false) {
                     lease.clear()
                     ClerkQaBridge.signOut()
                 })
+                }
             }
         }
     }
