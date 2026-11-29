@@ -319,7 +319,7 @@ internal fun GuardianAccountQaScreen(client: GuardianAccountClient, lease: Guard
                     key = ""
                     run { client.request("redeem_activation", mapOf("code" to entered)); refresh() }
                 }, enabled = !busy && Regex("[A-Za-z0-9_-]{43}").matches(key)) { Text("Redeem activation key") }
-                Text("No in-app payment. Contact support for membership assistance.")
+                Text("Planned annual membership: USD 3.99, cryptocurrency only. Paid memberships are not available yet. Contact support for activation assistance.")
             }
             if (status == "active" && GuardianGate.v2Enforced) {
                 when (libraryOwner) {
