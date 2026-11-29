@@ -33,6 +33,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import com.clerk.api.Clerk
 import com.clerk.api.network.serialization.ClerkResult
+import com.clerk.api.session.GetTokenOptions
 import com.mochyy.mochymusic.BuildConfig
 import com.mochyy.mochymusic.App
 import com.clerk.ui.auth.AuthView
@@ -59,11 +60,11 @@ internal object ClerkQaBridge {
         if (!Clerk.isInitialized.value) Clerk.initialize(context.applicationContext, publishableKey = publishableKey)
     }
 
-    suspend fun currentSession(): GuardianAccountClient.Session {
+    suspend fun currentSession(forceRefresh: Boolean = false): GuardianAccountClient.Session {
         check(Clerk.isInitialized.value)
         val subject = checkNotNull(Clerk.userFlow.value).id
         val sid = checkNotNull(Clerk.session).id
-        val token = when (val result = Clerk.auth.getToken()) {
+        val token = when (val result = Clerk.auth.getToken(GetTokenOptions(skipCache = forceRefresh))) {
             is ClerkResult.Success -> result.value
             is ClerkResult.Failure -> error("Session token unavailable")
         }
