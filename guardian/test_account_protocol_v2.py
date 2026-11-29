@@ -4,7 +4,7 @@ from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
-from guardian.account_protocol_v2 import AccountProtocol, LinkedCloudStore, message
+from guardian.account_protocol_v2 import AccountProtocol, LinkedCloudStore, message, ChallengeBusy
 from guardian.clerk_session import VerifiedSession, SessionDenied
 from guardian.device_protocol import b64, read_device_key
 from guardian.access_store import AccessDenied
@@ -79,6 +79,21 @@ class ProtocolTests(unittest.TestCase):
         with self.assertRaises(MembershipDenied):
             self.api.execute("a",self.pub,nonce,sig,"status",{})
 
+    def test_pending_challenges_are_retryable_and_do_not_replace_proofs(self):
+        from guardian.durable_challenges import DDL, DurableChallenges
+        with self.store.transaction() as db:
+            db.execute(DDL)
+        for durable in (False, True):
+            self.api.challenges = DurableChallenges(self.store, clock=lambda:self.clock) if durable else None
+            nonce,sig=self.prepare("status",{})
+            with self.assertRaises(ChallengeBusy):
+                self.api.challenge("a",self.pub,"status",{})
+            self.assertEqual(self.api.execute("a",self.pub,nonce,sig,"status",{})["status"],"unactivated")
+            with self.assertRaises(AccessDenied):
+                self.api.execute("a",self.pub,nonce,sig,"status",{})
+            with self.assertRaises(MembershipDenied):
+                self.api.challenge("a",self.other_pub,"status",{})
+
     def test_concurrent_replay(self):
         nonce,sig=self.prepare("status",{})
         def attempt(_):
@@ -105,3 +120,34 @@ class ProtocolTests(unittest.TestCase):
         self.store.set_state(self.account,"suspended")
         with self.assertRaises(MembershipDenied):
             self.call("lease",{})
+
+    def test_profile_verified_email_and_redemption_counts(self):
+        from guardian.activation_codes_v2 import ActivationCodes, DDL
+        self.api.activation_codes = ActivationCodes(self.store)
+        self.api.profile_lookup = lambda subject: {
+            "id": subject, "primary_email_address_id": "id_1",
+            "email_addresses": [{"id": "id_1", "email_address": "member@example.com",
+                                 "verification": {"status": "verified"}}]}
+        with self.store.transaction() as db:
+            db.execute(DDL)
+            for i, kind in enumerate(("annual", "renewal", "renewal")):
+                db.execute("INSERT INTO activation_codes_v2 VALUES (?,?,NULL,NULL,NULL,?,?,NULL)",
+                           (bytes([i])*32, kind, self.account, 1800000000+i))
+        self.assertEqual(self.call("profile", {}), {
+            "account": self.account, "email": "member@example.com", "total_claims": 3, "renewals": 2})
+        with self.assertRaises(MembershipDenied):
+            self.api.challenge("a", self.other_pub, "profile", {})
+        with self.assertRaises(MembershipDenied):
+            self.api.challenge("b", self.pub, "profile", {})
+
+    def test_profile_requires_verified_email_and_enabled_activation(self):
+        from guardian.activation_codes_v2 import ActivationCodes
+        with self.assertRaises(MembershipDenied):
+            self.call("profile", {})
+        self.api.activation_codes = ActivationCodes(self.store)
+        self.api.profile_lookup = lambda subject: {
+            "id": subject, "primary_email_address_id": "id_1",
+            "email_addresses": [{"id": "id_1", "email_address": "member@example.com",
+                                 "verification": {"status": "unverified"}}]}
+        with self.assertRaises(SessionDenied):
+            self.call("profile", {})

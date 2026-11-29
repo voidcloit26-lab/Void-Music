@@ -7,10 +7,13 @@ import json
 
 from guardian.access_store import AccessDenied
 from guardian.activation_api import RequestBudget
-from guardian.account_protocol_v2 import MAX_BODY
+from guardian.account_protocol_v2 import MAX_BODY, ChallengeBusy
 from guardian.clerk_session import SessionDenied
+from guardian.clerk_profile import ProfileUnavailable
 from guardian.cloud_store import RevisionConflict
 from guardian.membership_rules import MembershipDenied
+from guardian.version_gate import UpdateRequired
+from guardian.stage_release_registry import ReleaseUnavailable
 
 ROUTES = {
     "/v2/challenge": {"public_key","action","body"},
@@ -83,12 +86,20 @@ class AccountAPI:
                 raise ValueError("invalid body")
             method=self.protocol.challenge if path=="/v2/challenge" else self.protocol.execute
             result=method(auth[7:],**data)
+        except ReleaseUnavailable:
+            return reply("503 Service Unavailable",{"error":"release_policy_unavailable"})
+        except ProfileUnavailable:
+            return reply("503 Service Unavailable",{"error":"identity_verification_unavailable"})
         except SessionDenied:
             return reply("401 Unauthorized",{"error":"invalid_session"})
+        except ChallengeBusy:
+            return reply("429 Too Many Requests",{"error":"retry_later"})
         except (AccessDenied,MembershipDenied):
             return reply("403 Forbidden",{"error":"access_denied"})
         except RevisionConflict:
             return reply("409 Conflict",{"error":"revision_conflict"})
+        except UpdateRequired:
+            return reply("426 Upgrade Required",{"error":"update_required"})
         except (ValueError,UnicodeError,RecursionError):
             return reply("400 Bad Request",{"error":"invalid_request"})
         except Exception:

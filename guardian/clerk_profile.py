@@ -2,9 +2,15 @@
 Never expose the backend secret to the Android app or follow HTTP redirects.
 """
 import json
+import logging
+from urllib.error import HTTPError
 import re
 from urllib.request import Request, build_opener, HTTPRedirectHandler
 from guardian.clerk_session import SessionDenied
+
+class ProfileUnavailable(RuntimeError):
+    """Backend identity lookup failed; this does not invalidate the user's JWT."""
+
 
 class NoRedirect(HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
@@ -21,7 +27,8 @@ class ClerkProfileLookup:
         if not isinstance(subject,str) or not re.fullmatch(r"user_[A-Za-z0-9]{1,120}",subject):
             raise SessionDenied("invalid subject")
         request=Request("https://api.clerk.com/v1/users/"+subject,
-                        headers={"Authorization":"Bearer "+self._secret,"Accept":"application/json"})
+                        headers={"Authorization":"Bearer "+self._secret,"Accept":"application/json",
+                                 "Clerk-API-Version":"2026-08-20","User-Agent":"VOID-Guardian/2.0"})
         try:
             with self._opener.open(request,timeout=8) as response:
                 if response.status!=200 or response.headers.get_content_type()!="application/json":
@@ -32,8 +39,31 @@ class ClerkProfileLookup:
                 profile=json.loads(raw)
                 if not isinstance(profile,dict) or profile.get("id")!=subject:
                     raise ValueError("profile mismatch")
-        except Exception:
-            raise SessionDenied("identity verification unavailable") from None
+        except HTTPError as exc:
+            # Record status only: never log credentials, user identifiers, URLs or response bodies.
+            reason = "unknown"
+            response_kind = "unknown"
+            try:
+                raw = exc.read(16385)
+                prefix = raw.lstrip()[:32].lower()
+                response_kind = "json" if prefix.startswith(b"{") else "html" if prefix.startswith(b"<") else "other"
+                if len(raw) <= 16384:
+                    errors = json.loads(raw).get("errors", [])
+                    if isinstance(errors, list):
+                        codes = {item.get("code") for item in errors if isinstance(item, dict) and isinstance(item.get("code"), str)}
+                        for allowed in ("secret_key_ip_not_allowed", "authentication_invalid", "authorization_invalid", "resource_not_found"):
+                            if allowed in codes:
+                                reason = allowed
+                                break
+            except Exception:
+                pass
+            finally:
+                exc.close()
+            logging.getLogger(__name__).warning("Clerk profile lookup HTTP status=%s reason=%s response_kind=%s", exc.code, reason, response_kind)
+            raise ProfileUnavailable("identity verification unavailable") from None
+        except Exception as exc:
+            logging.getLogger(__name__).warning("Clerk profile lookup failed (%s)", type(exc).__name__)
+            raise ProfileUnavailable("identity verification unavailable") from None
         return profile
 
 def verified_primary_email(subject, profile):
