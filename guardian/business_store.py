@@ -9,6 +9,7 @@ import re
 import secrets
 import sqlite3
 from guardian.identity_store import IdentityStore
+from guardian.clerk_profile import ProfileUnavailable
 from guardian.membership_rules import Membership, MembershipDenied, grant
 
 DDL = """
@@ -16,7 +17,7 @@ CREATE TABLE IF NOT EXISTS business_settings_v2 (
     singleton INTEGER PRIMARY KEY CHECK(singleton=1),
     usd_cents INTEGER NOT NULL CHECK(usd_cents BETWEEN 1 AND 1000000)
 );
-INSERT INTO business_settings_v2 VALUES (1,500) ON CONFLICT(singleton) DO NOTHING;
+INSERT INTO business_settings_v2 VALUES (1,399) ON CONFLICT(singleton) DO NOTHING;
 CREATE TABLE IF NOT EXISTS business_audit_v2 (
     id INTEGER PRIMARY KEY,
     actor TEXT NOT NULL,
@@ -52,6 +53,9 @@ class BusinessStore(IdentityStore):
             now=self._now()
             if actor!=self.owner_id or type(auth_time) is not int or not 0<=now-auth_time<=300:
                 raise BusinessDenied("owner authorization required")
+        except ProfileUnavailable:
+            # Identity service outages must never grant access or force a false MFA prompt.
+            raise
         except Exception as exc:
             raise BusinessDenied("owner authorization required") from exc
         return actor
