@@ -307,17 +307,22 @@ class MainActivity : ComponentActivity() {
     private var introPlays = false
     private var rootGlassState: GlassState? = null
 
+    private var musicServiceBound = false
+    private var musicBindingGeneration = 0L
     private val serviceConnection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
-            if (service is MusicBinder) {
+            if (musicServiceBound && service is MusicBinder && service.service.guardianCanPlay()) {
                 try {
                     connectTo(service)
                     Timber.tag("MainActivity").d("PlayerConnection created successfully")
                 } catch (e: Exception) {
                     Timber.tag("MainActivity").e(e, "Failed to create PlayerConnection")
 
+                    val generation = musicBindingGeneration
                     lifecycleScope.launch {
                         delay(500)
+                        if (!musicServiceBound || generation != musicBindingGeneration ||
+                            !service.service.guardianCanPlay()) return@launch
                         try {
                             connectTo(service)
                         } catch (e2: Exception) {
@@ -329,6 +334,7 @@ class MainActivity : ComponentActivity() {
         }
 
         override fun onServiceDisconnected(name: ComponentName?) {
+            musicBindingGeneration++
             com.mochyy.mochymusic.link.LinkPlayer.release(playerConnection)
             playerConnection?.dispose()
             playerConnection = null
@@ -365,7 +371,8 @@ class MainActivity : ComponentActivity() {
             }
         }
 
-        bindService(
+        musicBindingGeneration++
+        musicServiceBound = bindService(
             Intent(this, MusicService::class.java),
             serviceConnection,
             BIND_AUTO_CREATE
@@ -381,7 +388,11 @@ class MainActivity : ComponentActivity() {
         // drop the recorded backdrop display list and idle video players while the window is hidden
         rootGlassState?.discard()
         com.mochyy.mochymusic.ui.player.video.YouTubeVideoSessions.releaseIdle()
-        unbindService(serviceConnection)
+        musicBindingGeneration++
+        if (musicServiceBound) {
+            musicServiceBound = false
+            unbindService(serviceConnection)
+        }
         super.onStop()
     }
 
