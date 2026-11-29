@@ -15,6 +15,8 @@ internal object VerifiedApkBytes {
         while (true) {
             checkCancelled()
             val n = input.read(buffer)
+            // A blocking read can return after the initiating session was revoked.
+            checkCancelled()
             if (n < 0) break
             require(n > 0 && n.toLong() <= size - count) { "Unexpected APK length" }
             digest.update(buffer, 0, n)
@@ -26,5 +28,6 @@ internal object VerifiedApkBytes {
         require(MessageDigest.isEqual(actual.toByteArray(Charsets.US_ASCII), sha256.toByteArray(Charsets.US_ASCII))) {
             "APK digest mismatch"
         }
+        checkCancelled()
     }
 }
