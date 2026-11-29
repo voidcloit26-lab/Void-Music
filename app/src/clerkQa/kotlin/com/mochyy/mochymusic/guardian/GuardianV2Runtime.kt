@@ -120,7 +120,7 @@ internal object GuardianV2Runtime {
                         // A short-lived token or proof challenge can expire while
                         // the request is in flight. Only retry this read-like
                         // lease operation; never retry activation or mutations.
-                        if (e.status !in setOf(401, 403)) throw e
+                        if (!GuardianRefreshPolicy.retryOnce(e.status)) throw e
                         delay(350L)
                         check(synchronized(stateLock) { generation == startGeneration && current(b) })
                         GuardianStableUpdate.lease(context,client)
@@ -147,7 +147,7 @@ internal object GuardianV2Runtime {
                     saved
                 } catch(e:CancellationException){throw e}
                 catch(e:GuardianAccountClient.RequestFailed){
-                    if(e.status in listOf(401,403,426)) {
+                    if(GuardianRefreshPolicy.invalidateLease(e.status)) {
                         val invalidated = synchronized(stateLock) {
                             if (generation != startGeneration) false
                             else { revokeLocked(context); true }
