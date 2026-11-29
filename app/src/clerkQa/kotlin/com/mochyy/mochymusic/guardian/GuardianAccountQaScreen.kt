@@ -478,9 +478,10 @@ internal fun GuardianAccountQaScreen(client: GuardianAccountClient, lease: Guard
                     }
                 }
             }
-            if (!gateEntry && extended != null && account.optBoolean("extended_library_available", false) &&
+            if ((!gateEntry || (status == "expired" && expiredDataPage)) &&
+                extended != null && account.optBoolean("extended_library_available", false) &&
                 status in setOf("active", "expired")) {
-                key(accountId) {
+                androidx.compose.runtime.key(accountId) {
                     GuardianExtendedLibraryControls(extended, accountId,
                         canModifyLocal = status == "active" && libraryMatches,
                         parentBusy = busy || newRecovery != null)
