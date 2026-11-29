@@ -34,7 +34,7 @@ Current architecture has an install-wide Hilt Room singleton, singleton Media3 c
 - [x] Signed extended protocol regression suite added; separate from old baseline counts.
 - [ ] Run real SQLite extended-store and signed-protocol tests; run disposable PostgreSQL schema, grant and concurrent transaction tests.
 - [ ] Android Room restore, unavailable provider, private collisions, idempotence, account switch, expired privacy screens. Listening events restored; aggregate play counters not restored by this implementation.
-- [ ] Extended data export and automatic extended sync policy; user consent mandatory.
+- [ ] Extended data export (IMPLEMENTED; integration pending) and automatic extended sync policy (pending); user consent mandatory.
 - [ ] Offline downloads play with valid authorization and survive supported update. No cloud audio upload.
 
 ## 4. Discord and app experience
@@ -55,6 +55,20 @@ Current architecture has an install-wide Hilt Room singleton, singleton Media3 c
 - [ ] Resolve failures, re-run relevant tests; require reports rather than green claims.
 - [ ] Only then generate one permanent-signed release APK and check signer, package/version, SHA-256, archive contents, upgrade/install/recovery.
 - [ ] Physical device acceptance before private distribution. No VOID Bot, MARS, or unrelated production changes.
+
+## V4 storage/privacy hardening checkpoint
+
+- [x] Read source for the default Room database, DataStore singleton, Media3 cache paths/index, local owner marker, device key and manifest entry points; confirmed shared storage boundaries. Exhaustive inventory remains pending.
+- [x] Source guards committed: protected TV entry redirects to phone UI, legacy TV profile deletion blocked, old unscoped storage cleanup deferred. No existing data deleted.
+- [x] Source guards committed: legacy custom car library screen disabled; standard media-service entitlement checks unchanged. Legacy third-party full archive upload/restore stopped before archive I/O. Existing third-party backups remain untouched.
+- [x] Extended metadata export implementation: reviewed exact revision, current session, document picker, explicit history warning, no audio or credentials. Active/expired access retained.
+- [x] Re-ran existing exact-source smoke JARs: restore/merge 14/14 and Discord retry 12/12; matching three Git blob hashes. Rechecked original ZIP CRC.
+- [ ] Compile and test new Android guards/export, including expired account export, cancellation, account changes and file errors.
+- [ ] Full multi-account namespace and key implementation remains incomplete. Legacy TV/custom-car features intentionally restricted in protected phone builds, and old storage leftovers may occupy disk until safely reviewed.
+- [ ] Restore UI and third-party legacy backup UI review; no automatic legacy backup re-enabled without account isolation.
+- [ ] Production/staging migrations and final release remain blocked on integrated reports and authorized configuration.
+
+Latest source checkpoint before this checklist update: 8078b4831b08872f602d992402f8d0c2067a2b09.
 
 ## Current handoff
 V4 application branch: feat/extended-library-v4-20261128. Source through e520edf1a5d31dfc1b217a6434bc78fd4f69acc1 includes signed-protocol test addition and expired-member extended privacy access. No new migration, live deployment, or APK. Previous report-only builder remains pinned to V3. Never treat isolated smoke checks as full integration. Update checklist with exact source, evidence, failures and pending gates each development round.
