@@ -15,10 +15,13 @@ import java.security.KeyFactory
 import java.security.spec.X509EncodedKeySpec
 
 /** Explicitly gated staging runtime. No V1 fallback. A process restart requires
- * an online authenticated lease refresh; device reboot also invalidates time.
+ * a restored Clerk session and a valid encrypted device lease. A reboot
+ * invalidates the monotonic time anchor and still requires online verification.
  */
 internal object GuardianV2Runtime {
-    private data class Binding(val subject:String,val session:String,val account:String)
+    private data class Binding(val subject:String,val session:String,val account:String) {
+        fun cached() = GuardianLeaseCache.SessionBinding(account, subject, session)
+    }
     @Volatile private var binding: Binding? = null
     private val mutex = Mutex()
     private val stateLock = Any()
@@ -37,7 +40,27 @@ internal object GuardianV2Runtime {
 
     fun allowed(context:Context):Boolean = synchronized(stateLock) {
         val b=binding ?: return@synchronized false
-        runCatching { current(b) && GuardianLocalLibraryOwner.status(context, b.account) == LocalLibraryBinding.Status.MATCH && cache(context).active(b.account) }.getOrDefault(false)
+        runCatching { current(b) && GuardianLocalLibraryOwner.status(context, b.account) == LocalLibraryBinding.Status.MATCH && cache(context).active(b.account, b.cached()) }.getOrDefault(false)
+    }
+
+    /** Restore only an existing, verified, session-bound same-install lease.
+     * Never claim an unowned library or issue a new lease during local restore. */
+    suspend fun restore(context: Context, subject: String, session: String): Boolean = mutex.withLock {
+        withContext(Dispatchers.IO) {
+            val restored = synchronized(stateLock) {
+                if (!Clerk.isInitialized.value || Clerk.userFlow.value?.id != subject || Clerk.session?.id != session)
+                    return@synchronized null
+                val account = cache(context).restoreAccount(subject, session) ?: return@synchronized null
+                val candidate = Binding(subject, session, account)
+                if (!current(candidate) || GuardianLocalLibraryOwner.status(context, account) != LocalLibraryBinding.Status.MATCH)
+                    return@synchronized null
+                binding = candidate
+                candidate
+            } ?: return@withContext false
+            GuardianGate.changed()
+            resumeAutomaticSync(context.applicationContext, restored)
+            allowed(context)
+        }
     }
 
     /** Returns an internal account ID only for the current authorized session. */
@@ -91,8 +114,8 @@ internal object GuardianV2Runtime {
                     val epoch=JSONObject(String(payload,Charsets.US_ASCII)).getLong("issued_at")
                     val saved=synchronized(stateLock) {
                         if(generation!=startGeneration || !current(b)) return@synchronized false
-                        if(!lease.saveFresh(payload,sig,account,epoch,anchor)) return@synchronized false
-                        if (!lease.active(account) || !GuardianLocalLibraryOwner.claim(context, account, confirmLocalLibrary)) {
+                        if(!lease.saveFresh(payload,sig,account,epoch,anchor,b.cached())) return@synchronized false
+                        if (!lease.active(account,b.cached()) || !GuardianLocalLibraryOwner.claim(context, account, confirmLocalLibrary)) {
                             lease.clear(); return@synchronized false
                         }
                         binding=b
