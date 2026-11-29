@@ -64,10 +64,19 @@ internal object NativePresenceBridge {
             payload.kind.discordType, payload.startMs ?: 0L, payload.endMs ?: 0L)
     }
 
+    fun recreate(): Boolean {
+        if (!ready.value) return false
+        return runCatching { recreateNative(); true }.getOrElse {
+            _ready.value = false
+            false
+        }
+    }
+
     fun clear() { if (ready.value) clearNative() }
     fun tick(): Int = if (ready.value) tickNative() else 0
 
     private external fun initNative()
+    private external fun recreateNative()
     private external fun publishNative(fields: Array<ByteArray>, kind: Int, startMs: Long, endMs: Long)
     private external fun clearNative()
     private external fun tickNative(): Int
