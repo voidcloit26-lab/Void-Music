@@ -307,21 +307,25 @@ class MainActivity : ComponentActivity() {
     private var introPlays = false
     private var rootGlassState: GlassState? = null
 
-    private var musicServiceBound = false
+    private var serviceConnection: ServiceConnection? = null
     private var musicBindingGeneration = 0L
-    private val serviceConnection = object : ServiceConnection {
-        override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
-            if (musicServiceBound && service is MusicBinder && service.service.guardianCanPlay()) {
+
+    private fun bindMusicService() {
+        if (serviceConnection != null || guardianBlocked ||
+            !com.mochyy.mochymusic.guardian.GuardianGate.isAllowed(this)) return
+        val connection = object : ServiceConnection {
+            override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
+                if (serviceConnection !== this || service !is MusicBinder ||
+                    !service.service.guardianCanPlay()) return
+                val generation = ++musicBindingGeneration
                 try {
                     connectTo(service)
-                    Timber.tag("MainActivity").d("PlayerConnection created successfully")
                 } catch (e: Exception) {
                     Timber.tag("MainActivity").e(e, "Failed to create PlayerConnection")
-
-                    val generation = musicBindingGeneration
+                    val activeConnection = this
                     lifecycleScope.launch {
                         delay(500)
-                        if (!musicServiceBound || generation != musicBindingGeneration ||
+                        if (serviceConnection !== activeConnection || generation != musicBindingGeneration ||
                             !service.service.guardianCanPlay()) return@launch
                         try {
                             connectTo(service)
@@ -331,14 +335,56 @@ class MainActivity : ComponentActivity() {
                     }
                 }
             }
-        }
 
-        override fun onServiceDisconnected(name: ComponentName?) {
-            musicBindingGeneration++
-            com.mochyy.mochymusic.link.LinkPlayer.release(playerConnection)
-            playerConnection?.dispose()
-            playerConnection = null
+            override fun onServiceDisconnected(name: ComponentName?) {
+                if (serviceConnection === this) clearPlayerConnection()
+            }
+
+            override fun onBindingDied(name: ComponentName?) {
+                if (serviceConnection !== this) return
+                unbindMusicService()
+                clearPlayerConnection()
+                val generation = musicBindingGeneration
+                lifecycleScope.launch {
+                    delay(500)
+                    if (generation == musicBindingGeneration && serviceConnection == null &&
+                        lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED))
+                        bindMusicService()
+                }
+            }
+
+            override fun onNullBinding(name: ComponentName?) {
+                if (serviceConnection !== this) return
+                unbindMusicService()
+                clearPlayerConnection()
+            }
         }
+        serviceConnection = connection
+        musicBindingGeneration++
+        try {
+            if (!bindService(Intent(this, MusicService::class.java), connection, BIND_AUTO_CREATE)) {
+                unbindMusicService()
+                clearPlayerConnection()
+            }
+        } catch (e: Exception) {
+            unbindMusicService()
+            clearPlayerConnection()
+            Timber.tag("MainActivity").e(e, "Unable to bind playback service")
+        }
+    }
+
+    private fun unbindMusicService() {
+        musicBindingGeneration++
+        val connection = serviceConnection ?: return
+        serviceConnection = null
+        runCatching { unbindService(connection) }
+    }
+
+    private fun clearPlayerConnection() {
+        musicBindingGeneration++
+        com.mochyy.mochymusic.link.LinkPlayer.release(playerConnection)
+        playerConnection?.dispose()
+        playerConnection = null
     }
 
     // each return to the app binds again, release the connection it replaces or its listener and poller keep running
@@ -371,12 +417,7 @@ class MainActivity : ComponentActivity() {
             }
         }
 
-        musicBindingGeneration++
-        musicServiceBound = bindService(
-            Intent(this, MusicService::class.java),
-            serviceConnection,
-            BIND_AUTO_CREATE
-        )
+        bindMusicService()
     }
 
     override fun onStop() {
@@ -388,11 +429,7 @@ class MainActivity : ComponentActivity() {
         // drop the recorded backdrop display list and idle video players while the window is hidden
         rootGlassState?.discard()
         com.mochyy.mochymusic.ui.player.video.YouTubeVideoSessions.releaseIdle()
-        musicBindingGeneration++
-        if (musicServiceBound) {
-            musicServiceBound = false
-            unbindService(serviceConnection)
-        }
+        unbindMusicService()
         super.onStop()
     }
 
@@ -406,8 +443,7 @@ class MainActivity : ComponentActivity() {
             isFinishing
         ) {
             stopService(Intent(this, MusicService::class.java))
-            // onStop already unbound serviceConnection, so guard against a double unbind aborting cleanup below
-            runCatching { unbindService(serviceConnection) }
+            unbindMusicService()
         }
         rootGlassState?.discard()
         rootGlassState = null
