@@ -29,6 +29,10 @@ from guardian.release_policy import verify_policy
 from guardian.release_download import DownloadUnavailable
 
 
+class ChallengeBusy(AccessDenied):
+    """Temporary challenge allocation failure, not an entitlement denial."""
+
+
 class LinkedCloudStore(ExternalIdentityStore, CloudStore):
     """SQLite-only composition; one identity and cloud database."""
 
@@ -135,7 +139,7 @@ class AccountProtocol:
                 nonce = self.challenges.issue(scope, fingerprint, lambda n: message(
                     n, fingerprint, session.session_id, session.subject, action, body))
             except ChallengeDenied as exc:
-                raise AccessDenied("challenge unavailable") from exc
+                raise ChallengeBusy("challenge unavailable") from exc
             return {"nonce": nonce, "expires_in": 60}
         nonce = secrets.token_urlsafe(32)
         signed = message(nonce, fingerprint, session.session_id, session.subject, action, body)
@@ -143,9 +147,9 @@ class AccountProtocol:
             now = self.clock()
             self.pending = {n: p for n, p in self.pending.items() if p[1] > now}
             if len(self.pending) >= self.max_pending:
-                raise AccessDenied("try again later")
+                raise ChallengeBusy("try again later")
             if any(p[2] == fingerprint for p in self.pending.values()):
-                raise AccessDenied("challenge already pending")
+                raise ChallengeBusy("challenge already pending")
             self.pending[nonce] = (signed, now+60, fingerprint)
         return {"nonce": nonce, "expires_in": 60}
 
