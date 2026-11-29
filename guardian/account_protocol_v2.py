@@ -295,6 +295,8 @@ class AccountProtocol:
                       "status": member.status(now) if member else "unactivated"}
             if self.activation_codes is not None:
                 result["server_time"] = now
+            if self.extended_library is not None:
+                result["extended_library_available"] = True
             return result
         if action == "redeem_free":
             result = self.store.redeem(account, fingerprint, body["code"])
