@@ -3644,6 +3644,12 @@ class MusicService :
             failStream()
             return
         }
+        // Connectivity failures are handled before provider fallback or cache
+        // eviction. Neither can repair an unavailable network.
+        if (!onPhone && (isNetworkRelatedError(error) || !isNetworkConnected.value)) {
+            waitOnNetworkError()
+            return
+        }
         val mediaId = player.currentMediaItem?.mediaId
         Timber.tag(TAG).w(error, "Player error occurred for $mediaId: errorCode=${error.errorCode}, message=${error.message}, causes=${generateSequence<Throwable>(error) { it.cause }.joinToString(" <- ") { it.javaClass.simpleName + ":" + it.message }}")
         reportException(error)
@@ -3668,12 +3674,6 @@ class MusicService :
             return
         }
 
-        // Network loss is not evidence of corrupted bytes. Retain offline downloads
-        // and cached content; wait for connectivity without evicting a song.
-        if (!onPhone && (isNetworkRelatedError(error) || !isNetworkConnected.value)) {
-            waitOnNetworkError()
-            return
-        }
         if (mediaId != null && !onPhone) {
             performAggressiveCacheClear(mediaId)
         }
