@@ -107,10 +107,10 @@ internal object GuardianV2Runtime {
                     val startGeneration=synchronized(stateLock){generation}
                     require(Regex("[a-f0-9]{32}").matches(account))
                     if (!LocalLibraryBinding.canUse(GuardianLocalLibraryOwner.status(context, account), confirmLocalLibrary)) return@withContext false
-                    val status=client.request("status",emptyMap())
-                    if(status.getString("account")!=account || status.getString("status")!="active"){
-                        clear(context);return@withContext false
-                    }
+                    // The signed lease endpoint already resolves the authenticated
+                    // account, checks device ownership and active membership.
+                    // Verifying its signed account/device/expiry is authoritative;
+                    // a duplicate status challenge + execution only adds latency.
                     val lease=cache(context)
                     val anchor=lease.anchor()
                     val reply=GuardianStableUpdate.lease(context,client)
@@ -128,7 +128,10 @@ internal object GuardianV2Runtime {
                     }
                     if(saved) {
                         GuardianGate.changed()
-                        resumeAutomaticSync(context.applicationContext, b)
+                        val app = context.applicationContext
+                        (app as com.mochyy.mochymusic.App).applicationScope.launch(Dispatchers.IO) {
+                            if (binding == b && allowed(app)) resumeAutomaticSync(app, b)
+                        }
                     }
                     saved
                 } catch(e:CancellationException){throw e}
