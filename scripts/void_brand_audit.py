@@ -65,6 +65,18 @@ for relative, forbidden in kotlin_cases.items():
         if token in content:
             errors.append(f"Hardcoded former UI name {token!r} in {relative}")
 
+# The removed Discord Gateway/token instructions are obsolete for native presence.
+# Keep the canonical current description and reject legacy localized overrides
+# until a reviewed translation of the current notice is provided.
+base_discord = (english / "strings.xml").read_text(encoding="utf-8")
+discord_notice = re.search(r'<string\s+name="discord_information"[^>]*>([\s\S]*?)</string>', base_discord)
+if not discord_notice or "native Discord integration" not in discord_notice.group(1) or "KizzyRPC" in discord_notice.group(1):
+    errors.append("Current native Discord disclosure missing or obsolete")
+for path in (ROOT / "app/src/main/res").glob("values-*/*.xml"):
+    source = path.read_text(encoding="utf-8")
+    if re.search(r'<string\b[^>]*\bname="discord_information"[^>]*>', source):
+        errors.append(f"Unreviewed localized Discord disclosure: {path.relative_to(ROOT)}")
+
 locale_files = list((ROOT / "app/src/main/res").glob("values-*/*.xml"))
 unmigrated = sum(bool(brand.search(p.read_text(encoding="utf-8"))) for p in locale_files)
 if unmigrated:
