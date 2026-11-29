@@ -161,5 +161,13 @@ Latest source checkpoint before this checklist update: 8078b4831b08872f602d99240
 - [ ] Apply actual staging migrations only after target authorization and runtime compatibility review; no migrations executed against live Neon.
 
 
+## Release candidate lease-cache performance follow-up
+
+- [x] Gate runtime reuses a single synchronized GuardianLeaseCache instead of constructing the key/cache on each check.
+- [x] Short-lived memo only after decrypting and validating signed lease; bound to exact account, Clerk session, current app installation, boot counter and signed expiry. Memo window strictly under five seconds; save, restore and clear invalidate it. QA lease behavior unchanged. Current owner and Clerk identity still checked independently. Out-of-band file/key changes may be detected on the next disk verification (within five seconds); explicit runtime revocation clears immediately.
+- [x] Exact-source isolated Kotlin checks: 16 boundary assertions and 5,002 simulated time-point assertions, all passed. VerifiedLeaseWindow Git blob ed9016828bc292f17199c454131d949bc9d21753; LeaseClock blob 2452e412a7ac804a3a4eac8cb47483c7e6d85575. Four JUnit regression methods committed.
+- [ ] Integrated Android compilation, test suite and physical startup/playback verification. No measured latency improvement claimed. Add VerifiedLeaseWindowTest to required report suite when next candidate is pinned.
+- [ ] Render connector currently has no selected workspace. User must explicitly confirm My Workspace (tea-dbmvlkjm8hqs73bi16og) before service inspection; no Render change made. Production backend/Clerk credentials and target isolation remain unresolved.
+
 ## Current handoff
-Verified V4: ba1869b0cd92d31a38c3b7fda17931f26a82486e on qa/void-v4-verified-20261129; original V4 branch and builder remain unchanged. Candidate branch feat/void-v4-release-candidate-20261129 contains later update, vault, namespace and production-client configuration source. Latest implementation checkpoint 824356995e342988478b1723822c0d03aed68b39. No live migration, production deployment, final APK or device acceptance yet. Full multi-account integration remains open; single-owner gate retained.
+Verified V4: ba1869b0cd92d31a38c3b7fda17931f26a82486e on qa/void-v4-verified-20261129; original V4 branch and builder remain unchanged. Candidate branch feat/void-v4-release-candidate-20261129 contains later update, vault, namespace and production-client configuration source. Latest implementation checkpoint 5e144082bc23690081b213a3060ac53c10375356. No live migration, production deployment, final APK or device acceptance yet. Full multi-account integration remains open; single-owner gate retained.
