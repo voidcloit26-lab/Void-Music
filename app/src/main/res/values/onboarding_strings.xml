@@ -5,14 +5,16 @@
     <string name="onb_next_lower">next</string>
     <string name="onb_done">Done</string>
     <string name="onb_close">Close</string>
-    <string name="onb_go_back">hell nah, go back</string>
+    <string name="onb_go_back">Go back</string>
     <string name="onb_yes">Yes!</string>
     <string name="onb_skip">Skip</string>
     <string name="onb_stop">Stop</string>
     <string name="onb_selected">Selected</string>
 
     <!-- welcome -->
-    <string name="onb_welcome_title">Welcome to\nmochy!</string>
+    <string name="void_welcome_tagline">Your music. Your space.</string>
+    <string name="void_welcome_continue">Continue</string>
+    <string name="onb_welcome_title">Welcome to VOID Music</string>
     <string name="onb_welcome_subtitle">A way to listen and own your\nmusic, differently.</string>
 
     <!-- photo cropper -->
@@ -109,7 +111,7 @@
 
     <!-- profile -->
     <string name="onb_profile_title">Let\'s create your profile!</string>
-    <string name="onb_never_store">VOID Music will never store your data online!</string>
+    <string name="onb_never_store">Your local profile stays on this device. Optional account and cloud features are managed separately.</string>
     <string name="onb_username_prompt">what\'s your username?</string>
     <string name="onb_username_hint">username</string>
     <string name="onb_set_photo">Set a profile picture here!</string>
