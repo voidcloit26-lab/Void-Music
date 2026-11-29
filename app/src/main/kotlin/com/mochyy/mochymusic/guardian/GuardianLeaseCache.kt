@@ -28,6 +28,8 @@ internal class GuardianLeaseCache(context: Context, private val publicKey: Publi
     private val alias = "void_guardian_lease_cache_v2_$namespace"
     data class Anchor(val elapsedMs: Long, val boot: Int)
     data class SessionBinding(val account: String, val subject: String, val session: String)
+    private data class Memo(val binding: SessionBinding, val installedAt: Long, val window: VerifiedLeaseWindow)
+    private var memo: Memo? = null
 
     @Suppress("DEPRECATION")
     private fun installedAt(): Long = app.packageManager.getPackageInfo(app.packageName, 0).lastUpdateTime
@@ -62,6 +64,7 @@ internal class GuardianLeaseCache(context: Context, private val publicKey: Publi
     @Synchronized
     fun saveFresh(payload: ByteArray, signature: ByteArray, account: String,
                   serverEpoch: Long, requestStart: Anchor, binding: SessionBinding? = null): Boolean = runCatching {
+        memo = null
         require((namespace == "gate") == (binding != null))
         if (binding != null) {
             require(binding.account == account && Regex("user_[A-Za-z0-9]{1,120}").matches(binding.subject) &&
@@ -104,21 +107,36 @@ internal class GuardianLeaseCache(context: Context, private val publicKey: Publi
         return JSONObject(String(cipher.doFinal(bytes.copyOfRange(12, bytes.size)), Charsets.UTF_8))
     }
 
-    private fun verify(body: JSONObject, account: String): Boolean {
+    private fun verify(body: JSONObject, account: String, binding: SessionBinding? = null): Boolean {
         val now = anchor()
         val epoch = body.getLong("epoch")
         val trustedNow = LeaseClock.now(epoch, body.getLong("elapsed"), body.getInt("boot"),
             now.elapsedMs, now.boot)
-        return SignedGuardianPolicy.lease(decode(body.getString("payload")), decode(body.getString("signature")),
-            publicKey, account, DeviceEntitlement.fingerprint(), trustedNow, epoch).issuedAt == epoch
+        val lease = SignedGuardianPolicy.lease(decode(body.getString("payload")), decode(body.getString("signature")),
+            publicKey, account, DeviceEntitlement.fingerprint(), trustedNow, epoch)
+        require(lease.issuedAt == epoch)
+        if (binding != null && namespace == "gate") {
+            memo = Memo(binding, body.getLong("installed_at"), VerifiedLeaseWindow(
+                epoch, body.getLong("elapsed"), body.getInt("boot"), lease.expiresAt, now.elapsedMs))
+        }
+        return true
     }
 
     @Synchronized
     fun active(account: String, binding: SessionBinding? = null): Boolean = runCatching {
-        val body = readBody()
         require((namespace == "gate") == (binding != null))
-        if (binding != null) require(binding.account == account && matches(body, binding))
-        verify(body, account)
+        if (binding != null) {
+            require(binding.account == account)
+            val cached = memo
+            if (cached != null && cached.binding == binding && cached.installedAt == installedAt()) {
+                val now = anchor()
+                if (cached.window.usable(now.elapsedMs, now.boot)) return@runCatching true
+            }
+        }
+        memo = null
+        val body = readBody()
+        if (binding != null) require(matches(body, binding))
+        verify(body, account, binding)
     }.getOrDefault(false)
 
     private fun matches(body: JSONObject, binding: SessionBinding): Boolean =
@@ -128,13 +146,15 @@ internal class GuardianLeaseCache(context: Context, private val publicKey: Publi
     @Synchronized
     fun restoreAccount(subject: String, session: String): String? = runCatching {
         require(namespace == "gate")
+        memo = null
         val body = readBody()
         val account = body.getString("account")
         require(Regex("[a-f0-9]{32}").matches(account))
-        require(matches(body, SessionBinding(account, subject, session)) && verify(body, account))
+        val binding = SessionBinding(account, subject, session)
+        require(matches(body, binding) && verify(body, account, binding))
         account
     }.getOrNull()
 
     @Synchronized
-    fun clear() { storage.delete() }
+    fun clear() { memo = null; storage.delete() }
 }
