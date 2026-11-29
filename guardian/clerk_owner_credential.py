@@ -4,6 +4,7 @@ import logging
 
 _log = logging.getLogger(__name__)
 from guardian.business_store import BusinessDenied
+from guardian.clerk_profile import ProfileUnavailable
 
 class ClerkOwnerCredential:
     def __init__(self, verifier, policy, lookup, *, clock=time.time):
@@ -32,6 +33,9 @@ class ClerkOwnerCredential:
             stage = "profile_authorization"
             owner=self.policy.authorize(session,profile)
             return owner,auth_time
+        except ProfileUnavailable:
+            _log.warning("Guardian owner credential unavailable: stage=%s", stage)
+            raise
         except Exception:
             _log.warning("Guardian owner credential denied: stage=%s", stage)
             raise BusinessDenied("owner authorization required") from None
