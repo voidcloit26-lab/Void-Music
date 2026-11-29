@@ -1,5 +1,7 @@
 package com.mochyy.mochymusic.guardian
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -16,13 +18,16 @@ internal fun GuardianExtendedLibraryControls(
     parentBusy: Boolean,
 ) {
     val scope = rememberCoroutineScope()
+    val context = androidx.compose.ui.platform.LocalContext.current.applicationContext
     var busy by remember(cloud, account) { mutableStateOf(false) }
     var includeHistory by remember(cloud, account) { mutableStateOf(false) }
     var message by remember(cloud, account) { mutableStateOf("") }
     var save by remember(cloud, account) { mutableStateOf<GuardianExtendedLibraryCloud.WritePreview?>(null) }
     var restore by remember(cloud, account) { mutableStateOf<GuardianExtendedLibraryCloud.RestorePreview?>(null) }
     var clear by remember(cloud, account) { mutableStateOf<GuardianExtendedLibraryCloud.ClearPreview?>(null) }
-    val idle = !parentBusy && !busy && save == null && restore == null && clear == null
+    var export by remember(cloud, account) { mutableStateOf<GuardianExtendedLibraryCloud.Remote?>(null) }
+    var exporting by remember(cloud, account) { mutableStateOf<GuardianExtendedLibraryCloud.Remote?>(null) }
+    val idle = !parentBusy && !busy && save == null && restore == null && clear == null && export == null && exporting == null
 
     fun perform(action: suspend () -> Unit) {
         if (parentBusy || busy) return
@@ -40,6 +45,13 @@ internal fun GuardianExtendedLibraryControls(
         }
     }
 
+    val exportDocument = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { destination ->
+        val approved = exporting
+        exporting = null
+        if (destination != null && approved != null && approved.account == account) {
+            perform { cloud.writeExport(context, destination, approved); message = "Extended cloud metadata exported." }
+        }
+    }
     HorizontalDivider(Modifier.padding(vertical = 8.dp))
     Text("Albums, artists & listening history", style = MaterialTheme.typography.titleSmall)
     Text("Only supported public music metadata is saved. Downloads and private files stay on your device.",
@@ -51,6 +63,11 @@ internal fun GuardianExtendedLibraryControls(
         else "${snapshot.albums.size} albums, ${snapshot.artists.size} artists, " +
             (snapshot.history?.let { "${it.size} listening events" } ?: "no saved history")
     } }, enabled = idle, modifier = Modifier.fillMaxWidth()) { Text("Inspect extended backup") }
+    OutlinedButton(onClick = { perform {
+        val remote = cloud.inspect(account)
+        if (remote.snapshot == null) message = "No extended backup to export."
+        else export = remote
+    } }, enabled = idle, modifier = Modifier.fillMaxWidth()) { Text("Review extended data export") }
     if (canModifyLocal) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Checkbox(checked = includeHistory, onCheckedChange = { includeHistory = it }, enabled = idle)
@@ -74,6 +91,19 @@ internal fun GuardianExtendedLibraryControls(
     if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
     if (message.isNotEmpty()) Text(message, style = MaterialTheme.typography.bodySmall)
 
+    export?.let { approved ->
+        val snapshot = requireNotNull(approved.snapshot)
+        AlertDialog(onDismissRequest = { export = null },
+            title = { Text("Export extended cloud data?") },
+            text = { Text("Your selected JSON file will contain ${snapshot.albums.size} albums, ${snapshot.artists.size} artists and ${snapshot.history?.size ?: 0} listening events. Listening history may be private; choose a safe location. No credentials or audio are included.") },
+            confirmButton = { TextButton(onClick = {
+                export = null
+                exporting = approved
+                try { exportDocument.launch("void-music-extended-library.json") }
+                catch (_: Exception) { exporting = null; message = "Could not open the document picker." }
+            }, enabled = !busy && !parentBusy) { Text("Choose export file") } },
+            dismissButton = { TextButton(onClick = { export = null }) { Text("Cancel") } })
+    }
     save?.let { approved ->
         AlertDialog(onDismissRequest = { save = null },
             title = { Text("Save extended backup?") },
