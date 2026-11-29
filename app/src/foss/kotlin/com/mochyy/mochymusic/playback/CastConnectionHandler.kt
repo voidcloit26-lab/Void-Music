@@ -281,6 +281,23 @@ class CastConnectionHandler(
 
     fun navigateToMediaIfInQueue(mediaId: String): Boolean = false
 
+    // The service scope is about to be cancelled. Stop the receiver on an
+    // independent cleanup scope, not a job that dies with the player.
+    fun stopForGuardianLock() {
+        loadJob?.cancel()
+        watchJob?.cancel()
+        positionJob?.cancel()
+        val last = renderer
+        renderer = null
+        if (mediaProxyInit) mediaProxy.stop()
+        _isCasting.value = false
+        _isConnecting.value = false
+        _castIsPlaying.value = false
+        if (last != null) CoroutineScope(Dispatchers.IO).launch {
+            runCatching { last.close(stopPlayback = true) }
+        }
+    }
+
     fun release() {
         discovery.release()
         loadJob?.cancel()
