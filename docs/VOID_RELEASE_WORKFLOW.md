@@ -105,5 +105,14 @@ Latest source checkpoint before this checklist update: 8078b4831b08872f602d99240
 - [ ] Android integration and server testing of consent, cancellation, session replacement, cloud clear, conflict and lost acknowledgments. In-flight already accepted requests cannot be undone by disabling; review stale clear previews before retry.
 - [ ] Full account switching, production authorization, mandatory update and final device acceptance remain open.
 
+## Staging schema safety checkpoint
+
+- [x] Read-only inspection of the existing Neon staging database: 15 existing tables; schema and accounts_v2 table owned by guardian_v2_stage_owner; both runtime and business roles have no superuser, role/database creation, RLS bypass, schema CREATE or database CREATE privileges.
+- [x] V3 collective and V4 extended migration SQL now verifies exact database and migration role, owner-controlled schema and accounts table, and qualifies target relations/grants. Existing staging schema unchanged.
+- [x] Added disposable SQL regression for permitted collective/extended writes, restricted grants, public access, denied account rewrites/deletes. Run exact migrations twice and negative target tests in separate local PostgreSQL database during preflight.
+- [x] Re-executed prior isolated Kotlin smoke JARs: extended sync 16/16, restore 14/14, RPC retry 12/12; 42/42 assertions passed. These do not verify Android integration.
+- [ ] Execute full report-only preflight before applying staging migrations. No migration or production deployment approved by these read-only checks.
+- [ ] Full multi-account storage isolation still requires namespace selection before singleton initialization, distinct key/device semantics, and tests; keep single-owner guard.
+
 ## Current handoff
-V4 application branch: feat/extended-library-v4-20261128. Last implementation checkpoint b2e992274b3ed31fc953df36150493a2514b4c09. Separate V4 report-only builder branch qa/void-music-v4-report-20261129; verify exact source pin before use. Previous V3 builder remains unchanged. No live deployment, migration, new APK, or completed V4 integration run. Never treat isolated smoke checks as full integration.
+V4 application branch: feat/extended-library-v4-20261128. Last implementation checkpoint 1c0ecf3bb48bf19774077349551269d84be74496. Separate V4 report-only builder branch qa/void-music-v4-report-20261129; verify exact source pin before use. Previous V3 builder remains unchanged. No live deployment, migration, new APK, or completed V4 integration run. Never treat isolated smoke checks as full integration.
