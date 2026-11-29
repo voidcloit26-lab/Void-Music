@@ -2,6 +2,7 @@ import io
 import json
 import unittest
 from guardian.account_api_v2 import AccountAPI
+from guardian.account_protocol_v2 import ChallengeBusy
 from guardian.clerk_session import SessionDenied
 from guardian.cloud_store import RevisionConflict
 from guardian.membership_rules import MembershipDenied
@@ -10,6 +11,8 @@ class FakeProtocol:
     def challenge(self,token,**data):
         if token=="bad":
             raise SessionDenied("secret")
+        if token=="busy":
+            raise ChallengeBusy("private challenge detail")
         if token=="denied":
             raise MembershipDenied("secret")
         return {"nonce":"test"}
@@ -50,6 +53,13 @@ class ApiTests(unittest.TestCase):
             self.assertNotIn("secret",str(data))
         raw=json.dumps({**self.data,"nonce":"n","signature":"s"}).encode()
         self.assertTrue(self.call(path="/v2/execute",raw=raw)[0].startswith("409"))
+
+    def test_challenge_busy_is_retryable_without_disclosing_details(self):
+        status,headers,body=self.call(token="busy")
+        self.assertEqual(status,"429 Too Many Requests")
+        self.assertEqual(headers["Retry-After"],"60")
+        self.assertEqual(body,{"error":"retry_later"})
+        self.assertEqual(self.call(token="denied")[0],"403 Forbidden")
 
     def test_reject_malformed_and_oversize(self):
         for raw in (b'{"body":{},"body":{},"action":"status","public_key":"x"}',

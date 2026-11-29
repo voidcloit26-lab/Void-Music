@@ -7,7 +7,7 @@ import json
 
 from guardian.access_store import AccessDenied
 from guardian.activation_api import RequestBudget
-from guardian.account_protocol_v2 import MAX_BODY
+from guardian.account_protocol_v2 import MAX_BODY, ChallengeBusy
 from guardian.clerk_session import SessionDenied
 from guardian.clerk_profile import ProfileUnavailable
 from guardian.cloud_store import RevisionConflict
@@ -92,6 +92,8 @@ class AccountAPI:
             return reply("503 Service Unavailable",{"error":"identity_verification_unavailable"})
         except SessionDenied:
             return reply("401 Unauthorized",{"error":"invalid_session"})
+        except ChallengeBusy:
+            return reply("429 Too Many Requests",{"error":"retry_later"})
         except (AccessDenied,MembershipDenied):
             return reply("403 Forbidden",{"error":"access_denied"})
         except RevisionConflict:

@@ -29,6 +29,10 @@ from guardian.release_policy import verify_policy
 from guardian.release_download import DownloadUnavailable
 
 
+class ChallengeBusy(AccessDenied):
+    """Temporary challenge allocation failure, not an entitlement denial."""
+
+
 class LinkedCloudStore(ExternalIdentityStore, CloudStore):
     """SQLite-only composition; one identity and cloud database."""
 
@@ -44,11 +48,16 @@ ACTIONS = {
     "lease": set(),
     "lease_versioned": {"version_code", "signer_sha256"},
     "status": set(),
+    "profile": set(),
     "redeem_free": {"code"},
     "cloud_read": set(),
     "cloud_write": {"revision", "library"},
     "backup_for_upgrade": {"revision", "library"},
     "cloud_clear": {"revision"},
+    "extended_read": set(),
+    "extended_write": {"revision", "library"},
+    "extended_clear": {"revision"},
+    "extended_history_clear": {"revision"},
     "release_policy": set(),
     "release_download": {"sequence"},
 }
@@ -85,7 +94,7 @@ def message(nonce, fingerprint, session_id, subject, action, body):
 
 
 class AccountProtocol:
-    def __init__(self, store, verifier, *, clock=time.monotonic, max_pending=1024, lease_key=None, challenges=None, activation_codes=None, profile_lookup=None, owner_bootstrap=None, release_registry=None, require_activation=False, version_gate=None, download_tickets=None):
+    def __init__(self, store, verifier, *, clock=time.monotonic, max_pending=1024, lease_key=None, challenges=None, activation_codes=None, profile_lookup=None, owner_bootstrap=None, release_registry=None, require_activation=False, version_gate=None, download_tickets=None, extended_library=None):
         self.store, self.verifier, self.clock = store, verifier, clock
         self.lease_key = lease_key
         self.challenges = challenges
@@ -95,6 +104,9 @@ class AccountProtocol:
         self.release_registry = release_registry
         self.version_gate = version_gate
         self.download_tickets = download_tickets
+        self.extended_library = extended_library
+        if extended_library is not None and extended_library.identity is not store:
+            raise ValueError("extended library must use the authenticated identity store")
         self.require_activation = require_activation is True
         self.max_pending = max_pending
         self.pending = {}
@@ -104,6 +116,8 @@ class AccountProtocol:
         session = self.verifier.verify(token)
         _, fingerprint = read_device_key(public_key)
         canonical_body(action, body)
+        if action.startswith("extended_") and self.extended_library is None:
+            raise MembershipDenied("extended library disabled")
         if self.version_gate is not None and action == "lease":
             raise UpdateRequired("legacy lease protocol disabled")
         if action == "lease_versioned" and self.version_gate is None:
@@ -125,7 +139,7 @@ class AccountProtocol:
                 nonce = self.challenges.issue(scope, fingerprint, lambda n: message(
                     n, fingerprint, session.session_id, session.subject, action, body))
             except ChallengeDenied as exc:
-                raise AccessDenied("challenge unavailable") from exc
+                raise ChallengeBusy("challenge unavailable") from exc
             return {"nonce": nonce, "expires_in": 60}
         nonce = secrets.token_urlsafe(32)
         signed = message(nonce, fingerprint, session.session_id, session.subject, action, body)
@@ -133,9 +147,9 @@ class AccountProtocol:
             now = self.clock()
             self.pending = {n: p for n, p in self.pending.items() if p[1] > now}
             if len(self.pending) >= self.max_pending:
-                raise AccessDenied("try again later")
+                raise ChallengeBusy("try again later")
             if any(p[2] == fingerprint for p in self.pending.values()):
-                raise AccessDenied("challenge already pending")
+                raise ChallengeBusy("challenge already pending")
             self.pending[nonce] = (signed, now+60, fingerprint)
         return {"nonce": nonce, "expires_in": 60}
 
@@ -261,6 +275,23 @@ class AccountProtocol:
             payload, signature = issue_lease(member, account, fingerprint, now, self.lease_key,
                                              max_seconds=max_seconds)
             return {"payload": b64(payload), "signature": b64(signature)}
+        if action == "profile":
+            if self.profile_lookup is None or self.activation_codes is None:
+                raise MembershipDenied("profile unavailable")
+            email = verified_primary_email(session.subject, self.profile_lookup(session.subject))
+            with self.store.transaction() as db:
+                self.store._require_device(db, account, self.store._device(fingerprint))
+                rows = db.execute(
+                    "SELECT kind, COUNT(*) FROM activation_codes_v2 WHERE redeemed_account=? AND redeemed_at IS NOT NULL GROUP BY kind",
+                    (account,)).fetchall()
+                collective_rows = db.execute(
+                    "SELECT c.kind, COUNT(*) FROM collective_redemptions_v3 r JOIN collective_codes_v3 c ON c.digest=r.digest WHERE r.account=? GROUP BY c.kind",
+                    (account,)).fetchall() if self.activation_codes.collective else []
+            counts = {kind: int(count) for kind, count in rows}
+            for kind, count in collective_rows:
+                counts[kind] = counts.get(kind, 0) + int(count)
+            return {"account": account, "email": email, "total_claims": sum(counts.values()),
+                    "renewals": counts.get("renewal", 0)}
         if action == "status":
             member = self.store.membership(account, fingerprint)
             now = self.store._now()
@@ -268,10 +299,24 @@ class AccountProtocol:
                       "status": member.status(now) if member else "unactivated"}
             if self.activation_codes is not None:
                 result["server_time"] = now
+            if self.extended_library is not None:
+                result["extended_library_available"] = True
             return result
         if action == "redeem_free":
             result = self.store.redeem(account, fingerprint, body["code"])
             return {"membership": asdict(result)}
+        if action.startswith("extended_"):
+            if self.extended_library is None:
+                raise MembershipDenied("extended library disabled")
+            if action == "extended_read":
+                revision, library = self.extended_library.read(account, fingerprint)
+                return {"revision": revision, "library": library}
+            if action == "extended_write":
+                return {"revision": self.extended_library.write(account, fingerprint, body["revision"], body["library"])}
+            if action == "extended_clear":
+                return {"revision": self.extended_library.clear(account, fingerprint, body["revision"])}
+            if action == "extended_history_clear":
+                return {"revision": self.extended_library.clear_history(account, fingerprint, body["revision"])}
         if action == "cloud_read":
             revision, library = self.store.read_library(account, fingerprint)
             return {"revision": revision, "library": library}
