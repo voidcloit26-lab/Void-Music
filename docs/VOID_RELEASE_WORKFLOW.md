@@ -169,5 +169,13 @@ Latest source checkpoint before this checklist update: 8078b4831b08872f602d99240
 - [ ] Integrated Android compilation, test suite and physical startup/playback verification. No measured latency improvement claimed. Add VerifiedLeaseWindowTest to required report suite when next candidate is pinned.
 - [ ] Render connector currently has no selected workspace. User must explicitly confirm My Workspace (tea-dbmvlkjm8hqs73bi16og) before service inspection; no Render change made. Production backend/Clerk credentials and target isolation remain unresolved.
 
+## Discord disclosure cleanup
+
+- [x] Corrected the base English Discord notice to describe optional native presence and official profile authorization, not legacy Gateway/token extraction.
+- [x] Reviewed 55 locale strings.xml paths; one (Khmer) does not exist and its actual mochy_strings.xml has no matching notice. Removed one obsolete override from each of 37 locale files, with no other lines changed per Git comparison. These locales use the accurate base English notice until new translations are reviewed.
+- [x] Branding audit now rejects reintroduced unreviewed localized discord_information overrides. GPL attribution and internal compatibility identifiers preserved.
+- [ ] Execute complete resource/branding audit and Android compile. The prior 148-file legacy notice is not proof of remaining visible branding; full locale review still pending. No claim that all translations are migrated.
+- [ ] Current source still requires actual integrated verification, production readiness and complete account isolation.
+
 ## Current handoff
 Verified V4: ba1869b0cd92d31a38c3b7fda17931f26a82486e on qa/void-v4-verified-20261129; original V4 branch and builder remain unchanged. Candidate branch feat/void-v4-release-candidate-20261129 contains later update, vault, namespace and production-client configuration source. Latest implementation checkpoint 5e144082bc23690081b213a3060ac53c10375356. No live migration, production deployment, final APK or device acceptance yet. Full multi-account integration remains open; single-owner gate retained.
