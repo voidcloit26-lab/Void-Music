@@ -1826,10 +1826,13 @@ class MusicService :
     private var networkRetryMediaId: String? = null
 
     private fun cancelNetworkRecovery() {
-        if (!waitingForNetworkConnection.value) return
+        val pending = waitingForNetworkConnection.value
         waitingForNetworkConnection.value = false
         networkRetryMediaId = null
-        retryJob?.cancel()
+        if (pending) {
+            retryJob?.cancel()
+            retryJob = null
+        }
     }
 
     private fun waitOnNetworkError() {
@@ -3190,6 +3193,7 @@ class MusicService :
         reason: Int,
     ) {
         cancelNetworkRecovery()
+        retryCount = 0
         clearStreamFailure()
         if (!promotingCrossmix) crossmixDirector.onItemChanged()
 
@@ -3278,7 +3282,7 @@ class MusicService :
         if (playbackState == Player.STATE_READY) {
             consecutivePlaybackErr = 0
             retryCount = 0
-            waitingForNetworkConnection.value = false
+            cancelNetworkRecovery()
             retryJob?.cancel()
 
             player.currentMediaItem?.mediaId?.let { mediaId ->
@@ -3617,8 +3621,8 @@ class MusicService :
             .firstOrNull { it is com.mochyy.mochymusic.utils.YouTubeBotCheckException ||
                 it is com.mochyy.mochymusic.utils.YouTubeRateLimitedException }
         if (verificationFailure != null) {
+            cancelNetworkRecovery()
             retryJob?.cancel()
-            waitingForNetworkConnection.value = false
             clearStreamFailure()
             player.pause()
             showBanner(friendlyReason(verificationFailure))
@@ -3664,7 +3668,13 @@ class MusicService :
             return
         }
 
-        if (mediaId != null) {
+        // Network loss is not evidence of corrupted bytes. Retain offline downloads
+        // and cached content; wait for connectivity without evicting a song.
+        if (!onPhone && (isNetworkRelatedError(error) || !isNetworkConnected.value)) {
+            waitOnNetworkError()
+            return
+        }
+        if (mediaId != null && !onPhone) {
             performAggressiveCacheClear(mediaId)
         }
 
@@ -3690,12 +3700,6 @@ class MusicService :
                 return
             }
 
-            // a song on the phone gets the usual retry below, the internet coming back would never fix it
-            isNetworkRelatedError(error) || (!isNetworkConnected.value && !onPhone) -> {
-                Timber.tag(TAG).d("Network-related error detected, waiting for connection")
-                waitOnNetworkError()
-                return
-            }
         }
 
         // A file that won't parse is almost always two streams glued together in the cache, which
