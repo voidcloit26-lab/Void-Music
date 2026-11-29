@@ -29,8 +29,8 @@ internal object GuardianV2Runtime {
     private val stateLock = Any()
     private var generation = 0L
     private val flags = Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING
-    private const val origin = "https://void-guardian-v2-stage.onrender.com"
-    private const val publicKey = "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEQd2EkFTXZBKBZW0S2HRm2kVFUFUjS9KmxUHDa1c8RktpEJ-gcHU33Z5UmiXk5p2pVi-R1tZI4NpuEGBOV3z8Cw"
+    private val origin = com.mochyy.mochymusic.BuildConfig.VOID_V2_ACCOUNT_ORIGIN
+    private val publicKey = com.mochyy.mochymusic.BuildConfig.VOID_V2_LEASE_PUBLIC_KEY
     private fun decode(s:String,max:Int):ByteArray {
         require(s.length in 1..max && Regex("[A-Za-z0-9_-]+").matches(s))
         return Base64.decode(s,flags).also { require(Base64.encodeToString(it,flags)==s) }
