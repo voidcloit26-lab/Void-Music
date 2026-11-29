@@ -16,7 +16,7 @@ CREATE TABLE IF NOT EXISTS business_settings_v2 (
     singleton INTEGER PRIMARY KEY CHECK(singleton=1),
     usd_cents INTEGER NOT NULL CHECK(usd_cents BETWEEN 1 AND 1000000)
 );
-INSERT INTO business_settings_v2 VALUES (1,500) ON CONFLICT(singleton) DO NOTHING;
+INSERT INTO business_settings_v2 VALUES (1,399) ON CONFLICT(singleton) DO NOTHING;
 CREATE TABLE IF NOT EXISTS business_audit_v2 (
     id INTEGER PRIMARY KEY,
     actor TEXT NOT NULL,
