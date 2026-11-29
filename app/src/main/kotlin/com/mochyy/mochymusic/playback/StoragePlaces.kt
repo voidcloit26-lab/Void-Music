@@ -195,6 +195,9 @@ object StoragePlaces {
 
     // called first thing in App.onCreate: clears the folders a move left behind, on a thread of its own since a big cache takes a while
     fun cleanUpLeftovers(app: Application) {
+        // Old move markers are not account scoped. Preserve them and their files
+        // until the protected storage migration can validate ownership and paths.
+        if (com.mochyy.mochymusic.BuildConfig.VOID_GUARDIAN_V2_ENFORCED) return
         val file = File(app.noBackupFilesDir, LeftoversName)
         if (!file.exists()) return
         val list = runCatching { JSONArray(file.readText()) }.getOrNull()
