@@ -27,6 +27,10 @@ internal class GuardianLeaseCache(context: Context, private val publicKey: Publi
     private val storage = AtomicFile(File(app.noBackupFilesDir, "guardian_v2_lease_$namespace"))
     private val alias = "void_guardian_lease_cache_v2_$namespace"
     data class Anchor(val elapsedMs: Long, val boot: Int)
+    data class SessionBinding(val account: String, val subject: String, val session: String)
+
+    @Suppress("DEPRECATION")
+    private fun installedAt(): Long = app.packageManager.getPackageInfo(app.packageName, 0).lastUpdateTime
 
     fun anchor(): Anchor = Anchor(SystemClock.elapsedRealtime(),
         Settings.Global.getInt(app.contentResolver, Settings.Global.BOOT_COUNT, -1)).also {
@@ -57,7 +61,12 @@ internal class GuardianLeaseCache(context: Context, private val publicKey: Publi
 
     @Synchronized
     fun saveFresh(payload: ByteArray, signature: ByteArray, account: String,
-                  serverEpoch: Long, requestStart: Anchor): Boolean = runCatching {
+                  serverEpoch: Long, requestStart: Anchor, binding: SessionBinding? = null): Boolean = runCatching {
+        require((namespace == "gate") == (binding != null))
+        if (binding != null) {
+            require(binding.account == account && Regex("user_[A-Za-z0-9]{1,120}").matches(binding.subject) &&
+                Regex("sess_[A-Za-z0-9]{1,120}").matches(binding.session))
+        }
         val now = anchor()
         val trustedNow = LeaseClock.now(serverEpoch, requestStart.elapsedMs, requestStart.boot, now.elapsedMs, now.boot)
         val lease = SignedGuardianPolicy.lease(payload, signature, publicKey, account,
@@ -66,6 +75,8 @@ internal class GuardianLeaseCache(context: Context, private val publicKey: Publi
         require(lease.issuedAt == serverEpoch)
         val body = JSONObject().put("payload", encode(payload)).put("signature", encode(signature))
             .put("epoch", serverEpoch).put("elapsed", requestStart.elapsedMs).put("boot", requestStart.boot)
+        if (binding != null) body.put("account", binding.account).put("subject", binding.subject)
+            .put("session", binding.session).put("installed_at", installedAt())
         val cipher = Cipher.getInstance("AES/GCM/NoPadding").apply {
             init(Cipher.ENCRYPT_MODE, key())
         }
@@ -82,8 +93,7 @@ internal class GuardianLeaseCache(context: Context, private val publicKey: Publi
         true
     }.getOrDefault(false)
 
-    @Synchronized
-    fun active(account: String): Boolean = runCatching {
+    private fun readBody(): JSONObject {
         val bytes = storage.openRead().use { input ->
             require(input.channel.size() in 29L..8192L)
             input.readBytes()
@@ -91,14 +101,39 @@ internal class GuardianLeaseCache(context: Context, private val publicKey: Publi
         val cipher = Cipher.getInstance("AES/GCM/NoPadding").apply {
             init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, bytes.copyOfRange(0,12)))
         }
-        val body = JSONObject(String(cipher.doFinal(bytes.copyOfRange(12, bytes.size)), Charsets.UTF_8))
+        return JSONObject(String(cipher.doFinal(bytes.copyOfRange(12, bytes.size)), Charsets.UTF_8))
+    }
+
+    private fun verify(body: JSONObject, account: String): Boolean {
         val now = anchor()
         val epoch = body.getLong("epoch")
         val trustedNow = LeaseClock.now(epoch, body.getLong("elapsed"), body.getInt("boot"),
             now.elapsedMs, now.boot)
-        SignedGuardianPolicy.lease(decode(body.getString("payload")), decode(body.getString("signature")),
+        return SignedGuardianPolicy.lease(decode(body.getString("payload")), decode(body.getString("signature")),
             publicKey, account, DeviceEntitlement.fingerprint(), trustedNow, epoch).issuedAt == epoch
+    }
+
+    @Synchronized
+    fun active(account: String, binding: SessionBinding? = null): Boolean = runCatching {
+        val body = readBody()
+        require((namespace == "gate") == (binding != null))
+        if (binding != null) require(binding.account == account && matches(body, binding))
+        verify(body, account)
     }.getOrDefault(false)
+
+    private fun matches(body: JSONObject, binding: SessionBinding): Boolean =
+        body.getString("account") == binding.account && body.getString("subject") == binding.subject &&
+            body.getString("session") == binding.session && body.getLong("installed_at") == installedAt()
+
+    @Synchronized
+    fun restoreAccount(subject: String, session: String): String? = runCatching {
+        require(namespace == "gate")
+        val body = readBody()
+        val account = body.getString("account")
+        require(Regex("[a-f0-9]{32}").matches(account))
+        require(matches(body, SessionBinding(account, subject, session)) && verify(body, account))
+        account
+    }.getOrNull()
 
     @Synchronized
     fun clear() { storage.delete() }
