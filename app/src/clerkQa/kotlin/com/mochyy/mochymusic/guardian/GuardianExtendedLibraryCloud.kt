@@ -83,6 +83,31 @@ internal class GuardianExtendedLibraryCloud(
         }
     }
 
+    data class RestorePreview(val remote: Remote, val includeHistory: Boolean,
+                              val plan: ExtendedLibraryRestorePlan.Plan)
+
+    suspend fun previewRestore(account: String, includeHistory: Boolean): RestorePreview? {
+        requireAccount(account, active = true, local = true)
+        val remote = read(account)
+        val snapshot = remote.snapshot ?: return null
+        val current = { isCurrent() && ownsLibrary(account) }
+        return RestorePreview(remote, includeHistory,
+            GuardianExtendedLibraryRestore.preview(database, snapshot, includeHistory, current))
+    }
+
+    suspend fun confirmRestore(approved: RestorePreview, confirmed: Boolean) {
+        require(confirmed && approved.plan.ready)
+        val account = approved.remote.account
+        requireAccount(account, active = true, local = true)
+        val current = { isCurrent() && ownsLibrary(account) }
+        check(read(account) == approved.remote && current()) { "Cloud metadata changed; review again" }
+        GuardianExtendedLibraryRestore.apply(database, requireNotNull(approved.remote.snapshot),
+            approved.includeHistory, approved.plan, current) {
+            requireAccount(account, active = true, local = true)
+            read(account) == approved.remote && current()
+        }
+    }
+
     suspend fun previewClear(account: String, scope: ClearScope): ClearPreview? {
         val remote = inspect(account)
         if (remote.snapshot == null) return null
