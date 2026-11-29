@@ -34,7 +34,7 @@ CREATE TABLE IF NOT EXISTS guardian_v2_stage.collective_redemptions_v3 (
 );
 CREATE INDEX IF NOT EXISTS collective_redemptions_account_v3 ON guardian_v2_stage.collective_redemptions_v3(account);
 REVOKE ALL ON guardian_v2_stage.collective_codes_v3, guardian_v2_stage.collective_redemptions_v3 FROM PUBLIC, guardian_v2_stage_runtime, guardian_v2_stage_business;
-GRANT SELECT ON collective_codes_v3, collective_redemptions_v3 TO guardian_v2_stage_runtime, guardian_v2_stage_business;
+GRANT SELECT ON guardian_v2_stage.collective_codes_v3, guardian_v2_stage.collective_redemptions_v3 TO guardian_v2_stage_runtime, guardian_v2_stage_business;
 GRANT UPDATE(used_count) ON guardian_v2_stage.collective_codes_v3 TO guardian_v2_stage_runtime;
 GRANT INSERT ON guardian_v2_stage.collective_redemptions_v3 TO guardian_v2_stage_runtime;
 GRANT INSERT ON collective_codes_v3 TO guardian_v2_stage_business;
