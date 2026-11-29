@@ -104,7 +104,7 @@ class PlayerConnection(
         val initialState = try {
             val initialPlayer = getPlayerSafe()
             Triple(initialPlayer.playbackState, initialPlayer.playWhenReady,
-                   initialPlayer.playWhenReady && (initialPlayer.playbackState == Player.STATE_READY || initialPlayer.playbackState == Player.STATE_BUFFERING))
+                   PlaybackUiStatePolicy.active(initialPlayer.playbackState, initialPlayer.playWhenReady))
         } catch (e: Exception) {
             Timber.tag(TAG).e(e, "Error during PlayerConnection initialization, using defaults")
             Triple(Player.STATE_IDLE, false, false)
@@ -114,7 +114,7 @@ class PlayerConnection(
         playWhenReady = MutableStateFlow(initialState.second)
         // a pause or play fade shows what you pressed straight away, not when the player catches up
         isPlaying = combine(playbackState, playWhenReady, service.transport.playIntent) { state, ready, intent ->
-            (intent ?: ready) && (state == Player.STATE_READY || state == Player.STATE_BUFFERING)
+            PlaybackUiStatePolicy.active(state, intent ?: ready)
         }.stateIn(
             scope,
             SharingStarted.Lazily,
@@ -142,7 +142,7 @@ class PlayerConnection(
     }.stateIn(
         scope,
         SharingStarted.Lazily,
-        player.playWhenReady && (player.playbackState == Player.STATE_READY || player.playbackState == Player.STATE_BUFFERING)
+        PlaybackUiStatePolicy.active(player.playbackState, player.playWhenReady)
     )
 
     val effectivePlaybackState: StateFlow<Int> = combine(
