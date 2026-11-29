@@ -7,6 +7,7 @@ import com.clerk.api.Clerk
 import com.mochyy.mochymusic.MainActivity
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -50,7 +51,7 @@ internal object GuardianV2Runtime {
             val restored = synchronized(stateLock) {
                 if (!Clerk.isInitialized.value || Clerk.userFlow.value?.id != subject || Clerk.session?.id != session)
                     return@synchronized null
-                val account = cache(context).restoreAccount(subject, session) ?: return@synchronized null
+                val account = runCatching { cache(context).restoreAccount(subject, session) }.getOrNull() ?: return@synchronized null
                 val candidate = Binding(subject, session, account)
                 if (!current(candidate) || GuardianLocalLibraryOwner.status(context, account) != LocalLibraryBinding.Status.MATCH)
                     return@synchronized null
@@ -58,7 +59,11 @@ internal object GuardianV2Runtime {
                 candidate
             } ?: return@withContext false
             GuardianGate.changed()
-            resumeAutomaticSync(context.applicationContext, restored)
+            val app = context.applicationContext
+            // Optional cloud work must never delay the returning user's entry.
+            (app as com.mochyy.mochymusic.App).applicationScope.launch(Dispatchers.IO) {
+                if (binding == restored && allowed(app)) resumeAutomaticSync(app, restored)
+            }
             allowed(context)
         }
     }
