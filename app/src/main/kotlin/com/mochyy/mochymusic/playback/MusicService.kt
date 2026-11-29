@@ -816,7 +816,7 @@ class MusicService :
     private var guardianBlocked = false
     // Unlike guardianBlocked (early onCreate exit), this flag applies to a
     // fully initialized service; onDestroy must still release every resource.
-    private var guardianPlaybackLocked = false
+    @Volatile private var guardianPlaybackLocked = false
 
     internal fun guardianCanPlay(): Boolean = !guardianPlaybackLocked && !guardianBlocked &&
         com.mochyy.mochymusic.guardian.GuardianGate.isAllowed(this)
@@ -832,6 +832,7 @@ class MusicService :
         prefetchJob?.cancel()
         runCatching { crossmixDirector.release() }
         scope.cancel()
+        runCatching { mediaLibrarySessionCallback.release() }
         listOfNotNull(if (::player.isInitialized) player else null, secondaryPlayer, fadingPlayer)
             .distinct().forEach { engine ->
                 runCatching { engine.playWhenReady = false }
