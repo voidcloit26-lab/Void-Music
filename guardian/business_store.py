@@ -9,6 +9,7 @@ import re
 import secrets
 import sqlite3
 from guardian.identity_store import IdentityStore
+from guardian.clerk_profile import ProfileUnavailable
 from guardian.membership_rules import Membership, MembershipDenied, grant
 
 DDL = """
@@ -52,6 +53,9 @@ class BusinessStore(IdentityStore):
             now=self._now()
             if actor!=self.owner_id or type(auth_time) is not int or not 0<=now-auth_time<=300:
                 raise BusinessDenied("owner authorization required")
+        except ProfileUnavailable:
+            # Identity service outages must never grant access or force a false MFA prompt.
+            raise
         except Exception as exc:
             raise BusinessDenied("owner authorization required") from exc
         return actor
