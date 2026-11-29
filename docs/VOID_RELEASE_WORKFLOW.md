@@ -132,5 +132,14 @@ Latest source checkpoint before this checklist update: 8078b4831b08872f602d99240
 - [ ] Implement safe process restart and fence old requests, playback, workers, native callbacks and auth refresh; verify second-account registration/recovery proof flow. Existing single-owner guard must remain until this entire path passes integration and device tests.
 - [ ] Running V4 report-only build does not include these parallel changes. Review its artifacts before any integration/repin.
 
+## Protected credential safety follow-up
+
+- [x] Protected SecretVault writes now require successful authenticated encryption, rather than falling back to plaintext. Supplied enc2 ciphertext must decrypt in the requested domain before reuse.
+- [x] Existing unreadable wrapped key files are not silently replaced. Unreadable sealed settings are retained on unrelated preference writes; they are not exposed to callers as plaintext.
+- [x] Three persistent ProtectedCredentialVaultTest cases added for domain binding, corrupted ciphertext, encryption failure and preservation of unreadable settings.
+- [ ] Compile and execute the new tests in the protected Android variant. Verify existing legacy credentials migrate, temporary AndroidKeyStore failures are handled by the UI, and explicit credential removal is possible after recovery. During an unreadable-vault failure, protected writes may fail rather than persist plaintext; this is intentional.
+- [ ] Full per-account storage integration remains incomplete. Existing single-owner protection stays in force.
+- [ ] The user's running V4 preflight remains pinned to ba1869b0cd92d31a38c3b7fda17931f26a82486e. Available older ZIP still reports b516e56 only; no V4 result is inferred.
+
 ## Current handoff
 V4 application branch: feat/extended-library-v4-20261128. Last implementation checkpoint 1c0ecf3bb48bf19774077349551269d84be74496. Separate V4 report-only builder branch qa/void-music-v4-report-20261129; verify exact source pin before use. Previous V3 builder remains unchanged. No live deployment, migration, new APK, or completed V4 integration run. Never treat isolated smoke checks as full integration.
