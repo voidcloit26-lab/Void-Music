@@ -1,0 +1,60 @@
+# VOID Music — ordered release checklist
+
+Status: [x] verified at the stated level; [ ] pending. IMPLEMENTED means source committed but not yet release-approved. This is the authoritative development checklist for the V4 candidate, not a production release declaration.
+
+## 1. Preserve the baseline and finish old verification
+- [x] Original report ZIP integrity and pinned V3 source b516e5611cc9df8927c97329ee5b334a8c615952 confirmed.
+- [x] Disposable PostgreSQL: 187 passed, no skips.
+- [x] Security audit: 60 passed; release preparation: 4 passed (overlap possible).
+- [x] Backend audit: zero reported vulnerabilities at the tested dependency versions.
+- [x] Default and protected Kotlin compile: BUILD SUCCESSFUL.
+- [x] English branding audit: zero errors; translated resources require review.
+- [ ] Protected Android unit-test gate: old ZIP lacks reports. Builder fix 9addc5e1b4afd6def0272c85b802d30f976a1ac0 committed; needs execution.
+- [x] Preserve original V3 pin and previous APK; V4 work is separate.
+
+## 2. Access and membership
+- [ ] Login theme, Google sign-in, email sign-in, activation and automatic verified owner recognition (IMPLEMENTED; compile and physical tests).
+- [ ] Single-use activation, bounded collective codes, unused/expired key policy, annual/lifetime access, renewal codes and reminders (IMPLEMENTED in candidate; staging migration and integrated owner/client tests).
+- [ ] Persistent encrypted same-session lease, silent refresh, no duplicate status proof, cloud work off startup path (IMPLEMENTED; test process death, session mismatch, reboot, expiry, revocation, offline, required update).
+- [ ] Recovery after reinstall and replacement device; backup code acknowledgment; old device revocation (IMPLEMENTED in candidate; actual device tests).
+- [ ] Account switching and local data isolation. Current single-owner guard intentionally rejects another account; do not remove it before isolation is complete.
+
+### Account isolation prerequisites (blocking)
+Current architecture has an install-wide Hilt Room singleton, singleton Media3 caches/index, shared DataStore/PreferencesCache, shared provider credentials and install-wide AndroidKeyStore proof. Server accounts_v2.device is unique. Changing the database name alone is unsafe.
+- [ ] Inventory all private persistence and exported surfaces: Room including WAL/SHM, Media3 index/downloads, playback queue, preferences, vault, artwork, playlist covers, lyrics/search history, provider sessions, local metadata, sync consent and Discord profile.
+- [ ] Design an authenticated, immutable per-process account storage selection before any Hilt/cache/preferences use; preserve existing owner's legacy paths in place.
+- [ ] Bind additional accounts to separate subject-scoped signing keys and verified server registration/recovery without weakening device limits or activation; preserve existing key identity for existing account.
+- [ ] Quiesce playback, workers, native RPC and outstanding requests before account switch; restart into isolated namespace, with no shared mutable user settings or secret cache.
+- [ ] Add two-account tests including interrupted switch, stale callbacks, downloaded music, sign-out, revoked membership, old schema migration, recovery and rollback. Never delete existing data to switch.
+
+## 3. Library and privacy
+- [ ] Existing favorites/playlists backup, preferences, automatic additive sync, manual review, export/clear (IMPLEMENTED; integrated tests).
+- [ ] Extended album/artist/history backup, additive restore, separate opt-in history, clear-history-only and full extended clear (IMPLEMENTED; flag remains disabled until migration and tests).
+- [x] Exact-source pure Kotlin extended merge/restore smoke checks: 14/14.
+- [x] Signed extended protocol regression suite added; separate from old baseline counts.
+- [ ] Run real SQLite extended-store and signed-protocol tests; run disposable PostgreSQL schema, grant and concurrent transaction tests.
+- [ ] Android Room restore, unavailable provider, private collisions, idempotence, account switch, expired privacy screens. Listening events restored; aggregate play counters not restored by this implementation.
+- [ ] Extended data export and automatic extended sync policy; user consent mandatory.
+- [ ] Offline downloads play with valid authorization and survive supported update. No cloud audio upload.
+
+## 4. Discord and app experience
+- [ ] Native Rich Presence lifecycle recovery, bounded client retry, heartbeat and persistent opt-in (IMPLEMENTED).
+- [x] Exact-source retry logic smoke checks: 12/12.
+- [ ] Compile native SDK C++ and test Discord-first/music-first, reboot, Discord restart, background, pause, network loss, artwork, progress and buttons viewed by another account.
+- [ ] Profile link, cache, unlink, account isolation and supported OAuth configuration (IMPLEMENTED; tests and actual OAuth).
+- [ ] Audio Lab/equalizer, animation, links, owner/contact/MARS/VOID Luxury, offline controls, translated branding. Retain legally required attribution.
+- [ ] Measure cold and warm launch times, playback and authorization on actual device; no invented timings.
+
+## 5. Production and update pipeline
+- [ ] Render workspace selection and verified Guardian deployment configuration; no inferred authorization or production changes.
+- [ ] Separate production Clerk settings and Guardian origins/keys, strict role and least privilege database validation.
+- [ ] Apply additive V3/V4 migrations only to approved staging after successful disposable verification; recheck schema/grants, backup and rollback.
+- [ ] Mandatory update, signed version policy, pinned permanent certificate, authenticated short-lived download, backup/recovery on update (IMPLEMENTED staging pieces; integrated production test).
+- [ ] Confirm app and SDK/provider distribution rights, license/privacy notices, commercial payment/legal readiness separately from private testing.
+- [ ] Report-only V4 verification pinned to exact final candidate; update expected backend count only after reviewing the test manifest. Include default and protected Android compile, actual Android unit XML, native C++ build (no APK), dependency/security/branding reports.
+- [ ] Resolve failures, re-run relevant tests; require reports rather than green claims.
+- [ ] Only then generate one permanent-signed release APK and check signer, package/version, SHA-256, archive contents, upgrade/install/recovery.
+- [ ] Physical device acceptance before private distribution. No VOID Bot, MARS, or unrelated production changes.
+
+## Current handoff
+V4 application branch: feat/extended-library-v4-20261128. Source through e520edf1a5d31dfc1b217a6434bc78fd4f69acc1 includes signed-protocol test addition and expired-member extended privacy access. No new migration, live deployment, or APK. Previous report-only builder remains pinned to V3. Never treat isolated smoke checks as full integration. Update checklist with exact source, evidence, failures and pending gates each development round.
