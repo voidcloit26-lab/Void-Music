@@ -26,7 +26,7 @@ class ClerkQaActivity : ComponentActivity() {
             MochyTheme {
                 Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                     if (initialized) {
-                        ClerkGuardianQaHost("https://void-guardian-v2-stage.onrender.com", intent.getBooleanExtra("VOID_GATE_ENTRY", false))
+                        ClerkGuardianQaHost(BuildConfig.VOID_V2_ACCOUNT_ORIGIN, intent.getBooleanExtra("VOID_GATE_ENTRY", false))
                     } else {
                         Text("Authentication is temporarily unavailable. Reopen VOID Music to retry.")
                     }
