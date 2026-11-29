@@ -1,16 +1,32 @@
 # VOID Music — release gate
 
-- [x] Separate development branch and original upstream main preserved
-- [x] New app display name and package ID
-- [x] Original VOID vector assets, home marks and launch-animation adjustment
-- [x] Update channels routed to VOID repository; default automatic updates off
-- [ ] Replace raster icons, Android TV banner and any remaining original branding
-- [ ] Build Android APK with Android SDK 37, NDK 27, Java 21
-- [ ] Run Android launch, media session and device compatibility tests
-- [ ] Validate streaming modules, regional catalogs and rights compliance
-- [ ] Test 100 representative songs: Hindi, Punjabi, English, international, regional
-- [ ] Verify OAuth integrations and native module-store signing behavior
-- [ ] Validate notification icons, TV, Android Auto, cast, offline and downloads
-- [ ] Configure private release signing keystore and publish corresponding GPL source
+This is the consolidated release checklist, not a statement of production readiness.
 
-Source changes alone do not prove the full app works. No APK has been shipped.
+## Verified baseline
+- [x] Separate development branch and package identity
+- [x] Private signed V4 corrective APK 8.4.7, version code 74
+- [x] Permanent signing and R8 release configuration
+- [x] New source branch retains prior installed app data and package identity by design
+
+## Next signed staging candidate (8.4.8, version code 75)
+- [ ] Compile the exact security-hardening revision with native SDK and Clerk enabled
+- [ ] Execute all backend, Android, release, security and artifact-audit gates; reject failures, missing suites or unexpected skips
+- [ ] Verify APK signature, package, version, SHA-256, disabled debugging, and absence of private build material
+- [ ] Install over the previous APK without clearing data
+- [ ] Validate owner MFA, fresh token, activation, renewal, revocation, offline lease expiry and sign-out
+- [ ] Confirm playlist, favourites, history, downloads, seek, queue, background playback, provider error handling and Discord presence on device
+- [ ] Test a second account against an existing library; until all storage consumers are isolated, continue to deny cross-account library access
+- [ ] Test modified/re-signed clients, unauthorized API access, replay, expired credentials and account-bound proofs against staging only
+- [ ] Verify regional catalogs, provider terms, content rights and third-party SDK permissions; don't enable payment or public distribution while unresolved
+
+## Production distribution
+- [ ] Independently verify production signing/lease trust anchors and service configuration; never distribute staging credentials
+- [ ] Confirm legal and licensing review, including GPL corresponding source, build instructions, attribution, notices and native SDK redistribution compatibility
+- [ ] Confirm actual data retention and privacy practices before finalizing user notices
+- [ ] Complete remote device attestation design and tests if required by the service threat model; local signer checks alone do not prove an unmodified client
+- [ ] Complete safe account isolation and migration before enabling account switching
+- [ ] Specify and independently review the payment provider/network, reconciliation, expiry and refund process; keep payment disabled until authorized and tested
+- [ ] Obtain explicit production release approval after physical-device QA
+- [ ] Package only the verified final APK, checksum, installation instructions and required license/source materials; exclude internal reports, mapping files, secrets, signing keys and unauthorized SDK files
+
+Do not label a staging APK as final or publish it to users merely because compilation succeeds. A failed or unexecuted gate is not a pass.
