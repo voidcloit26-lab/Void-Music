@@ -35,8 +35,11 @@ internal object GuardianV2Runtime {
         require(s.length in 1..max && Regex("[A-Za-z0-9_-]+").matches(s))
         return Base64.decode(s,flags).also { require(Base64.encodeToString(it,flags)==s) }
     }
-    private fun cache(context:Context)=GuardianLeaseCache(context,KeyFactory.getInstance("EC")
-        .generatePublic(X509EncodedKeySpec(decode(publicKey,256))),"gate")
+    private var gateCache: GuardianLeaseCache? = null
+    private fun cache(context:Context): GuardianLeaseCache = synchronized(stateLock) {
+        gateCache ?: GuardianLeaseCache(context.applicationContext, KeyFactory.getInstance("EC")
+            .generatePublic(X509EncodedKeySpec(decode(publicKey,256))), "gate").also { gateCache = it }
+    }
     private fun current(b:Binding)=Clerk.isInitialized.value &&
         Clerk.userFlow.value?.id==b.subject && Clerk.session?.id==b.session
 
