@@ -18,7 +18,7 @@ CREATE TABLE business_settings_v2 (
  singleton INTEGER PRIMARY KEY CHECK(singleton=1),
  usd_cents INTEGER NOT NULL CHECK(usd_cents BETWEEN 1 AND 1000000)
 );
-INSERT INTO business_settings_v2 VALUES (1,399);
+INSERT INTO business_settings_v2 VALUES (1,500);
 CREATE TABLE business_audit_v2 (
  id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
  actor TEXT NOT NULL, action TEXT NOT NULL, target TEXT NOT NULL,
