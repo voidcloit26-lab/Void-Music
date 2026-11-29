@@ -74,8 +74,19 @@ class SecretPreferences(private val raw: DataStore<Preferences>) : DataStore<Pre
         fun seal(plain: Preferences, stored: Preferences): Preferences {
             val out = plain.toMutablePreferences()
             for (key in SecretKeys) {
-                val value = plain[key] ?: continue
                 val before = stored[key]
+                val value = plain[key]
+                // An unreadable credential is hidden from the in-memory view.
+                // Do not mistake that for an explicit deletion during unrelated
+                // preference updates, including boot-time encryption migration.
+                if (value == null) {
+                    if (com.mochyy.mochymusic.BuildConfig.VOID_GUARDIAN_V2_ENFORCED &&
+                        before != null && SecretVault.isSealed(before) &&
+                        SecretVault.open(before, SecretVault.SettingsDomain) == null) {
+                        out[key] = before
+                    }
+                    continue
+                }
                 out[key] = if (before != null && !SecretVault.needsUpgrade(before) && SecretVault.open(before, SecretVault.SettingsDomain) == value) {
                     before
                 } else {
