@@ -195,6 +195,8 @@ internal fun GuardianBusinessQaScreen(client: GuardianBusinessQaClient, back: ()
             }
             if (section == "Settings") {
             Text("Reference price",style=MaterialTheme.typography.titleLarge)
+            Text("Proposed plan: USD 3.99 per year, cryptocurrency only. Payments remain disabled.")
+            OutlinedButton(onClick = { price = "399" }, enabled = !busy) { Text("Use USD 3.99 annual price") }
             OutlinedTextField(price,{price=it.filter(Char::isDigit).take(7)},label={Text("USD cents")},singleLine=true)
             OutlinedButton(onClick={confirmation="price:"+price},enabled=!busy && (price.toIntOrNull() ?: -1) in 1..1000000){Text("Change reference price")}
             Text("No in-app payments are enabled.")
