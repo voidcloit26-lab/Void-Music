@@ -71,6 +71,12 @@ internal object GuardianStableUpdate {
         check(enabled && expected.decision in setOf("available", "required"))
         val app = context.applicationContext
         val initial = ClerkQaBridge.currentSession()
+        val isCurrent = {
+            com.clerk.api.Clerk.isInitialized.value &&
+                com.clerk.api.Clerk.userFlow.value?.id == initial.subject &&
+                com.clerk.api.Clerk.session?.id == initial.sessionId
+        }
+        check(isCurrent()) { "Update session changed" }
         val key = key()
         val updater = GuardianVerifiedUpdater(app, BuildConfig.VOID_RELEASE_APK_ORIGIN, key)
         val policy = GuardianReleasePolicyClient(client, updater)
@@ -81,6 +87,7 @@ internal object GuardianStableUpdate {
         }
         if (Build.VERSION.SDK_INT >= 26 && !app.packageManager.canRequestPackageInstalls()) {
             withContext(Dispatchers.Main) {
+                check(isCurrent()) { "Update session changed" }
                 app.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
                     Uri.parse("package:" + app.packageName)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             }
@@ -93,7 +100,7 @@ internal object GuardianStableUpdate {
         require(Regex("[A-Za-z0-9_-]{43}").matches(ticket))
         val auth = ClerkQaBridge.currentSession()
         check(auth.subject == initial.subject && auth.sessionId == initial.sessionId)
-        updater.download(before.payload, before.signature, before.trustedNow(), null, auth.token, ticket)
+        updater.download(before.payload, before.signature, before.trustedNow(), null, auth.token, ticket, isCurrent)
         // A large download can outlive the trusted-time window. Obtain a fresh policy
         // and revalidate the exact release and active session before installation.
         val after = policy.check()
@@ -101,6 +108,6 @@ internal object GuardianStableUpdate {
         check(finalRelease == release)
         val current = ClerkQaBridge.currentSession()
         check(current.subject == initial.subject && current.sessionId == initial.sessionId)
-        return updater.install(after.payload, after.signature, after.trustedNow(), null)
+        return updater.install(after.payload, after.signature, after.trustedNow(), null, isCurrent)
     }
 }
