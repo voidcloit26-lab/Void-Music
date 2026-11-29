@@ -86,5 +86,15 @@ Latest source checkpoint before this checklist update: 8078b4831b08872f602d99240
 - [ ] Compile and execute regression/device tests: recoverable token/proof expiry, persistent denial, explicit logout, offline signed lease expiry, crossfade, local download, bound media controllers, remote casting, and foreground/background playback. Root cause of the actual device incident requires logs; fixes are not in the installed APK yet.
 - [ ] Verify casting and USB output stop with actual hardware; no claim of tested remote shutdown.
 
+## Membership interruption and playback enforcement follow-up
+
+- [x] Read-only lease retry once on 401/403, generation guarded. After retry, 401 and temporary service failures preserve only an existing valid same-session lease; confirmed 403 and 426 invalidate it. No new offline authorization or lifetime extension.
+- [x] Stop primary, secondary and fading engines, cancel pending fades/queue work and reject existing controller commands when locked. Explicit remote receiver shutdown added for both GMS and FOSS; remote success depends on connectivity.
+- [x] Independent local expiry watchdog checks even when network proof refresh is blocked; account request UI no longer clears access on unrelated recovery/cloud failures.
+- [x] Exact committed GuardianRefreshPolicy blob 0702a62f69326be988165f0089e7d9860faf84c4 compiled with kotlinc; 1000/1000 pure HTTP status-policy assertions passed (not 1000 integration tests). Three Android unit-test methods added.
+- [ ] Compile both Android variants and verify actual playback on device during token expiry, transient 401/403, 429, 503, network loss, sign-out, revoked/expired lease, required update, crossfade, existing media controller, and cast receiver. Actual device cause not proven.
+- [ ] Measure watchdog overhead and startup latency; no performance numbers claimed.
+- [ ] Multi-account isolation and production readiness still pending.
+
 ## Current handoff
 V4 application branch: feat/extended-library-v4-20261128. Source through e520edf1a5d31dfc1b217a6434bc78fd4f69acc1 includes signed-protocol test addition and expired-member extended privacy access. No new migration, live deployment, or APK. Previous report-only builder remains pinned to V3. Never treat isolated smoke checks as full integration. Update checklist with exact source, evidence, failures and pending gates each development round.
