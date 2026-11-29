@@ -84,6 +84,7 @@ internal object GuardianV2Runtime {
         synchronized(stateLock) { revokeLocked(context) }
         GuardianGate.changed()
         GuardianAutomaticSync.disable()
+        GuardianExtendedAutoSync.disable(context.applicationContext, forget = false)
     }
 
     /** Recheck under the same lock as lease publication so a stale observer
@@ -96,6 +97,7 @@ internal object GuardianV2Runtime {
         }
         GuardianGate.changed()
         GuardianAutomaticSync.disable()
+        GuardianExtendedAutoSync.disable(context.applicationContext, forget = false)
         return true
     }
 
@@ -155,6 +157,7 @@ internal object GuardianV2Runtime {
                         if (invalidated) {
                             GuardianGate.changed()
                             GuardianAutomaticSync.disable()
+                            GuardianExtendedAutoSync.disable(context.applicationContext, forget = false)
                         }
                     }
                     false
@@ -167,9 +170,41 @@ internal object GuardianV2Runtime {
         if(!current(b)){clear(context);return false}
         val client=GuardianAccountClient(origin,{ClerkQaBridge.currentSession()},b.subject,b.session)
         val refreshed = authorize(context,client,b.account)
-        if (refreshed && allowed(context)) GuardianAutomaticSync.schedule(b.account)
-        else clearIfLocked(context)
+        if (refreshed && allowed(context)) {
+            GuardianAutomaticSync.schedule(b.account)
+            val app = context.applicationContext
+            val ticket = GuardianExtendedAutoSync.ticket()
+            (app as com.mochyy.mochymusic.App).applicationScope.launch(Dispatchers.IO) {
+                if (binding == b && allowed(app)) {
+                    if (GuardianExtendedAutoSync.status.value == GuardianExtendedAutoSync.Status.DISABLED) {
+                        try {
+                            GuardianExtendedAutoSync.resume(app, b.account, extendedCloud(app, b),
+                                { binding == b && allowed(app) }, ticket)
+                        } catch (e: CancellationException) { throw e }
+                        catch (_: Exception) { /* Optional backup must not interrupt playback. */ }
+                    }
+                    GuardianExtendedAutoSync.schedule(b.account)
+                }
+            }
+        } else clearIfLocked(context)
         return refreshed
+    }
+
+    private fun extendedCloud(app: Context, b: Binding): GuardianExtendedLibraryCloud {
+        val client = GuardianAccountClient(origin, { ClerkQaBridge.currentSession() }, b.subject, b.session)
+        return GuardianExtendedLibraryCloud((app as com.mochyy.mochymusic.App).musicDatabase, client,
+            ownsLibrary = { id -> GuardianLocalLibraryOwner.status(app, id) == LocalLibraryBinding.Status.MATCH },
+            isCurrent = { binding == b && current(b) && allowed(app) })
+    }
+
+    suspend fun enableExtendedSync(context: Context, account: String,
+                                   approved: GuardianExtendedLibraryCloud.Remote): Boolean {
+        val app = context.applicationContext
+        val b = binding ?: return false
+        if (b.account != account || !allowed(app)) return false
+        val ticket = GuardianExtendedAutoSync.ticket()
+        return GuardianExtendedAutoSync.enable(app, account, extendedCloud(app, b), approved,
+            { binding == b && allowed(app) }, ticket)
     }
 
     private suspend fun resumeAutomaticSync(context: Context, b: Binding) {
