@@ -38,6 +38,9 @@ import dagger.hilt.android.HiltAndroidApp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.collectIndexed
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.collectLatest
+import com.mochyy.mochymusic.guardian.GuardianGate
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -197,7 +200,8 @@ class App : Application(), SingletonImageLoader.Factory {
         YouTube.ipVersion = settings[IpVersionKey]?.toEnum(defaultValue = IpVersion.AUTO) ?: IpVersion.AUTO
         com.mochyy.mochymusic.utils.YTPlayerUtils.backend =
             settings[StreamBackendKey]?.toEnum(defaultValue = StreamBackend.INNERTUBEX) ?: StreamBackend.INNERTUBEX
-        com.mochyy.mochymusic.utils.YTPlayerUtils.accountIsPremium = settings[YtAccountIsPremiumKey]
+        com.mochyy.mochymusic.utils.YTPlayerUtils.accountIsPremium =
+            if (!GuardianGate.v2Enforced || GuardianGate.isAllowed(this)) settings[YtAccountIsPremiumKey] else null
         com.mochyy.mochymusic.utils.YTPlayerUtils.onPremiumDetected = { isPremium ->
             applicationScope.launch(Dispatchers.IO) {
                 runCatching { dataStore.edit { it[YtAccountIsPremiumKey] = isPremium } }
@@ -225,54 +229,101 @@ class App : Application(), SingletonImageLoader.Factory {
                 .collect { com.mochyy.mochymusic.utils.OfflineMode.set(it) }
         }
 
-        applicationScope.launch(Dispatchers.IO) {
-            dataStore.data
-                .map { it[VisitorDataKey] }
-                .distinctUntilChanged()
-                .collect { visitorData ->
-                    YouTube.visitorData = visitorData?.takeIf { it != "null" }
-                        ?: YouTube.visitorData().getOrNull()?.also { newVisitorData ->
-                            dataStore.edit { settings ->
-                                settings[VisitorDataKey] = newVisitorData
-                            }
-                        }
-                }
-        }
-
-        applicationScope.launch(Dispatchers.IO) {
-            dataStore.data
-                .map { it[DataSyncIdKey] }
-                .distinctUntilChanged()
-                .collect { dataSyncId ->
+        if (GuardianGate.v2Enforced) {
+            // Do not attach the existing library owner's provider credentials to
+            // an unauthenticated or different Guardian session. Preserve disk
+            // values so the legitimate owner can resume after signing in.
+            applicationScope.launch(Dispatchers.IO) {
+                combine(dataStore.data, GuardianGate.changes) { settings, _ ->
+                    if (GuardianGate.isAllowed(this@App)) listOf(
+                        settings[VisitorDataKey], settings[DataSyncIdKey],
+                        settings[InnerTubeCookieKey], settings[YtAccountIsPremiumKey]
+                    ) else null
+                }.distinctUntilChanged().collectLatest { values ->
+                    if (values == null || !GuardianGate.isAllowed(this@App)) {
+                        YouTube.cookie = null
+                        YouTube.dataSyncId = null
+                        YouTube.visitorData = null
+                        com.mochyy.mochymusic.utils.YTPlayerUtils.accountIsPremium = null
+                        return@collectLatest
+                    }
+                    val dataSyncId = values[1] as? String
                     YouTube.dataSyncId = dataSyncId?.let {
                         it.takeIf { !it.contains("||") }
                             ?: it.takeIf { it.endsWith("||") }?.substringBefore("||")
                             ?: it.substringAfter("||")
                     }
-                }
-        }
-
-        applicationScope.launch(Dispatchers.IO) {
-            dataStore.data
-                .map { it[InnerTubeCookieKey] }
-                .distinctUntilChanged()
-                .collect { cookie ->
-                    try {
-                        YouTube.cookie = cookie?.takeIf { it.isNotBlank() }
-                    } catch (e: Exception) {
-                        Timber.e(e, "Could not parse cookie. Clearing existing cookie.")
-                        forgetAccount(this@App)
+                    YouTube.visitorData = (values[0] as? String)?.takeIf { it != "null" }
+                    runCatching { YouTube.cookie = (values[2] as? String)?.takeIf { it.isNotBlank() } }
+                        .onFailure { YouTube.cookie = null }
+                    com.mochyy.mochymusic.utils.YTPlayerUtils.accountIsPremium = values[3] as? Boolean
+                    // An in-flight lookup must not write to the old owner's
+                    // settings after a session change or sign-out.
+                    if (YouTube.visitorData == null && GuardianGate.isAllowed(this@App)) {
+                        val account = GuardianGate.authorizedAccount(this@App)
+                        val newVisitorData = YouTube.visitorData().getOrNull()
+                        if (newVisitorData != null && account != null &&
+                            GuardianGate.authorizedAccount(this@App) == account &&
+                            GuardianGate.isAllowed(this@App)) {
+                            dataStore.edit { settings ->
+                                if (GuardianGate.authorizedAccount(this@App) == account &&
+                                    GuardianGate.isAllowed(this@App)) settings[VisitorDataKey] = newVisitorData
+                            }
+                        }
                     }
                 }
-        }
+            }
+        } else {
+            applicationScope.launch(Dispatchers.IO) {
+                dataStore.data
+                    .map { it[VisitorDataKey] }
+                    .distinctUntilChanged()
+                    .collect { visitorData ->
+                        YouTube.visitorData = visitorData?.takeIf { it != "null" }
+                            ?: YouTube.visitorData().getOrNull()?.also { newVisitorData ->
+                                dataStore.edit { settings ->
+                                    settings[VisitorDataKey] = newVisitorData
+                                }
+                            }
+                    }
+            }
 
-        applicationScope.launch(Dispatchers.IO) {
-            dataStore.data
-                .map { it[YtAccountIsPremiumKey] }
-                .distinctUntilChanged()
-                .collect { isPremium ->
-                    com.mochyy.mochymusic.utils.YTPlayerUtils.accountIsPremium = isPremium
-                }
+            applicationScope.launch(Dispatchers.IO) {
+                dataStore.data
+                    .map { it[DataSyncIdKey] }
+                    .distinctUntilChanged()
+                    .collect { dataSyncId ->
+                        YouTube.dataSyncId = dataSyncId?.let {
+                            it.takeIf { !it.contains("||") }
+                                ?: it.takeIf { it.endsWith("||") }?.substringBefore("||")
+                                ?: it.substringAfter("||")
+                        }
+                    }
+            }
+
+            applicationScope.launch(Dispatchers.IO) {
+                dataStore.data
+                    .map { it[InnerTubeCookieKey] }
+                    .distinctUntilChanged()
+                    .collect { cookie ->
+                        try {
+                            YouTube.cookie = cookie?.takeIf { it.isNotBlank() }
+                        } catch (e: Exception) {
+                            Timber.e(e, "Could not parse cookie. Clearing existing cookie.")
+                            forgetAccount(this@App)
+                        }
+                    }
+            }
+
+            applicationScope.launch(Dispatchers.IO) {
+                dataStore.data
+                    .map { it[YtAccountIsPremiumKey] }
+                    .distinctUntilChanged()
+                    .collect { isPremium ->
+                        com.mochyy.mochymusic.utils.YTPlayerUtils.accountIsPremium = isPremium
+                    }
+            }
+
         }
 
         applicationScope.launch(Dispatchers.IO) {
