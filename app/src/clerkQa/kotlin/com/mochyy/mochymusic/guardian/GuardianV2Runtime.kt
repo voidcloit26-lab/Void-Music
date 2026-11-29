@@ -104,13 +104,32 @@ internal object GuardianV2Runtime {
         return true
     }
 
-    suspend fun authorize(context:Context,client:GuardianAccountClient,account:String,confirmLocalLibrary:Boolean = false):Boolean =
+    suspend fun authorize(context: Context, client: GuardianAccountClient, account: String,
+                          confirmLocalLibrary: Boolean = false): Boolean =
+        authorizeInternal(context, client, account, confirmLocalLibrary, null)
+
+    private data class RefreshAttempt(val binding: Binding, val generation: Long)
+
+    private fun sameAttempt(attempt: RefreshAttempt): Boolean =
+        binding === attempt.binding && generation == attempt.generation
+
+    private suspend fun authorizeInternal(context: Context, client: GuardianAccountClient, account: String,
+                                          confirmLocalLibrary: Boolean, refresh: RefreshAttempt?): Boolean =
         mutex.withLock {
             withContext(Dispatchers.IO) {
-                val startGeneration=synchronized(stateLock){generation}
+                val startGeneration = synchronized(stateLock) {
+                    if (refresh != null && !sameAttempt(refresh)) null else generation
+                } ?: return@withContext false
+                var attempted: Binding? = null
                 try {
                     val initial=ClerkQaBridge.currentSession()
                     val b=Binding(initial.subject,initial.sessionId,account)
+                    attempted = b
+                    if (refresh != null && b != refresh.binding) return@withContext false
+                    if (!synchronized(stateLock) {
+                        generation == startGeneration && current(b) &&
+                            (refresh == null || sameAttempt(refresh))
+                    }) return@withContext false
                     require(Regex("[a-f0-9]{32}").matches(account))
                     if (!LocalLibraryBinding.canUse(GuardianLocalLibraryOwner.status(context, account), confirmLocalLibrary)) return@withContext false
                     // The signed lease endpoint already resolves the authenticated
@@ -134,7 +153,8 @@ internal object GuardianV2Runtime {
                     val sig=decode(reply.getString("signature"),128)
                     val epoch=JSONObject(String(payload,Charsets.US_ASCII)).getLong("issued_at")
                     val saved=synchronized(stateLock) {
-                        if(generation!=startGeneration || !current(b)) return@synchronized false
+                        if (generation != startGeneration || !current(b) ||
+                            (refresh != null && !sameAttempt(refresh))) return@synchronized false
                         if(!lease.saveFresh(payload,sig,account,epoch,anchor,b.cached())) return@synchronized false
                         if (!lease.active(account,b.cached()) || !GuardianLocalLibraryOwner.claim(context, account, confirmLocalLibrary)) {
                             lease.clear(); return@synchronized false
@@ -154,7 +174,10 @@ internal object GuardianV2Runtime {
                 catch(e:GuardianAccountClient.RequestFailed){
                     if(GuardianRefreshPolicy.invalidateLease(e.status)) {
                         val invalidated = synchronized(stateLock) {
-                            if (generation != startGeneration) false
+                            val requested = attempted
+                            if (generation != startGeneration || requested == null || !current(requested) ||
+                                (refresh != null && !sameAttempt(refresh)) ||
+                                (binding != null && binding != requested)) false
                             else { revokeLocked(context); true }
                         }
                         if (invalidated) {
@@ -169,10 +192,16 @@ internal object GuardianV2Runtime {
         }
 
     suspend fun refresh(context:Context):Boolean {
-        val b=binding ?: return false
-        if(!current(b)){clear(context);return false}
+        val attempt = synchronized(stateLock) {
+            binding?.let { RefreshAttempt(it, generation) }
+        } ?: return false
+        val b = attempt.binding
+        if (!current(b)) {
+            clearStaleRefresh(context, attempt)
+            return false
+        }
         val client=GuardianAccountClient(origin,{ClerkQaBridge.currentSession()},b.subject,b.session)
-        val refreshed = authorize(context,client,b.account)
+        val refreshed = authorizeInternal(context, client, b.account, false, attempt)
         if (refreshed && allowed(context)) {
             GuardianAutomaticSync.schedule(b.account)
             val app = context.applicationContext
@@ -189,8 +218,21 @@ internal object GuardianV2Runtime {
                     GuardianExtendedAutoSync.schedule(b.account)
                 }
             }
-        } else clearIfLocked(context)
+        } else clearStaleRefresh(context, attempt)
         return refreshed
+    }
+
+    /** A queued refresh from an old binding may not clear a newer authorization. */
+    private fun clearStaleRefresh(context: Context, attempt: RefreshAttempt) {
+        val revoked = synchronized(stateLock) {
+            if (!sameAttempt(attempt) || allowed(context)) false
+            else { revokeLocked(context); true }
+        }
+        if (revoked) {
+            GuardianGate.changed()
+            GuardianAutomaticSync.disable()
+            GuardianExtendedAutoSync.disable(context.applicationContext, forget = false)
+        }
     }
 
     private fun extendedCloud(app: Context, b: Binding): GuardianExtendedLibraryCloud {
