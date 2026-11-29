@@ -19,7 +19,7 @@ internal class GuardianQaLease(
     private val app = context.applicationContext
     private val flags = Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING
     private val key = KeyFactory.getInstance("EC").generatePublic(X509EncodedKeySpec(
-        decode("MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEQd2EkFTXZBKBZW0S2HRm2kVFUFUjS9KmxUHDa1c8RktpEJ-gcHU33Z5UmiXk5p2pVi-R1tZI4NpuEGBOV3z8Cw", 256)
+        decode(com.mochyy.mochymusic.BuildConfig.VOID_V2_LEASE_PUBLIC_KEY, 256)
     ))
     private val cache = GuardianLeaseCache(context, key)
     @Volatile private var closed = false
