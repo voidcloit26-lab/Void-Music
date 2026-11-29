@@ -177,5 +177,12 @@ Latest source checkpoint before this checklist update: 8078b4831b08872f602d99240
 - [ ] Execute complete resource/branding audit and Android compile. The prior 148-file legacy notice is not proof of remaining visible branding; full locale review still pending. No claim that all translations are migrated.
 - [ ] Current source still requires actual integrated verification, production readiness and complete account isolation.
 
+## Candidate stale-refresh regression
+- [x] Queued membership refresh captures exact binding reference and generation under stateLock. Recheck after mutex acquisition and before publishing a signed response; an obsolete request cannot invalidate a newer binding. Denial handling additionally checks the initiating Clerk identity and generation.
+- [x] Exact-source GuardianRefreshFence blob 17f672cbc78c514e5d7255319d00ad0b0497b386 compiled with kotlinc; 500/500 isolated identity/generation assertions passed. Two permanent JUnit methods added.
+- [ ] Integrated Android testing of runtime concurrency and device logout behavior remains required. Root cause of previously reported logout not established.
+- [ ] Render workspace still unselected; My Workspace (tea-dbmvlkjm8hqs73bi16og) needs explicit confirmation before inspection. No live migration or production deployment performed.
+- [ ] Candidate report-only workflow expected 295 Android tests, 199 backend regressions, 60 security checks, 4 release tests. Preserve earlier passing 542 executions on ba1869b0cd92d31a38c3b7fda17931f26a82486e. Full multi-account integration remains unfinished; preserve current single-owner guard.
+
 ## Current handoff
 Verified V4: ba1869b0cd92d31a38c3b7fda17931f26a82486e on qa/void-v4-verified-20261129; original V4 branch and builder remain unchanged. Candidate branch feat/void-v4-release-candidate-20261129 contains later update, vault, namespace and production-client configuration source. Latest implementation checkpoint 5e144082bc23690081b213a3060ac53c10375356. No live migration, production deployment, final APK or device acceptance yet. Full multi-account integration remains open; single-owner gate retained.
