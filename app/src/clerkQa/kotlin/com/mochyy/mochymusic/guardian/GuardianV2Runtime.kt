@@ -44,6 +44,7 @@ internal object GuardianV2Runtime {
         Clerk.userFlow.value?.id==b.subject && Clerk.session?.id==b.session
 
     fun allowed(context:Context):Boolean = synchronized(stateLock) {
+        if (!GuardianOfficialClient.allowed(context)) return@synchronized false
         val b=binding ?: return@synchronized false
         runCatching { current(b) && GuardianLocalLibraryOwner.status(context, b.account) == LocalLibraryBinding.Status.MATCH && cache(context).active(b.account, b.cached()) }.getOrDefault(false)
     }
@@ -52,6 +53,7 @@ internal object GuardianV2Runtime {
      * Never claim an unowned library or issue a new lease during local restore. */
     suspend fun restore(context: Context, subject: String, session: String): Boolean = mutex.withLock {
         withContext(Dispatchers.IO) {
+            if (!GuardianOfficialClient.allowed(context)) return@withContext false
             val restored = synchronized(stateLock) {
                 if (!Clerk.isInitialized.value || Clerk.userFlow.value?.id != subject || Clerk.session?.id != session)
                     return@synchronized null
@@ -117,6 +119,7 @@ internal object GuardianV2Runtime {
                                           confirmLocalLibrary: Boolean, refresh: RefreshAttempt?): Boolean =
         mutex.withLock {
             withContext(Dispatchers.IO) {
+                if (!GuardianOfficialClient.allowed(context)) return@withContext false
                 val startGeneration = synchronized(stateLock) {
                     if (refresh != null && !sameAttempt(refresh)) null else generation
                 } ?: return@withContext false
