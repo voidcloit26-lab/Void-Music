@@ -3590,6 +3590,20 @@ class MusicService :
         }
 
         lastPlaybackError = error
+        // Verification is an explicit provider requirement, not a corrupt cache or
+        // expired URL. Stop automatic retries; let the listener verify normally.
+        val verificationFailure = generateSequence<Throwable>(error) { it.cause }
+            .firstOrNull { it is com.mochyy.mochymusic.utils.YouTubeBotCheckException ||
+                it is com.mochyy.mochymusic.utils.YouTubeRateLimitedException }
+        if (verificationFailure != null) {
+            retryJob?.cancel()
+            waitingForNetworkConnection.value = false
+            clearStreamFailure()
+            player.pause()
+            showBanner(friendlyReason(verificationFailure))
+            publishPresence()
+            return
+        }
         // every provider that's on was already asked: retrying would only ask them all again, so
         // straight on with the reason. Without a connection it waits for one like any other song.
         if (isNetworkConnected.value &&
