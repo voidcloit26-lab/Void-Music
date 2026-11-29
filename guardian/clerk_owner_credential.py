@@ -15,7 +15,7 @@ class ClerkOwnerCredential:
             stage = "owner_identity"
             if session.issuer!=self.policy.issuer or session.subject not in self.policy.owners:
                 raise BusinessDenied("owner authorization required")
-            stage = "token_freshness"
+            stage = "mfa_missing" if session.factor_age is None else "token_freshness"
             now=int(self.clock())
             if type(session.issued_at) is not int or not 0<=now-session.issued_at<=300:
                 raise BusinessDenied("fresh authentication required")
