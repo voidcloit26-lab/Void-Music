@@ -79,15 +79,15 @@ class DiscordPresence @Inject constructor(
         combine(settings, _nowPlaying, transport, GuardianGate.changes) {
             config, track, state, _ -> Triple(config, track, state)
         }.collectLatest { (config, track, state) ->
-            val (ready, attachment, nudge) = state
+            val (_, attachment, nudge) = state
             if (attachment != lastAttachment || nudge != lastNudge) {
                 retry.requestRefresh()
                 lastAttachment = attachment
                 lastNudge = nudge
             }
             nextAccessCheck = 0L
-            if (!ready || !config.enabled || track == null) {
-                hide(if (config.enabled && ready) PresenceConnection.Idle else PresenceConnection.Off)
+            if (!config.enabled || track == null) {
+                hide(if (config.enabled) PresenceConnection.Idle else PresenceConnection.Off)
                 return@collectLatest
             }
             while (true) {
@@ -102,6 +102,12 @@ class DiscordPresence @Inject constructor(
                     (!track.isPlaying && (config.clearOnPause || pausedTooLong))) {
                     hide(PresenceConnection.Idle)
                     // Keep watching for offline mode or access changes without touching the SDK.
+                    delay(1_000L)
+                    continue
+                }
+                // A failed cold-start attachment must not permanently stop publishing.
+                if (!NativePresenceBridge.ensureReady(now)) {
+                    _connection.value = PresenceConnection.Retrying
                     delay(1_000L)
                     continue
                 }
