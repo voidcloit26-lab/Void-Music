@@ -32,6 +32,16 @@ Java_com_mochyy_mochymusic_discord_NativePresenceBridge_initNative(JNIEnv*, jobj
     client->SetApplicationId(APP_ID);
     client->SetEngineManagedAudioSession(true);
 }
+// Called only on the main dispatcher after bounded failures. Invalidate any
+// queued results from the retired client before creating a fresh RPC client.
+extern "C" JNIEXPORT void JNICALL
+Java_com_mochyy_mochymusic_discord_NativePresenceBridge_recreateNative(JNIEnv* env, jobject self) {
+    ++generation;
+    status = 0;
+    client.reset();
+    Java_com_mochyy_mochymusic_discord_NativePresenceBridge_initNative(env, self);
+}
+
 extern "C" JNIEXPORT void JNICALL
 Java_com_mochyy_mochymusic_discord_NativePresenceBridge_publishNative(
     JNIEnv* env, jobject, jobjectArray fields, jint kind, jlong start, jlong end) {
