@@ -50,7 +50,6 @@ import com.mochyy.mochymusic.ui.component.BetaBadge
 import com.mochyy.mochymusic.ui.component.LocalZoomOutOverlayState
 import com.mochyy.mochymusic.ui.component.SubSettingsScaffold
 import com.mochyy.mochymusic.ui.screens.audiolab.LabColors
-import com.mochyy.mochymusic.ui.screens.settings.devspace.openDevUrl
 import com.mochyy.mochymusic.ui.theme.InterFontFamily
 import com.mochyy.mochymusic.viewmodels.ModulesViewModel
 import kotlinx.coroutines.launch
@@ -60,7 +59,7 @@ const val ModuleRoutePattern = "module/{id}"
 fun moduleRoute(id: String) = "module/${android.net.Uri.encode(id)}"
 
 /** how to make a module, the guide on mochy's wiki */
-const val ModuleDocsUrl = "https://realidkroo.github.io/Mochy-Music/wiki/#modules-types"
+const val ModuleDocsUrl = ""
 
 private val CardShape = RoundedCornerShape(26.dp)
 
@@ -91,7 +90,7 @@ fun ModulesScreen(navController: NavController, viewModel: ModulesViewModel = hi
             sortingLooks = false
             sortingSources = false
         }
-        ThirdPartyCard { context.openDevUrl(ModuleDocsUrl) }
+        ThirdPartyCard()
         Spacer(Modifier.height(22.dp))
         Box(Modifier.fillMaxWidth().padding(horizontal = 2.dp).height(1.dp).background(Color.White.copy(alpha = 0.28f)))
         Spacer(Modifier.height(28.dp))
@@ -139,25 +138,19 @@ fun ModulesScreen(navController: NavController, viewModel: ModulesViewModel = hi
 
 /** the note that modules come from other people, with the way to the guide for making one */
 @Composable
-private fun ThirdPartyCard(onDocs: () -> Unit) {
+private fun ThirdPartyCard() {
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .height(84.dp)
             .clip(CardShape)
-            .background(LabColors.Card)
-            .clickable(onClick = onDocs),
+            .background(LabColors.Card),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         TwoPhones(Modifier.padding(start = 26.dp, top = 12.dp).width(84.dp).fillMaxHeight())
         Spacer(Modifier.width(18.dp))
-        val docs = stringResource(R.string.modules_third_party_docs)
         Text(
-            buildAnnotatedString {
-                append(stringResource(R.string.modules_third_party))
-                append(' ')
-                withStyle(SpanStyle(color = Color.White, fontWeight = FontWeight.Bold)) { append(docs) }
-            },
+            "Modules can customize your music experience. Install only modules you trust.",
             fontFamily = InterFontFamily, fontSize = 12.5.sp, lineHeight = 16.sp, letterSpacing = (-0.2).sp,
             color = LabColors.Secondary,
             modifier = Modifier.weight(1f).padding(end = 18.dp),
