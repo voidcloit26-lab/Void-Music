@@ -75,6 +75,10 @@ class CloudBackupManager @Inject constructor(
 
     /** downloads and unpacks backup; once it's true the app has to restart to swap it in */
     suspend fun restore(backup: CloudBackupFile): Boolean {
+        if (com.mochyy.mochymusic.BuildConfig.VOID_GUARDIAN_V2_ENFORCED) {
+            _step.value = CloudBackupStep.Failed("Use VOID Account to restore your verified cloud library. Existing data is unchanged.")
+            return false
+        }
         if (!busy.tryLock()) return false
         val zip = File(workDir(), "restore.zip")
         try {
@@ -151,6 +155,13 @@ class CloudBackupManager @Inject constructor(
     )
 
     private suspend fun backUp(automatic: Boolean): BackupOutcome {
+        // A pre-upgrade third-party account or scheduled job must not upload the
+        // protected library to an unrelated legacy backup destination.
+        if (com.mochyy.mochymusic.BuildConfig.VOID_GUARDIAN_V2_ENFORCED) {
+            _step.value = if (automatic) CloudBackupStep.Idle else
+                CloudBackupStep.Failed("Use VOID Account for protected cloud backups.")
+            return BackupOutcome.Stopped
+        }
         if (!busy.tryLock()) return BackupOutcome.Skipped
         val zip = File(workDir(), BackupNames.newName(device, LocalDateTime.now().format(StampFormat)))
         try {
