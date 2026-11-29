@@ -114,5 +114,13 @@ Latest source checkpoint before this checklist update: 8078b4831b08872f602d99240
 - [ ] Execute full report-only preflight before applying staging migrations. No migration or production deployment approved by these read-only checks.
 - [ ] Full multi-account storage isolation still requires namespace selection before singleton initialization, distinct key/device semantics, and tests; keep single-owner guard.
 
+## Parallel mandatory-update hardening
+
+- [x] Preserve running report-only build's original application pin ba1869b0cd92d31a38c3b7fda17931f26a82486e and builder af26da2a9a19fb6e413aff6178af158fd3a32963. User reports starting that build.
+- [x] Separate branch fix/void-v4-update-session-20261129 extends the stable updater's session checks through APK streaming, archive verification and final Android installer launch. If the initiating Clerk session changes, the pending operation fails rather than launching an installer.
+- [x] Check cancellation immediately after blocking APK reads and at successful verification completion. Existing APK signature, package, version, digest, sequence and length requirements unchanged.
+- [x] Exact committed VerifiedApkBytes blob 20786c37110ec39e3cfa090326be6f576b536c47 compiled with kotlinc and passed 11/11 isolated assertions, including truncated/excess/altered bytes, invalid bounds and session loss during read/EOF. Three permanent JUnit tests added in VerifiedUpdateSessionTest.
+- [ ] After reviewing running V4 reports, integrate this branch, add required suite to the final verification workflow and test the Android installer, session change and required update on real device. No production settings or migrations changed. Full multi-account isolation remains open.
+
 ## Current handoff
 V4 application branch: feat/extended-library-v4-20261128. Last implementation checkpoint 1c0ecf3bb48bf19774077349551269d84be74496. Separate V4 report-only builder branch qa/void-music-v4-report-20261129; verify exact source pin before use. Previous V3 builder remains unchanged. No live deployment, migration, new APK, or completed V4 integration run. Never treat isolated smoke checks as full integration.
