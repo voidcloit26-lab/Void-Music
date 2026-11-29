@@ -52,6 +52,7 @@ import com.mochyy.mochymusic.ui.theme.InterFontFamily
 internal object ClerkQaBridge {
     @Synchronized
     fun initialize(context: Context, publishableKey: String = BuildConfig.VOID_CLERK_QA_PUBLISHABLE_KEY) {
+        check(GuardianOfficialClient.allowed(context)) { "Unverified official client" }
         val prefix = if (BuildConfig.VOID_V2_PRODUCTION_ENABLED) "pk_live_" else "pk_test_"
         require(publishableKey == BuildConfig.VOID_CLERK_QA_PUBLISHABLE_KEY &&
             Regex(prefix + "[A-Za-z0-9+/=_-]{8,512}").matches(publishableKey))
