@@ -746,6 +746,12 @@ class CastConnectionHandler(
         positionUpdateJob = null
     }
 
+    // End remote playback explicitly; releasing listeners alone leaves the receiver playing.
+    fun stopForGuardianLock() {
+        runCatching { remoteMediaClient?.pause() }
+        runCatching { sessionManager?.endCurrentSession(true) }
+    }
+
     fun release() {
         stopPositionUpdates()
         remoteMediaClient?.unregisterCallback(remoteMediaClientCallback)
