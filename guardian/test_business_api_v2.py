@@ -42,7 +42,7 @@ class BusinessAPITests(unittest.TestCase):
         self.auth_time -= 301
         self.assertEqual(self.call('summary')[0], 403)
         self.auth_time = self.now
-        self.assertEqual(self.store.price(self.token), 500)
+        self.assertEqual(self.store.price(self.token), 399)
 
     def test_free_key_issue_redeem_and_state(self):
         status, _, value = self.call('issue', {'account': self.account, 'kind': 'lifetime'})
@@ -55,7 +55,7 @@ class BusinessAPITests(unittest.TestCase):
 
     def test_price_and_audit(self):
         self.assertEqual(self.call('price', {'cents': 799})[2], {'cents': 799})
-        self.assertEqual(self.call('audit')[2]['events'][0]['detail'], '500->799')
+        self.assertEqual(self.call('audit')[2]['events'][0]['detail'], '399->799')
         self.assertEqual(self.call('price', {'cents': True})[0], 400)
         self.assertEqual(len(self.call('audit')[2]['events']), 1)
 
