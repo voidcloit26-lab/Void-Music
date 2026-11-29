@@ -34,7 +34,7 @@ Current architecture has an install-wide Hilt Room singleton, singleton Media3 c
 - [x] Signed extended protocol regression suite added; separate from old baseline counts.
 - [ ] Run real SQLite extended-store and signed-protocol tests; run disposable PostgreSQL schema, grant and concurrent transaction tests.
 - [ ] Android Room restore, unavailable provider, private collisions, idempotence, account switch, expired privacy screens. Listening events restored; aggregate play counters not restored by this implementation.
-- [ ] Extended data export (IMPLEMENTED; integration pending) and automatic extended sync policy (pending); user consent mandatory.
+- [ ] Extended data export (IMPLEMENTED; integration pending) and automatic extended sync policy (IMPLEMENTED, integration pending); user consent mandatory.
 - [ ] Offline downloads play with valid authorization and survive supported update. No cloud audio upload.
 
 ## 4. Discord and app experience
@@ -96,5 +96,14 @@ Latest source checkpoint before this checklist update: 8078b4831b08872f602d99240
 - [ ] Measure watchdog overhead and startup latency; no performance numbers claimed.
 - [ ] Multi-account isolation and production readiness still pending.
 
+## Extended automatic backup checkpoint
+
+- [x] Additive album and artist policy with exact account/revision/digest baseline, no automatic listening history, no automatic restore or deletion.
+- [x] Reviewed existing backup required before enabling. Independent account-bound persisted consent, manual write/clear disables consent, stale or externally changed cloud revision requires new review.
+- [x] Scheduler wired to successful membership refresh outside authorization path, cancels on access loss. No new foreground timer.
+- [x] Compiled exact-source pure Kotlin policy and dependencies; 16/16 smoke assertions passed. Verified Git blob hashes: policy bbb825234b3f3338247e073a2c822e9e5d4c3f55, AccountProofV2 6e990778ff6681ad83fa78208fe18fc342cb4600, CloudSyncPolicy ea844836e420fa250eb0533f58da70119a6314d4, ExtendedLibraryV1 e111a19bcba7d653c31f63e70ced5b2caf40978b. Three persistent JUnit methods committed.
+- [ ] Android integration and server testing of consent, cancellation, session replacement, cloud clear, conflict and lost acknowledgments. In-flight already accepted requests cannot be undone by disabling; review stale clear previews before retry.
+- [ ] Full account switching, production authorization, mandatory update and final device acceptance remain open.
+
 ## Current handoff
-V4 application branch: feat/extended-library-v4-20261128. Source through e520edf1a5d31dfc1b217a6434bc78fd4f69acc1 includes signed-protocol test addition and expired-member extended privacy access. No new migration, live deployment, or APK. Previous report-only builder remains pinned to V3. Never treat isolated smoke checks as full integration. Update checklist with exact source, evidence, failures and pending gates each development round.
+V4 application branch: feat/extended-library-v4-20261128. Last implementation checkpoint b2e992274b3ed31fc953df36150493a2514b4c09. Separate V4 report-only builder branch qa/void-music-v4-report-20261129; verify exact source pin before use. Previous V3 builder remains unchanged. No live deployment, migration, new APK, or completed V4 integration run. Never treat isolated smoke checks as full integration.
