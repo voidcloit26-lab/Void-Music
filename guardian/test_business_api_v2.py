@@ -5,6 +5,7 @@ import unittest
 from pathlib import Path
 from guardian.business_api_v2 import BusinessAPI
 from guardian.business_store import BusinessStore
+from guardian.clerk_profile import ProfileUnavailable
 
 
 class BusinessAPITests(unittest.TestCase):
@@ -77,6 +78,17 @@ class BusinessAPITests(unittest.TestCase):
         self.assertEqual(self.call('summary')[0], 429)
         self.now += 60
         self.assertEqual(self.call('summary')[0], 200)
+
+    def test_identity_outage_returns_503_without_mutation(self):
+        original = self.store.verify_owner
+        def unavailable(_):
+            raise ProfileUnavailable("private-profile-data")
+        self.store.verify_owner = unavailable
+        self.assertEqual(self.call('summary')[::2], (503, {'error': 'unavailable'}))
+        self.assertEqual(self.call('price', {'cents': 799})[0], 503)
+        self.store.verify_owner = original
+        self.assertEqual(self.store.price(self.token), 399)
+        self.assertEqual(self.call('audit')[2]['events'], [])
 
     def test_sandbox_only(self):
         with self.assertRaises(PermissionError):
