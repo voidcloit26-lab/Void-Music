@@ -8,11 +8,11 @@ import java.io.File
  * Never store Clerk tokens, recovery credentials or audio here. */
 internal object GuardianSyncConsent {
     private val lock = Any()
-    private fun storage(context: Context) = AtomicFile(File(context.applicationContext.noBackupFilesDir,
-        "guardian_sync_baseline_v3"))
-    fun read(context: Context, account: String): CloudSyncPolicy.Baseline? = synchronized(lock) {
+    private fun storage(context: Context, extended: Boolean) = AtomicFile(File(context.applicationContext.noBackupFilesDir,
+        if (extended) "guardian_extended_sync_baseline_v4" else "guardian_sync_baseline_v3"))
+    fun read(context: Context, account: String, extended: Boolean = false): CloudSyncPolicy.Baseline? = synchronized(lock) {
         runCatching {
-            val values = storage(context).openRead().use { input ->
+            val values = storage(context, extended).openRead().use { input ->
                 require(input.channel.size() <= 128)
                 String(input.readBytes(), Charsets.US_ASCII).split("\n")
             }
@@ -22,10 +22,10 @@ internal object GuardianSyncConsent {
             CloudSyncPolicy.Baseline(account, revision, values[2])
         }.getOrNull()
     }
-    fun write(context: Context, value: CloudSyncPolicy.Baseline) = synchronized(lock) {
+    fun write(context: Context, value: CloudSyncPolicy.Baseline, extended: Boolean = false) = synchronized(lock) {
         require(value.account.matches(Regex("[a-f0-9]{32}")) &&
             value.revision in 1 until Long.MAX_VALUE && value.digest.matches(Regex("[a-f0-9]{64}")))
-        val file = storage(context)
+        val file = storage(context, extended)
         val stream = file.startWrite()
         try {
             stream.write("${value.account}\n${value.revision}\n${value.digest}".toByteArray(Charsets.US_ASCII))
@@ -35,5 +35,5 @@ internal object GuardianSyncConsent {
             throw e
         }
     }
-    fun clear(context: Context) = synchronized(lock) { storage(context).delete() }
+    fun clear(context: Context, extended: Boolean = false) = synchronized(lock) { storage(context, extended).delete() }
 }
