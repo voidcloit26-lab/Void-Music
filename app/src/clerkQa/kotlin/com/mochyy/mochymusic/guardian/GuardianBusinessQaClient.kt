@@ -21,9 +21,43 @@ internal class GuardianBusinessQaClient(
         check(it.subject == expectedSubject && it.sessionId == expectedSession)
         require(it.token.length in 1..8192 && Regex("[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+").matches(it.token))
     }
+    /** Public readiness only: wait for an idle host before acquiring the
+     * short-lived owner token. Never send credentials to this endpoint. */
+    private fun awaitService() {
+        val conn = URL("$origin/healthz").openConnection() as HttpsURLConnection
+        try {
+            conn.instanceFollowRedirects = false
+            conn.connectTimeout = 15000
+            conn.readTimeout = 75000
+            conn.requestMethod = "GET"
+            conn.useCaches = false
+            conn.setRequestProperty("Accept", "application/json")
+            val status = conn.responseCode
+            if (status != 200) throw GuardianAccountClient.RequestFailed(status)
+            require(conn.contentType?.substringBefore(';')?.trim()?.lowercase() == "application/json")
+            val out = ByteArrayOutputStream()
+            conn.inputStream.use { input ->
+                val buffer = ByteArray(1024)
+                while (true) {
+                    val n = input.read(buffer)
+                    if (n < 0) break
+                    require(out.size() + n <= 4096)
+                    out.write(buffer, 0, n)
+                }
+            }
+            val health = JSONObject(out.toString("UTF-8"))
+            when (health.optString("status")) {
+                "ready" -> Unit
+                "configuration_required" -> throw GuardianAccountClient.RequestFailed(404)
+                else -> throw GuardianAccountClient.RequestFailed(503)
+            }
+        } finally { conn.disconnect() }
+    }
+
     suspend fun request(action: String, data: JSONObject = JSONObject()): JSONObject = lock.withLock {
         withContext(Dispatchers.IO) {
             require(action in allowed)
+            if (action == "summary") awaitService()
             val auth = checked()
             val body = data.toString().toByteArray(Charsets.UTF_8)
             require(body.size in 1..4096)
