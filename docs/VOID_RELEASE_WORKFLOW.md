@@ -79,5 +79,12 @@ Latest source checkpoint before this checklist update: 8078b4831b08872f602d99240
 - [ ] Execute the V4 interim report-only gate when authorized; verify 199 backend tests, security tests, default/protected compile, Android XML and ARM64 native compile. Static checks are not execution. This is not final release verification.
 - [ ] Review failures and finish remaining isolation and production prerequisites before repinning a final candidate.
 
+## Playback authorization incident (reported on older installed APK)
+- [x] Audited runtime refresh and MusicService teardown. A single 401/403 previously erased the lease, and the lock callback stopped only the primary player.
+- [x] Committed one fresh signed lease retry on 401/403, fenced by the current session and generation. A confirmed denial or required update still locks; transient I/O/429/503 retains only the existing unexpired verified lease. No silent activation retries.
+- [x] Committed independent access-change playback observer; terminal service lock stops primary/secondary/fading players, cancels queue work and media callbacks, removes foreground notification and clears presence. Already-connected media controller commands are checked.
+- [ ] Compile and execute regression/device tests: recoverable token/proof expiry, persistent denial, explicit logout, offline signed lease expiry, crossfade, local download, bound media controllers, remote casting, and foreground/background playback. Root cause of the actual device incident requires logs; fixes are not in the installed APK yet.
+- [ ] Verify casting and USB output stop with actual hardware; no claim of tested remote shutdown.
+
 ## Current handoff
 V4 application branch: feat/extended-library-v4-20261128. Source through e520edf1a5d31dfc1b217a6434bc78fd4f69acc1 includes signed-protocol test addition and expired-member extended privacy access. No new migration, live deployment, or APK. Previous report-only builder remains pinned to V3. Never treat isolated smoke checks as full integration. Update checklist with exact source, evidence, failures and pending gates each development round.
