@@ -13,6 +13,16 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import org.json.JSONObject
+import com.clerk.api.Clerk
+import com.clerk.api.network.serialization.ClerkResult
+import com.clerk.api.session.SessionVerification
+import com.clerk.api.session.startVerification
+import com.clerk.api.session.sendEmailCode
+import com.clerk.api.session.verifyWithEmailCode
+import com.clerk.api.session.verifyWithPassword
+import com.clerk.api.session.verifyWithTOTP
+import com.clerk.api.session.sendMfaPhoneCode
+import com.clerk.api.session.verifyWithMfaPhoneCode
 
 /** Privileged QA view; backend must independently check fresh MFA every request. */
 @Composable
@@ -39,6 +49,7 @@ internal fun GuardianBusinessQaScreen(client: GuardianBusinessQaClient, back: ()
     var claimHistory by remember { mutableStateOf<JSONObject?>(null) }
     var price by remember { mutableStateOf("") }
     var confirmation by remember { mutableStateOf<String?>(null) }
+    var reverify by remember(client) { mutableStateOf(false) }
     fun run(block: suspend () -> Unit) {
         if (busy) return
         busy = true
@@ -51,7 +62,7 @@ internal fun GuardianBusinessQaScreen(client: GuardianBusinessQaClient, back: ()
             catch (e: GuardianAccountClient.RequestFailed) {
                 supportCode = "HTTP " + e.status
                 error = when (e.status) {
-                    401, 403 -> "Owner verification required. Sign in again and complete two-factor authentication."
+                    401, 403 -> "Owner verification required. Use Verify owner identity below. A verified owner account and fresh MFA are required."
                     404 -> "The owner service is not enabled or its route is unavailable. Contact VOID support."
                     429 -> "Too many requests. Wait a minute, then refresh."
                     502, 503, 504 -> "The owner service is starting or temporarily unavailable. Refresh shortly."
@@ -87,6 +98,18 @@ internal fun GuardianBusinessQaScreen(client: GuardianBusinessQaClient, back: ()
             }, modifier = Modifier.fillMaxWidth()) { Text(if (supportCopied) "Support status copied" else "Copy support status") }
         }
         OutlinedButton(onClick = { run { summary = client.request("summary") } },enabled=!busy) { Text("Refresh") }
+        if (supportCode == "HTTP 401" || supportCode == "HTTP 403") {
+            Button(onClick = { reverify = true }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
+                Text("Verify owner identity")
+            }
+        }
+        if (reverify) GuardianOwnerReverification(
+            onCancel = { reverify = false },
+            onVerified = {
+                reverify = false
+                run { summary = client.request("summary") }
+            }
+        )
         summary?.let { info ->
             for (pair in listOf(listOf("Overview", "Codes"), listOf("Members", "Settings"))) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -208,4 +231,124 @@ internal fun GuardianBusinessQaScreen(client: GuardianBusinessQaClient, back: ()
             }){Text("Confirm")}},
             dismissButton={TextButton(onClick={confirmation=null}){Text("Cancel")}})
     }
+}
+
+
+/** Clerk performs both factors in the existing session. No local result grants owner access. */
+@Composable
+private fun GuardianOwnerReverification(onCancel: () -> Unit, onVerified: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    val sessionId = remember { Clerk.session?.id }
+    val subject = remember { Clerk.userFlow.value?.id }
+    var verification by remember { mutableStateOf<SessionVerification?>(null) }
+    var mode by remember { mutableStateOf("") }
+    var input by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    fun current() = checkNotNull(Clerk.session).also {
+        check(sessionId != null && it.id == sessionId && subject != null && Clerk.userFlow.value?.id == subject)
+    }
+    fun action(block: suspend () -> SessionVerification) {
+        if (busy) return
+        busy = true
+        error = ""
+        scope.launch {
+            try {
+                current()
+                val result = block()
+                current()
+                verification = result
+                if (result.status == SessionVerification.Status.COMPLETE) {
+                    input = ""
+                    onVerified()
+                }
+            } catch (e: CancellationException) { throw e }
+            catch (_: Exception) { error = "Verification could not be completed. Check your factor or retry." }
+            finally { busy = false }
+        }
+    }
+    LaunchedEffect(sessionId) {
+        action {
+            when (val result = current().startVerification(SessionVerification.Level.MULTI_FACTOR)) {
+                is ClerkResult.Success -> result.value
+                is ClerkResult.Failure -> kotlin.error("Verification unavailable")
+            }
+        }
+    }
+    AlertDialog(
+        onDismissRequest = { if (!busy) onCancel() },
+        title = { Text("Verify owner identity") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Complete your Clerk verification without signing out. The server will check your owner account again.")
+                if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+                if (error.isNotEmpty()) Text(error, color = MaterialTheme.colorScheme.error)
+                val status = verification?.status
+                if (status == SessionVerification.Status.NEEDS_FIRST_FACTOR) {
+                    val factors = verification?.supportedFirstFactors.orEmpty()
+                    if (mode.isEmpty()) {
+                        factors.firstOrNull { it.strategy == "email_code" && it.emailAddressId != null }?.let { factor ->
+                            OutlinedButton(onClick = {
+                                action {
+                                    when (val result = current().sendEmailCode(checkNotNull(factor.emailAddressId))) {
+                                        is ClerkResult.Success -> { mode = "email"; result.value }
+                                        is ClerkResult.Failure -> kotlin.error("Code unavailable")
+                                    }
+                                }
+                            }, enabled = !busy) { Text("Send email verification code") }
+                        }
+                        if (factors.any { it.strategy == "password" }) {
+                            OutlinedButton(onClick = { mode = "password" }, enabled = !busy) { Text("Use password") }
+                        }
+                        if (factors.none { it.strategy == "password" || (it.strategy == "email_code" && it.emailAddressId != null) }) Text("No supported first factor is available. Check your Clerk account security settings.")
+                    } else if (mode in listOf("email", "password")) {
+                        OutlinedTextField(input, { input = it.take(256) }, label = { Text(if (mode == "password") "Password" else "Email code") }, singleLine = true, visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(), enabled = !busy)
+                        Button(onClick = {
+                            val entered = input
+                            input = ""
+                            action {
+                                val result = if (mode == "password") current().verifyWithPassword(entered) else current().verifyWithEmailCode(entered.trim())
+                                when (result) {
+                                    is ClerkResult.Success -> { if (result.value.status != SessionVerification.Status.NEEDS_FIRST_FACTOR) mode = ""; result.value }
+                                    is ClerkResult.Failure -> kotlin.error("Invalid verification")
+                                }
+                            }
+                        }, enabled = !busy && input.isNotBlank()) { Text("Verify") }
+                    }
+                } else if (status == SessionVerification.Status.NEEDS_SECOND_FACTOR) {
+                    val factors = verification?.supportedSecondFactors.orEmpty()
+                    if (mode.isEmpty()) {
+                        if (factors.any { it.strategy == "totp" }) {
+                            OutlinedButton(onClick = { mode = "totp" }, enabled = !busy) { Text("Use authenticator app") }
+                        }
+                        factors.firstOrNull { it.strategy == "phone_code" && it.phoneNumberId != null }?.let { factor ->
+                            OutlinedButton(onClick = {
+                                action {
+                                    when (val result = current().sendMfaPhoneCode(checkNotNull(factor.phoneNumberId))) {
+                                        is ClerkResult.Success -> { mode = "phone"; result.value }
+                                        is ClerkResult.Failure -> kotlin.error("Code unavailable")
+                                    }
+                                }
+                            }, enabled = !busy) { Text("Send SMS verification code") }
+                        }
+                        if (factors.none { it.strategy == "totp" || (it.strategy == "phone_code" && it.phoneNumberId != null) }) Text("No supported second factor is available. Enroll an authenticator or SMS factor in your Clerk account first.")
+                    } else if (mode in listOf("totp", "phone")) {
+                        OutlinedTextField(input, { input = it.filter(Char::isDigit).take(10) }, label = { Text("Verification code") }, singleLine = true, visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(), enabled = !busy)
+                        Button(onClick = {
+                            val entered = input
+                            input = ""
+                            action {
+                                val result = if (mode == "totp") current().verifyWithTOTP(entered) else current().verifyWithMfaPhoneCode(entered)
+                                when (result) {
+                                    is ClerkResult.Success -> result.value
+                                    is ClerkResult.Failure -> kotlin.error("Invalid verification")
+                                }
+                            }
+                        }, enabled = !busy && input.length >= 6) { Text("Verify second factor") }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onCancel, enabled = !busy) { Text("Close") } }
+    )
 }
