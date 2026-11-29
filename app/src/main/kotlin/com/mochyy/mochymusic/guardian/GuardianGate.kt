@@ -65,7 +65,7 @@ object GuardianGate {
     }
 
     fun isAllowed(context: Context): Boolean =
-        if (v2Enforced) GuardianV2Runtime.allowed(context.applicationContext)
+        if (v2Enforced) GuardianOfficialClient.allowed(context.applicationContext) && GuardianV2Runtime.allowed(context.applicationContext)
         else !enforced || DeviceEntitlement.isActive(context.applicationContext, BuildConfig.VOID_GUARDIAN_PUBLIC_KEY)
 
     internal fun authorizedAccount(context: Context): String? =
