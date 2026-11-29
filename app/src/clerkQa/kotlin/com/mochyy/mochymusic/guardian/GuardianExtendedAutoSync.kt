@@ -73,12 +73,17 @@ internal object GuardianExtendedAutoSync {
                 check(selected.current())
                 val updated = selected.cloud.automaticPass(account, selected.baseline)
                 synchronized(lock) {
-                    if (configuration === selected && selected.current()) {
-                        check(updated.account == account && (updated == selected.baseline ||
-                            updated.revision == selected.baseline.revision + 1))
-                        GuardianSyncConsent.write(selected.app, updated, extended = true)
-                        configuration = selected.copy(baseline = updated)
-                        state.value = Status.ENABLED
+                    if (configuration === selected) {
+                        if (selected.current()) {
+                            check(updated.account == account && (updated == selected.baseline ||
+                                updated.revision == selected.baseline.revision + 1))
+                            GuardianSyncConsent.write(selected.app, updated, extended = true)
+                            configuration = selected.copy(baseline = updated)
+                            state.value = Status.ENABLED
+                        } else {
+                            configuration = null
+                            state.value = Status.DISABLED
+                        }
                     }
                 }
             } catch (e: CancellationException) { throw e }
