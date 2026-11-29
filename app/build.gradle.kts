@@ -280,6 +280,15 @@ extensions.configure<ApplicationExtension> {
             "V2 staging gate requires Clerk enabled and V1 disabled"
         }
         require(!stableUpdate || guardianV2Enforced) { "Stable updates require Guardian V2 enforcement" }
+        // A signed, enforced release may connect to the official service only
+        // with the independently pinned permanent distribution certificate.
+        if (guardianV2Enforced && hasReleaseKeystore) {
+            val permanentPin = "775089dff319005af0bd78aa0e6ffe9bad1b264d55e8eec4f961d2bf94d43f84"
+            require(expectedCertBytes.size == 32 &&
+                expectedCertBytes.joinToString("") { "%02x".format(it.toInt() and 255) } == permanentPin) {
+                "Guardian official release signing identity mismatch"
+            }
+        }
         buildConfigField("Boolean", "VOID_GUARDIAN_V2_ENFORCED", guardianV2Enforced.toString())
         manifestPlaceholders["voidAllowBackup"] = (!guardianV2Enforced).toString()
         manifestPlaceholders["voidCarServiceEnabled"] = (!guardianV2Enforced).toString()
