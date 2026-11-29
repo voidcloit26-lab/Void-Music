@@ -3,6 +3,7 @@ from guardian.clerk_session import VerifiedSession
 from guardian.owner_identity_policy import OwnerIdentityPolicy
 from guardian.clerk_owner_credential import ClerkOwnerCredential
 from guardian.business_store import BusinessDenied
+from guardian.clerk_profile import ProfileUnavailable
 class FakeVerifier:
     def __init__(self,session): self.session=session
     def verify(self,token): return self.session
@@ -51,6 +52,17 @@ class OwnerCredentialTests(unittest.TestCase):
                 auth("private-token-not-for-logs")
         self.assertEqual(captured.output, [
             "WARNING:guardian.clerk_owner_credential:Guardian owner credential denied: stage=profile_lookup"
+        ])
+
+    def test_typed_identity_outage_remains_unavailable(self):
+        def unavailable(_):
+            raise ProfileUnavailable("private-profile-data")
+        auth=ClerkOwnerCredential(self.verifier,self.policy,unavailable,clock=lambda:self.now)
+        with self.assertLogs("guardian.clerk_owner_credential",level="WARNING") as captured:
+            with self.assertRaises(ProfileUnavailable):
+                auth("private-token-not-for-logs")
+        self.assertEqual(captured.output, [
+            "WARNING:guardian.clerk_owner_credential:Guardian owner credential unavailable: stage=profile_lookup"
         ])
 
 if __name__=="__main__": unittest.main()
