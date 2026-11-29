@@ -7,6 +7,7 @@ import com.clerk.api.Clerk
 import com.mochyy.mochymusic.MainActivity
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -101,10 +102,10 @@ internal object GuardianV2Runtime {
     suspend fun authorize(context:Context,client:GuardianAccountClient,account:String,confirmLocalLibrary:Boolean = false):Boolean =
         mutex.withLock {
             withContext(Dispatchers.IO) {
+                val startGeneration=synchronized(stateLock){generation}
                 try {
                     val initial=ClerkQaBridge.currentSession()
                     val b=Binding(initial.subject,initial.sessionId,account)
-                    val startGeneration=synchronized(stateLock){generation}
                     require(Regex("[a-f0-9]{32}").matches(account))
                     if (!LocalLibraryBinding.canUse(GuardianLocalLibraryOwner.status(context, account), confirmLocalLibrary)) return@withContext false
                     // The signed lease endpoint already resolves the authenticated
@@ -113,7 +114,17 @@ internal object GuardianV2Runtime {
                     // a duplicate status challenge + execution only adds latency.
                     val lease=cache(context)
                     val anchor=lease.anchor()
-                    val reply=GuardianStableUpdate.lease(context,client)
+                    val reply=try {
+                        GuardianStableUpdate.lease(context,client)
+                    } catch (e: GuardianAccountClient.RequestFailed) {
+                        // A short-lived token or proof challenge can expire while
+                        // the request is in flight. Only retry this read-like
+                        // lease operation; never retry activation or mutations.
+                        if (e.status !in setOf(401, 403)) throw e
+                        delay(350L)
+                        check(synchronized(stateLock) { generation == startGeneration && current(b) })
+                        GuardianStableUpdate.lease(context,client)
+                    }
                     val payload=decode(reply.getString("payload"),4096)
                     val sig=decode(reply.getString("signature"),128)
                     val epoch=JSONObject(String(payload,Charsets.US_ASCII)).getLong("issued_at")
@@ -136,7 +147,16 @@ internal object GuardianV2Runtime {
                     saved
                 } catch(e:CancellationException){throw e}
                 catch(e:GuardianAccountClient.RequestFailed){
-                    if(e.status in listOf(401,403,426)) clear(context)
+                    if(e.status in listOf(401,403,426)) {
+                        val invalidated = synchronized(stateLock) {
+                            if (generation != startGeneration) false
+                            else { revokeLocked(context); true }
+                        }
+                        if (invalidated) {
+                            GuardianGate.changed()
+                            GuardianAutomaticSync.disable()
+                        }
+                    }
                     false
                 } catch(_:Exception){false}
             }
