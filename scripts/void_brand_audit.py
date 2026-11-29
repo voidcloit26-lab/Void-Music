@@ -148,6 +148,30 @@ for relative, forbidden in {
 check_file(src + "ui/screens/update/AboutSheet.kt", "View copyright & licenses", "Accessible legal attribution")
 check_file(src + "guardian/GuardianActivationActivity.kt", "Legal & Privacy", "Pre-activation privacy notice")
 
+# Prevent the user-reported lyrics and module promotions from returning.
+for relative, forbidden in {
+    "ui/player/LyricsSourceFooter.kt": ("StarOnGitHubButton", "getProject(", "pc_star_github", "R.drawable.github"),
+    "ui/screens/settings/modules/ModulesScreen.kt": ("realidkroo.github.io", "openDevUrl(ModuleDocsUrl)", "modules_third_party_docs"),
+    "ui/screens/setup/WelcomeStep.kt": ("WelcomeGirl(", "GirlMotion(", "GirlArt.", "onboarding_girl_"),
+}.items():
+    content = (ROOT / (src + relative)).read_text(encoding="utf-8")
+    for token in forbidden:
+        if token in content:
+            errors.append(f"Removed UI entry point {token!r} returned in {relative}")
+check_file("app/src/main/res/values/larp_strings.xml", '<string name="larp_sheet_button">Continue</string>', "Standard demo button")
+check_file(src + "ui/player/LyricsSourceFooter.kt", "SwitchSourceButton(onClick = onSwitchSource)", "Preserved lyrics source switching")
+check_file(src + "ui/player/LyricsSourceFooter.kt", "unisonCredit.submitterUrl", "Preserved required lyrics attribution")
+# Review old localized onboarding and demo text independently of resource identifiers.
+for path in locale_files:
+    if path.name not in ("larp_strings.xml", "onboarding_strings.xml"):
+        continue
+    for match in text_resource.finditer(path.read_text(encoding="utf-8")):
+        value = match.group(1)
+        if brand.search(value):
+            errors.append(f"Legacy visible onboarding/demo copy in {path.relative_to(ROOT)}")
+    if path.name == "larp_strings.xml" and re.search(r'<string\s+name="larp_sheet_button"[^>]*>\s*67\s*</string>', path.read_text(encoding="utf-8")):
+        errors.append(f"Obsolete demo button in {path.relative_to(ROOT)}")
+
 print("VOID Music branding audit")
 print(f"English resource checks: {len(list(english.glob('*.xml')))} files")
 for warning in warnings[:10]:
