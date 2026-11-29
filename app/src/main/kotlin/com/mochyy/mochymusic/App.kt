@@ -204,7 +204,12 @@ class App : Application(), SingletonImageLoader.Factory {
             if (!GuardianGate.v2Enforced || GuardianGate.isAllowed(this)) settings[YtAccountIsPremiumKey] else null
         com.mochyy.mochymusic.utils.YTPlayerUtils.onPremiumDetected = { isPremium ->
             applicationScope.launch(Dispatchers.IO) {
-                runCatching { dataStore.edit { it[YtAccountIsPremiumKey] = isPremium } }
+                runCatching {
+                    dataStore.edit {
+                        if (!GuardianGate.v2Enforced || GuardianGate.isAllowed(this@App))
+                            it[YtAccountIsPremiumKey] = isPremium
+                    }
+                }
             }
         }
 
