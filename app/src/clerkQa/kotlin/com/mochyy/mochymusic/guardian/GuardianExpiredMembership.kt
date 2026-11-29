@@ -65,7 +65,7 @@ internal fun GuardianExpiredMembership(busy: Boolean, error: String, onSignOut: 
             }
             "buy" -> {
                 Text("Contact owner", style = MaterialTheme.typography.headlineMedium)
-                Text("Choose how you want to contact VOID for a renewal key. No payment is collected in this app.")
+                Text("Contact VOID for renewal assistance. Planned annual membership: USD 3.99, cryptocurrency only. Paid memberships are not available yet; no payment is collected in this app.")
                 Button(onClick = { open("https://discord.com/users/1472442073108971575") }, modifier = Modifier.fillMaxWidth()) {
                     Text("Contact on Discord")
                 }
