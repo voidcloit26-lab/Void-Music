@@ -57,6 +57,18 @@ internal object ExtendedLibraryV1 {
         return normalize(Snapshot(identifiers(body["albums"]), identifiers(body["artists"]), history))
     }
 
+    /** Additive backup. A local-only or excluded item must never cause a
+     * previously backed-up record to disappear. Null history means opt-out. */
+    fun merge(remote: Snapshot?, local: Snapshot): Snapshot {
+        val incoming = normalize(local)
+        val previous = remote?.let(::normalize)
+        return normalize(Snapshot(
+            (previous?.albums.orEmpty() + incoming.albums).distinct(),
+            (previous?.artists.orEmpty() + incoming.artists).distinct(),
+            incoming.history?.let { (previous?.history.orEmpty() + it).distinct() },
+        ))
+    }
+
     fun normalize(snapshot: Snapshot): Snapshot {
         require(snapshot.albums.size <= MAX_ALBUMS && snapshot.albums.all(::publicAlbum))
         require(snapshot.artists.size <= MAX_ARTISTS && snapshot.artists.all(::publicArtist))
