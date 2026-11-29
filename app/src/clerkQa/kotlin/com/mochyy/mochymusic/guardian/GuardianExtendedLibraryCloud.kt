@@ -77,6 +77,38 @@ internal class GuardianExtendedLibraryCloud(
         }
     }
 
+    suspend fun prepareAutomatic(account: String, approved: Remote): CloudSyncPolicy.Baseline {
+        requireAccount(account, active = true, local = true)
+        val remote = read(account)
+        check(remote == approved && remote.snapshot != null && remote.revision > 0)
+        val local = GuardianExtendedLibrarySnapshot.capture(database, false) {
+            isCurrent() && ownsLibrary(account)
+        }.snapshot
+        val baseline = CloudSyncPolicy.Baseline(account, remote.revision,
+            ExtendedAutomaticSyncPolicy.digest(remote.snapshot))
+        check(ExtendedAutomaticSyncPolicy.additions(account, baseline, remote.revision, remote.snapshot, local) == null) {
+            "Review and save current library before enabling automatic backup"
+        }
+        check(isCurrent() && ownsLibrary(account))
+        return baseline
+    }
+
+    suspend fun automaticPass(account: String, baseline: CloudSyncPolicy.Baseline): CloudSyncPolicy.Baseline {
+        requireAccount(account, active = true, local = true)
+        val remote = read(account)
+        val snapshot = requireNotNull(remote.snapshot)
+        val active = { isCurrent() && ownsLibrary(account) }
+        val local = GuardianExtendedLibrarySnapshot.capture(database, false, active)
+        val decision = ExtendedAutomaticSyncPolicy.additions(account, baseline, remote.revision, snapshot, local.snapshot)
+            ?: return baseline
+        check(active() && GuardianExtendedLibrarySnapshot.capture(database, false, active) == local && active())
+        val result = client.request("extended_write", mapOf(
+            "revision" to baseline.revision, "library" to ExtendedLibraryV1.body(decision.outgoing)))
+        check(active() && result.keys().asSequence().toSet() == setOf("revision"))
+        check(result.getLong("revision") == baseline.revision + 1)
+        return CloudSyncPolicy.Baseline(account, baseline.revision + 1, ExtendedAutomaticSyncPolicy.digest(decision.expected))
+    }
+
     suspend fun previewWrite(account: String, includeHistory: Boolean): WritePreview {
         requireAccount(account, active = true, local = true)
         val remote = read(account)
