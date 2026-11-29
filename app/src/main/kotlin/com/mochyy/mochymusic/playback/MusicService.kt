@@ -1823,6 +1823,15 @@ class MusicService :
         return hasAudioFocus
     }
 
+    private var networkRetryMediaId: String? = null
+
+    private fun cancelNetworkRecovery() {
+        if (!waitingForNetworkConnection.value) return
+        waitingForNetworkConnection.value = false
+        networkRetryMediaId = null
+        retryJob?.cancel()
+    }
+
     private fun waitOnNetworkError() {
         if (waitingForNetworkConnection.value) return
 
@@ -1833,6 +1842,8 @@ class MusicService :
             return
         }
 
+        if (!guardianCanPlay() || !player.playWhenReady) return
+        networkRetryMediaId = player.currentMediaItem?.mediaId ?: return
         waitingForNetworkConnection.value = true
         com.mochyy.mochymusic.ui.component.TopToaster.error("Stream failed: no internet connection")
 
@@ -1844,15 +1855,22 @@ class MusicService :
             delay(delayMs)
 
             if (isNetworkConnected.value && waitingForNetworkConnection.value) {
-                retryCount++
                 triggerRetry()
             }
         }
     }
 
     private fun triggerRetry() {
-        waitingForNetworkConnection.value = false
-        retryJob?.cancel()
+        if (!waitingForNetworkConnection.value) return
+        val expected = networkRetryMediaId
+        cancelNetworkRecovery()
+        if (expected == null || expected != player.currentMediaItem?.mediaId ||
+            !guardianCanPlay() || !player.playWhenReady) return
+        if (retryCount >= MAX_RETRY_COUNT) {
+            stopOnError()
+            return
+        }
+        retryCount++
 
         if (player.currentMediaItem != null) {
 
@@ -3171,6 +3189,7 @@ class MusicService :
         mediaItem: MediaItem?,
         reason: Int,
     ) {
+        cancelNetworkRecovery()
         clearStreamFailure()
         if (!promotingCrossmix) crossmixDirector.onItemChanged()
 
@@ -3291,6 +3310,8 @@ class MusicService :
             if (playWhenReady) {
                 isPausedByVolumeMute = false
             }
+
+            if (!playWhenReady) cancelNetworkRecovery()
 
             if (!playWhenReady && !isPausedByVolumeMute) {
                 wasPlayingBeforeVolumeMute = false
