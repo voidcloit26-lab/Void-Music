@@ -27,7 +27,21 @@ internal fun GuardianExtendedLibraryControls(
     var clear by remember(cloud, account) { mutableStateOf<GuardianExtendedLibraryCloud.ClearPreview?>(null) }
     var export by remember(cloud, account) { mutableStateOf<GuardianExtendedLibraryCloud.Remote?>(null) }
     var exporting by remember(cloud, account) { mutableStateOf<GuardianExtendedLibraryCloud.Remote?>(null) }
-    val idle = !parentBusy && !busy && save == null && restore == null && clear == null && export == null && exporting == null
+    var automatic by remember(cloud, account) { mutableStateOf<GuardianExtendedLibraryCloud.Remote?>(null) }
+    val autoStatus by GuardianExtendedAutoSync.status.collectAsState()
+    var consented by remember(cloud, account) {
+        mutableStateOf(GuardianSyncConsent.read(context, account, extended = true) != null)
+    }
+    LaunchedEffect(autoStatus) {
+        consented = GuardianSyncConsent.read(context, account, extended = true) != null
+    }
+    val idle = !parentBusy && !busy && save == null && restore == null && clear == null &&
+        export == null && exporting == null && automatic == null
+
+    fun stopAutomatic() {
+        GuardianExtendedAutoSync.disable(context, forget = true)
+        consented = false
+    }
 
     fun perform(action: suspend () -> Unit) {
         if (parentBusy || busy) return
@@ -80,6 +94,23 @@ internal fun GuardianExtendedLibraryControls(
             if (restore == null) message = "No extended backup yet."
         } }, enabled = idle, modifier = Modifier.fillMaxWidth()) { Text("Review extended restore") }
     }
+    if (consented) {
+        Text("Automatic album and artist backup: " + if (autoStatus == GuardianExtendedAutoSync.Status.SYNCING) "syncing" else "enabled",
+            style = MaterialTheme.typography.bodySmall)
+        OutlinedButton(onClick = {
+            stopAutomatic()
+            message = "Automatic extended backup disabled."
+        }, enabled = !parentBusy && !busy, modifier = Modifier.fillMaxWidth()) { Text("Disable automatic album and artist backup") }
+    } else if (canModifyLocal && GuardianV2Runtime.authorizedAccount(context) == account) {
+        OutlinedButton(onClick = { perform {
+            val remote = cloud.inspect(account)
+            if (remote.snapshot == null) message = "Save and review an extended backup first."
+            else automatic = remote
+        } }, enabled = idle, modifier = Modifier.fillMaxWidth()) { Text("Review automatic album and artist backup") }
+    }
+    if (autoStatus == GuardianExtendedAutoSync.Status.REVIEW_REQUIRED)
+        Text("Automatic backup paused: review your cloud data before enabling again.", style = MaterialTheme.typography.bodySmall)
+
     OutlinedButton(onClick = { perform {
         clear = cloud.previewClear(account, GuardianExtendedLibraryCloud.ClearScope.HISTORY_ONLY)
         if (clear == null) message = "No saved listening history."
@@ -91,6 +122,21 @@ internal fun GuardianExtendedLibraryControls(
     if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
     if (message.isNotEmpty()) Text(message, style = MaterialTheme.typography.bodySmall)
 
+    automatic?.let { approved ->
+        val snapshot = requireNotNull(approved.snapshot)
+        AlertDialog(onDismissRequest = { automatic = null },
+            title = { Text("Enable automatic backup?") },
+            text = { Text("Start from the reviewed cloud backup of ${snapshot.albums.size} albums and ${snapshot.artists.size} artists. New saved albums and artists may be uploaded during successful membership checks. No automatic listening history, downloads, deletion or restore. Cloud changes require a new review.") },
+            confirmButton = { TextButton(onClick = {
+                automatic = null
+                perform {
+                    check(GuardianV2Runtime.enableExtendedSync(context, account, approved))
+                    consented = true
+                    message = "Automatic album and artist backup enabled."
+                }
+            }, enabled = !busy && !parentBusy && canModifyLocal) { Text("Enable") } },
+            dismissButton = { TextButton(onClick = { automatic = null }) { Text("Cancel") } })
+    }
     export?.let { approved ->
         val snapshot = requireNotNull(approved.snapshot)
         AlertDialog(onDismissRequest = { export = null },
@@ -115,7 +161,7 @@ internal fun GuardianExtendedLibraryControls(
                 "${approved.local.excludedHistory} history records. Existing cloud entries are preserved.") },
             confirmButton = { TextButton(onClick = {
                 save = null
-                perform { cloud.confirmWrite(approved, confirmed = true); message = "Extended backup saved." }
+                perform { stopAutomatic(); cloud.confirmWrite(approved, confirmed = true); message = "Extended backup saved. Review automatic backup again to enable it." }
             }, enabled = !busy && !parentBusy && canModifyLocal) { Text("Save additions") } },
             dismissButton = { TextButton(onClick = { save = null }) { Text("Cancel") } })
     }
@@ -142,7 +188,7 @@ internal fun GuardianExtendedLibraryControls(
                 else "This removes saved albums, artists and listening history from the extended cloud backup. Local files, favorites, playlists and membership stay.") },
             confirmButton = { TextButton(onClick = {
                 clear = null
-                perform { cloud.confirmClear(approved, confirmed = true); message = "Selected cloud data cleared." }
+                perform { stopAutomatic(); cloud.confirmClear(approved, confirmed = true); message = "Selected cloud data cleared." }
             }, enabled = !busy && !parentBusy) { Text("Clear", color = MaterialTheme.colorScheme.error) } },
             dismissButton = { TextButton(onClick = { clear = null }) { Text("Cancel") } })
     }
