@@ -129,6 +129,8 @@ object TvProfiles {
 
     // removes a profile that isn't open, with its library and everything its phone sent over
     fun remove(context: Context, id: String) {
+        // The protected library may share the legacy default database name.
+        if (com.mochyy.mochymusic.BuildConfig.VOID_GUARDIAN_V2_ENFORCED) return
         load(context)
         val profile = byId(id) ?: return
         if (profile.id == _activeId.value) return
