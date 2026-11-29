@@ -184,12 +184,13 @@ internal object GuardianV2Runtime {
         return enabled
     }
 
-    fun openMusic(context:Context) {
-        if(!allowed(context)) return
+    fun openMusic(context:Context): Boolean {
+        if(!allowed(context)) return false
         context.startActivity(Intent(context,MainActivity::class.java).apply {
             action=Intent.ACTION_MAIN
             addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_NEW_TASK)
         })
         (context as? android.app.Activity)?.finish()
+        return true
     }
 }
