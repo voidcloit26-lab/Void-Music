@@ -196,11 +196,74 @@ extensions.configure<ApplicationExtension> {
         require(!guardianEnforced || (guardianOrigin.isNotEmpty() && guardianPublicKey.isNotEmpty())) {
             "Guardian enforced builds require an HTTPS origin and pinned public signing key"
         }
-        // Only the explicitly opted-in QA variant can carry the development public key.
-        val clerkQaKey = if (clerkQaEnabled) System.getenv("VOID_CLERK_QA_PUBLISHABLE_KEY") ?: "" else ""
-        require((!clerkQaEnabled && clerkQaKey.isEmpty()) || clerkQaKey == "pk_test_bGl2aW5nLXRhZHBvbGUtNTE4Mi5jbGVyay5hY2NvdW50cy5kZXYk") {
-            "Unexpected Clerk development publishable key"
+        // Production is explicit, never inferred from a release build or signing.
+        // Keep staging reproducible; require independent public configuration
+        // before a production client can be compiled.
+        val productionGuardian = System.getenv("VOID_V2_PRODUCTION_ENABLED") == "true"
+        val stageAccountOrigin = "https://void-guardian-v2-stage.onrender.com"
+        val stageBusinessOrigin = "https://void-guardian-v2-business-stage.onrender.com"
+        val stageLeaseKey = "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEQd2EkFTXZBKBZW0S2HRm2kVFUFUjS9KmxUHDa1c8RktpEJ-gcHU33Z5UmiXk5p2pVi-R1tZI4NpuEGBOV3z8Cw"
+        val stageClerkKey = "pk_test_bGl2aW5nLXRhZHBvbGUtNTE4Mi5jbGVyay5hY2NvdW50cy5kZXYk"
+        val prodVariables = listOf("VOID_V2_PRODUCTION_ORIGIN", "VOID_V2_PRODUCTION_BUSINESS_ORIGIN",
+            "VOID_V2_PRODUCTION_LEASE_PUBLIC_KEY", "VOID_V2_PRODUCTION_CLERK_PUBLISHABLE_KEY")
+        require(productionGuardian || prodVariables.none { !System.getenv(it).isNullOrEmpty() }) {
+            "Production Guardian settings require explicit production mode"
         }
+        require(!productionGuardian || (stableUpdate && clerkQaEnabled && System.getenv("VOID_GUARDIAN_V2_ENFORCED") == "true")) {
+            "Production Guardian requires stable signing, Clerk and enforced V2"
+        }
+        val accountOrigin = if (productionGuardian) System.getenv(prodVariables[0]).orEmpty() else stageAccountOrigin
+        val businessOrigin = if (productionGuardian) System.getenv(prodVariables[1]).orEmpty() else stageBusinessOrigin
+        val leaseKey = if (productionGuardian) System.getenv(prodVariables[2]).orEmpty() else stageLeaseKey
+        val clerkQaKey = when {
+            productionGuardian -> System.getenv(prodVariables[3]).orEmpty()
+            clerkQaEnabled -> System.getenv("VOID_CLERK_QA_PUBLISHABLE_KEY").orEmpty()
+            else -> ""
+        }
+        if (productionGuardian) {
+            fun validateOrigin(origin: String) {
+                require(origin.matches(Regex("https://[a-z0-9](?:[a-z0-9.-]{0,251}[a-z0-9])?"))) { "Expected canonical HTTPS production origin" }
+                val host = java.net.URI(origin).host ?: error("Invalid production host")
+                require(host.contains('.') && host.split('.').all { it.isNotEmpty() && it.length <= 63 && !it.startsWith('-') && !it.endsWith('-') })
+                require(host !in listOf(java.net.URI(stageAccountOrigin).host, java.net.URI(stageBusinessOrigin).host)) {
+                    "Production must not target the staging service"
+                }
+            }
+            validateOrigin(accountOrigin)
+            validateOrigin(businessOrigin)
+            require(accountOrigin != businessOrigin && stableApkOrigin == accountOrigin) {
+                "Separate production owner service and matching authenticated APK origin required"
+            }
+            require(clerkQaKey.matches(Regex("pk_live_[A-Za-z0-9+/=_-]{8,512}")) &&
+                System.getenv("VOID_CLERK_QA_PUBLISHABLE_KEY").isNullOrEmpty()) { "Production Clerk key required; do not supply QA key" }
+            fun p256Key(value: String): java.security.interfaces.ECPublicKey {
+                require(value.matches(Regex("[A-Za-z0-9_-]{64,256}")))
+                val bytes = java.util.Base64.getUrlDecoder().decode(value)
+                require(java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(bytes) == value)
+                val key = java.security.KeyFactory.getInstance("EC")
+                    .generatePublic(java.security.spec.X509EncodedKeySpec(bytes)) as java.security.interfaces.ECPublicKey
+                val expected = java.security.AlgorithmParameters.getInstance("EC").apply {
+                    init(java.security.spec.ECGenParameterSpec("secp256r1"))
+                }.getParameterSpec(java.security.spec.ECParameterSpec::class.java)
+                require(key.params.curve == expected.curve && key.params.generator == expected.generator &&
+                    key.params.order == expected.order && key.params.cofactor == expected.cofactor)
+                return key
+            }
+            val lease = p256Key(leaseKey)
+            val release = p256Key(stableReleaseKey)
+            val staging = p256Key(stageLeaseKey)
+            require(lease.w != staging.w && release.w != staging.w && lease.w != release.w) {
+                "Production lease and release keys must be separate from each other and staging"
+            }
+        } else {
+            require((!clerkQaEnabled && clerkQaKey.isEmpty()) || clerkQaKey == stageClerkKey) {
+                "Unexpected Clerk development publishable key"
+            }
+        }
+        buildConfigField("Boolean", "VOID_V2_PRODUCTION_ENABLED", productionGuardian.toString())
+        buildConfigField("String", "VOID_V2_ACCOUNT_ORIGIN", "\"$accountOrigin\"")
+        buildConfigField("String", "VOID_V2_BUSINESS_ORIGIN", "\"$businessOrigin\"")
+        buildConfigField("String", "VOID_V2_LEASE_PUBLIC_KEY", "\"$leaseKey\"")
         buildConfigField("String", "VOID_CLERK_QA_PUBLISHABLE_KEY", "\"$clerkQaKey\"")
         buildConfigField("Boolean", "VOID_CLERK_QA_ENABLED", clerkQaEnabled.toString())
         manifestPlaceholders["voidClerkQaEnabled"] = clerkQaEnabled.toString()
