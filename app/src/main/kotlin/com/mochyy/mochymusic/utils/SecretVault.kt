@@ -61,7 +61,16 @@ object SecretVault {
     fun needsUpgrade(text: String): Boolean = !text.startsWith(PrefixV2)
 
     fun seal(plain: String, domain: String = DefaultDomain): String {
-        if (plain.startsWith(PrefixV2)) return plain
+        if (plain.startsWith(PrefixV2)) {
+            if (com.mochyy.mochymusic.BuildConfig.VOID_GUARDIAN_V2_ENFORCED)
+                check(open(plain, domain) != null) { "Credential encryption unavailable" }
+            return plain
+        }
+        if (com.mochyy.mochymusic.BuildConfig.VOID_GUARDIAN_V2_ENFORCED) {
+            // Protected builds never fall back to storing a plaintext credential.
+            val master = checkNotNull(dekOrNull()) { "Credential encryption unavailable" }
+            return sealV2(plain, master, domain)
+        }
         val master = dekOrNull()
         if (master != null) {
             return runCatching { sealV2(plain, master, domain) }.getOrElse { sealLegacyFallback(plain) }
@@ -134,7 +143,7 @@ object SecretVault {
             return runCatching { loadOrCreateDek(dir) }
                 .onFailure {
                     broken = true
-                    Timber.tag("Vault").w(it, "keystore shit the bed, falling back")
+                    Timber.tag("Vault").w("Credential vault unavailable")
                 }
                 .getOrNull()
                 ?.also { dek = it }
@@ -143,6 +152,9 @@ object SecretVault {
 
     private fun loadOrCreateDek(dir: File): ByteArray {
         val file = File(dir, KeyFileName)
+        if (com.mochyy.mochymusic.BuildConfig.VOID_GUARDIAN_V2_ENFORCED && file.exists()) {
+            check(file.isFile && file.length() in 1L..4096L) { "Existing vault unavailable" }
+        }
         if (file.isFile) {
             val parts = file.readText().trim().split('|')
             if (parts.size == 3 && parts[0] == "v2") {
@@ -158,6 +170,10 @@ object SecretVault {
                 }
             }
         }
+        // Never overwrite an unreadable existing wrapped key with a new one.
+        // That would permanently orphan every previously encrypted credential.
+        if (com.mochyy.mochymusic.BuildConfig.VOID_GUARDIAN_V2_ENFORCED)
+            check(!file.exists()) { "Existing vault unavailable" }
         val suffix = ByteArray(16).also(random::nextBytes).joinToString("") { "%02x".format(it) }
         val alias = AliasPrefix + suffix
         val wrap = requireNotNull(loadKeyStoreKey(alias, create = true))
