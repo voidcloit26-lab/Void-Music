@@ -122,5 +122,15 @@ Latest source checkpoint before this checklist update: 8078b4831b08872f602d99240
 - [x] Exact committed VerifiedApkBytes blob 20786c37110ec39e3cfa090326be6f576b536c47 compiled with kotlinc and passed 11/11 isolated assertions, including truncated/excess/altered bytes, invalid bounds and session loss during read/EOF. Three permanent JUnit tests added in VerifiedUpdateSessionTest.
 - [ ] After reviewing running V4 reports, integrate this branch, add required suite to the final verification workflow and test the Android installer, session change and required update on real device. No production settings or migrations changed. Full multi-account isolation remains open.
 
+## Parallel account-storage isolation groundwork
+
+- [x] Added pure AccountStorageNamespace contract: existing owner keeps mochy.db, settings, existing device alias and storage paths; additional verified accounts get distinct database/settings/files/vault/key/lease namespaces. Noncanonical account IDs, invalid existing markers and unconfirmed legacy claims are rejected. Additional accounts may not reuse legacy external storage markers.
+- [x] Exact committed blob a052b608319fc6b229cac34e8b0ff3d515854cd9 compiled with kotlinc; 32/32 isolated assertions passed. Four permanent JUnit tests committed.
+- [x] Confirmed existing persistence consumers: AppModule Room + StandaloneDatabaseProvider, DataStore settingsFile + PreferencesCache/writeScope, SecretVault per-install DEK and legacy alias, StoragePlaces download/exoplayer markers and external roots, MusicService persistent queue/automix/manual queue/player-state, LocalArtwork filesDir and cacheDir, Coil disk cache, App provider login/settings observers and paired-phone service. These must all be isolated before switching.
+- [ ] Implement startup selection before Hilt/Application and content-provider initialization; pending selection is not authentication. Verify account/session/device binding before any UI or provider access. Distinguish corrupt marker from absent marker.
+- [ ] Implement all storage consumers and separate Media3 database/index, cache cleanup, provider/secret state, artwork and queue paths. Validate paths and preserve current owner's files. No live directory migration, no existing device-key rotation, no changes to production account uniqueness semantics.
+- [ ] Implement safe process restart and fence old requests, playback, workers, native callbacks and auth refresh; verify second-account registration/recovery proof flow. Existing single-owner guard must remain until this entire path passes integration and device tests.
+- [ ] Running V4 report-only build does not include these parallel changes. Review its artifacts before any integration/repin.
+
 ## Current handoff
 V4 application branch: feat/extended-library-v4-20261128. Last implementation checkpoint 1c0ecf3bb48bf19774077349551269d84be74496. Separate V4 report-only builder branch qa/void-music-v4-report-20261129; verify exact source pin before use. Previous V3 builder remains unchanged. No live deployment, migration, new APK, or completed V4 integration run. Never treat isolated smoke checks as full integration.
