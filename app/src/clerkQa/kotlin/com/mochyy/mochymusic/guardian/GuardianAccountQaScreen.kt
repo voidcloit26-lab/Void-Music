@@ -110,7 +110,11 @@ internal fun GuardianAccountQaScreen(client: GuardianAccountClient, lease: Guard
                     approvedPreferences = null
                     approvedClear = null
                     exportAccount = null
-                    if (GuardianGate.v2Enforced) GuardianV2Runtime.clear(context.applicationContext)
+                    // A failed recovery code, cloud request or token exchange is
+                    // not an authoritative membership decision. The signed lease
+                    // refresh independently enforces membership and device access.
+                    if (GuardianGate.v2Enforced && e.status == 426)
+                        GuardianV2Runtime.clear(context.applicationContext)
                 }
                 error = when (e.status) {
                     401 -> "Your session or verified email could not be confirmed. Refresh first; switch accounts only if the problem persists. (G401)"
