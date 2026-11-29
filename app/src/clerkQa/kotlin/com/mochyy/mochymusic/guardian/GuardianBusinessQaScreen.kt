@@ -22,6 +22,9 @@ internal fun GuardianBusinessQaScreen(client: GuardianBusinessQaClient, back: ()
     var copyFeedback by remember(client) { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
+    var supportCode by remember { mutableStateOf("OK") }
+    var supportCopied by remember { mutableStateOf(false) }
+    var section by remember { mutableStateOf("Overview") }
     var summary by remember { mutableStateOf<JSONObject?>(null) }
     var kind by remember { mutableStateOf("lifetime") }
     var count by remember { mutableStateOf("1") }
@@ -40,34 +43,71 @@ internal fun GuardianBusinessQaScreen(client: GuardianBusinessQaClient, back: ()
         if (busy) return
         busy = true
         error = ""
+        supportCode = "OK"
+        supportCopied = false
         scope.launch {
             try { block() }
             catch (e: CancellationException) { throw e }
             catch (e: GuardianAccountClient.RequestFailed) {
-                error = if (e.status in listOf(401,403)) "Owner access requires a verified owner account and fresh MFA. Reauthenticate, then retry."
-                    else "Guardian Business unavailable. Refresh before retrying."
+                supportCode = "HTTP " + e.status
+                error = when (e.status) {
+                    401, 403 -> "Owner verification required. Sign in again and complete two-factor authentication."
+                    404 -> "The owner service is not enabled or its route is unavailable. Contact VOID support."
+                    429 -> "Too many requests. Wait a minute, then refresh."
+                    502, 503, 504 -> "The owner service is starting or temporarily unavailable. Refresh shortly."
+                    else -> "The owner service could not complete this request. Refresh to check its status."
+                }
                 if (e.status in listOf(401,403)) { summary = null; codes = emptyList(); list = null; member = null; claimHistory = null; confirmation = null; copyFeedback = "" }
-            } catch (_: Exception) { error = "Unable to complete request. Check the connection and refresh." }
+            } catch (_: java.io.IOException) {
+                supportCode = "NETWORK"
+                error = "The server is waking up or the connection was interrupted. Refresh to check again. Do not repeat a code creation until its history is checked."
+            } catch (_: Exception) {
+                supportCode = "REQUEST_FAILED"
+                error = "Unable to complete the request. Refresh to check its status."
+            }
             finally { busy = false }
         }
     }
     BackHandler(enabled = codes.isNotEmpty()) { /* Acknowledge the one-time codes first. */ }
     LaunchedEffect(client) { run { summary = client.request("summary") } }
     GuardianAccountLayout {
-        GuardianBrandHeader("Guardian Business", "Owner tools & membership")
+        GuardianBrandHeader("Owner dashboard", "Manage your VOID Music membership")
         TextButton(onClick = back, enabled = !busy && codes.isEmpty()) { Text("Back") }
-        if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-        if (error.isNotEmpty()) GuardianAccountNotice(error)
+        if (busy) {
+            LinearProgressIndicator(Modifier.fillMaxWidth())
+            Text(if (summary == null) "Connecting to Guardian Business. An idle server may take about a minute to start." else "Completing request…", style = MaterialTheme.typography.bodySmall)
+        }
+        if (error.isNotEmpty()) {
+            GuardianAccountNotice(error)
+            OutlinedButton(onClick = {
+                supportCopied = runCatching {
+                    val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                    clipboard.setPrimaryClip(android.content.ClipData.newPlainText("VOID support status", "VOID Music | Owner dashboard | " + supportCode))
+                }.isSuccess
+            }, modifier = Modifier.fillMaxWidth()) { Text(if (supportCopied) "Support status copied" else "Copy support status") }
+        }
         OutlinedButton(onClick = { run { summary = client.request("summary") } },enabled=!busy) { Text("Refresh") }
         summary?.let { info ->
+            for (pair in listOf(listOf("Overview", "Codes"), listOf("Members", "Settings"))) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    for (tab in pair) {
+                        if (section == tab) Button(onClick = { section = tab }, modifier = Modifier.weight(1f), enabled = !busy) { Text(tab) }
+                        else OutlinedButton(onClick = { section = tab }, modifier = Modifier.weight(1f), enabled = !busy) { Text(tab) }
+                    }
+                }
+            }
+            if (section == "Overview") {
             Text("Accounts: ${info.optInt("accounts")}")
             Text("Active memberships: ${info.optJSONObject("membership_status")?.optInt("active") ?: 0}")
             Text("Annual reference price: USD " + "%.2f".format(java.util.Locale.US,info.optInt("annual_price_usd_cents")/100.0))
+            Text("Use Codes to create access keys, Members to manage access, and Settings to change the reference price.", style = MaterialTheme.typography.bodyMedium)
+            }
+            if (section == "Codes") {
             Text("Create activation codes",style=MaterialTheme.typography.titleLarge)
             for (option in listOf("lifetime","annual","renewal","trial","complimentary")) {
                 Row {
                     RadioButton(selected=kind==option,onClick={kind=option},enabled=!busy)
-                    Text(option.replaceFirstChar { it.uppercase() },Modifier.padding(top=12.dp))
+                    Text(when (option) { "lifetime" -> "Lifetime access"; "annual" -> "1 year"; "renewal" -> "Renew membership"; "trial" -> "Trial"; else -> "Complimentary access" },Modifier.padding(top=12.dp))
                 }
             }
             Row {
@@ -107,6 +147,8 @@ internal fun GuardianBusinessQaScreen(client: GuardianBusinessQaClient, back: ()
                     }
                 }
             }
+            }
+            if (section == "Members") {
             Text("Member management",style=MaterialTheme.typography.titleLarge)
             OutlinedTextField(account,{account=it.trim().take(32)},label={Text("VOID account ID")},singleLine=true)
             Button(onClick={run {member=null;claimHistory=null;member=client.request("member",JSONObject().put("account",account))}},enabled=!busy && Regex("[a-f0-9]{32}").matches(account)){Text("Find member")}
@@ -127,10 +169,13 @@ internal fun GuardianBusinessQaScreen(client: GuardianBusinessQaClient, back: ()
                     OutlinedButton(onClick={confirmation="state:"+m.getString("account")+":"+state},enabled=!busy){Text(when(state){"suspended"->"Suspend";"enabled"->"Reinstate";else->"Revoke"})}
                 }
             }
+            }
+            if (section == "Settings") {
             Text("Reference price",style=MaterialTheme.typography.titleLarge)
             OutlinedTextField(price,{price=it.filter(Char::isDigit).take(7)},label={Text("USD cents")},singleLine=true)
             OutlinedButton(onClick={confirmation="price:"+price},enabled=!busy && (price.toIntOrNull() ?: -1) in 1..1000000){Text("Change reference price")}
             Text("No in-app payments are enabled.")
+            }
         }
     }
     if(codes.isNotEmpty()) AlertDialog(onDismissRequest={},title={Text("Save activation codes")},
