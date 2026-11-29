@@ -78,6 +78,7 @@ constructor(
 ) : MediaLibrarySession.Callback {
     private val scope = CoroutineScope(Dispatchers.Main) + Job()
     lateinit var service: MusicService
+    private fun allowed() = ::service.isInitialized && service.guardianCanPlay()
 
     fun release() {
         scope.cancel()
@@ -97,7 +98,7 @@ constructor(
         session: MediaSession,
         controller: MediaSession.ControllerInfo,
     ): MediaSession.ConnectionResult {
-        if (!com.mochyy.mochymusic.guardian.GuardianGate.isAllowed(context)) return MediaSession.ConnectionResult.reject()
+        if (!allowed()) return MediaSession.ConnectionResult.reject()
         val connectionResult = super.onConnect(session, controller)
         if (controller.packageName == OriginCard.Package) {
             originCardConnections += controller
@@ -117,12 +118,17 @@ constructor(
         )
     }
 
+    @Deprecated("Media3 controller command gate")
+    override fun onPlayerCommandRequest(session: MediaSession, controller: MediaSession.ControllerInfo, playerCommand: Int): Int =
+        if (allowed()) SessionResult.RESULT_SUCCESS else SessionError.ERROR_PERMISSION_DENIED
+
     override fun onCustomCommand(
         session: MediaSession,
         controller: MediaSession.ControllerInfo,
         customCommand: SessionCommand,
         args: Bundle,
     ): ListenableFuture<SessionResult> {
+        if (!allowed()) return Futures.immediateFuture(SessionResult(SessionError.ERROR_PERMISSION_DENIED))
         when (customCommand.customAction) {
             MediaSessionConstants.ACTION_TOGGLE_LIKE -> toggleLike()
             MediaSessionConstants.ACTION_TOGGLE_START_RADIO -> toggleStartRadio()
@@ -143,6 +149,7 @@ constructor(
         mediaId: String,
         rating: Rating,
     ): ListenableFuture<SessionResult> {
+        if (!allowed()) return Futures.immediateFuture(SessionResult(SessionError.ERROR_PERMISSION_DENIED))
         if (rating !is HeartRating || !rating.isRated) {
             return Futures.immediateFuture(SessionResult(SessionError.ERROR_NOT_SUPPORTED))
         }
@@ -482,6 +489,7 @@ constructor(
         startIndex: Int,
         startPositionMs: Long,
     ): ListenableFuture<MediaItemsWithStartPosition> {
+        if (!allowed()) return Futures.immediateFailedFuture(SecurityException("Membership access required"))
         mediaItems.singleOrNull()?.takeIf(VoiceSearch::isRequest)?.let { return playVoice(mediaSession, controller, it) }
         if (controller.packageName == OriginCard.Package) {
             mediaItems.singleOrNull()?.let { playFromOriginCard(mediaSession, it.mediaId) }?.let { return it }
