@@ -53,6 +53,30 @@ internal class GuardianExtendedLibraryCloud(
         return read(account)
     }
 
+    /** Explicit metadata-only export to a user-selected Android document.
+     * A revision change requires a new export preview; never write credentials. */
+    suspend fun writeExport(context: android.content.Context, destination: android.net.Uri, approved: Remote) {
+        require(destination.scheme == "content")
+        require(approved.snapshot != null)
+        val remote = inspect(approved.account)
+        check(remote == approved && isCurrent()) { "Cloud data changed; review again" }
+        val json = JSONObject().put("format", "void-extended-library-v1")
+            .put("revision", remote.revision)
+            .put("library", JSONObject(ExtendedLibraryV1.body(requireNotNull(remote.snapshot))))
+        val bytes = json.toString().toByteArray(Charsets.UTF_8)
+        require(bytes.size <= 600 * 1024)
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            check(isCurrent())
+            val stream = requireNotNull(context.contentResolver.openOutputStream(destination, "wt"))
+            stream.use {
+                check(isCurrent())
+                it.write(bytes)
+                it.flush()
+            }
+            check(isCurrent())
+        }
+    }
+
     suspend fun previewWrite(account: String, includeHistory: Boolean): WritePreview {
         requireAccount(account, active = true, local = true)
         val remote = read(account)
