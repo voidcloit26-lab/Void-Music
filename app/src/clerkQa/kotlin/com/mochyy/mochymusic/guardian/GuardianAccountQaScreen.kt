@@ -268,7 +268,10 @@ internal fun GuardianAccountQaScreen(client: GuardianAccountClient, lease: Guard
 
     GuardianAccountLayout {
         GuardianBrandHeader("Your account", "VOID Music")
-        if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+        if (busy) {
+            LinearProgressIndicator(Modifier.fillMaxWidth())
+            Text("Checking your account. An idle server may take about a minute to start.", style = MaterialTheme.typography.bodySmall)
+        }
         if (error.isNotEmpty()) GuardianAccountNotice(error)
         if (notice.isNotEmpty()) Text(notice, color = MaterialTheme.colorScheme.primary)
         val account = result
@@ -291,7 +294,7 @@ internal fun GuardianAccountQaScreen(client: GuardianAccountClient, lease: Guard
                 "revoked", "suspended" -> "Access restricted — contact owner"
                 else -> "Membership: $status"
             })
-            if (recognizedOwner && status == "active") Button(onClick = { businessOpen = true }, enabled = !busy) { Text("Guardian Business") }
+            if (recognizedOwner && status == "active") Button(onClick = { businessOpen = true }, enabled = !busy) { Text("Owner dashboard") }
             account.optJSONObject("membership")?.let {
                 Text("Plan: " + it.optString("kind"))
                 if (!it.isNull("expires_at")) Text("Expires: " +
@@ -325,17 +328,17 @@ internal fun GuardianAccountQaScreen(client: GuardianAccountClient, lease: Guard
                             check(GuardianV2Runtime.authorize(context.applicationContext, client, accountId))
                             GuardianV2Runtime.openMusic(context)
                         }
-                    }, enabled = !busy && newRecovery == null) { Text("Enter VOID Music") }
+                    }, enabled = !busy && newRecovery == null) { Text("Continue to music") }
                     LocalLibraryBinding.Status.UNCLAIMED -> Button(onClick = {
                         confirmLibraryAccount = accountId
-                    }, enabled = !busy && newRecovery == null) { Text("Connect my local library") }
+                    }, enabled = !busy && newRecovery == null) { Text("Continue with my library") }
                     LocalLibraryBinding.Status.OTHER -> Text("This installation has a different library owner. Sign in to that account. Existing music data has not been changed.", color = MaterialTheme.colorScheme.error)
                     LocalLibraryBinding.Status.UNAVAILABLE -> Text("Local library ownership could not be verified. Access remains locked.", color = MaterialTheme.colorScheme.error)
                 }
             }
             if (status == "active" && account.optJSONObject("membership")?.optString("kind") != "lifetime") {
                 OutlinedButton(onClick = { showClaim = !showClaim }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
-                    Text(if (showClaim) "Hide claim code" else "Claim / renew premium")
+                    Text(if (showClaim) "Hide renewal" else "Renew membership")
                 }
                 if (showClaim) {
                     OutlinedTextField(key, { key = it.trim().take(43) }, label = { Text("Renewal code") },
@@ -379,7 +382,7 @@ internal fun GuardianAccountQaScreen(client: GuardianAccountClient, lease: Guard
                 }, style = MaterialTheme.typography.bodySmall)
             }
             OutlinedButton(onClick = { showAdvanced = !showAdvanced }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
-                Text(if (showAdvanced) "Hide account security & backup" else "Account security & backup")
+                Text(if (showAdvanced) "Hide advanced settings" else "Advanced: backup & security")
             }
             if (showAdvanced) {
             if (status != "revoked") OutlinedButton(onClick = {
