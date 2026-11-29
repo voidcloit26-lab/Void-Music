@@ -17,7 +17,7 @@ internal class GuardianBusinessQaClient(
     private val lock = Mutex()
     private val origin = com.mochyy.mochymusic.BuildConfig.VOID_V2_BUSINESS_ORIGIN
     private val allowed = setOf("summary","member","price","state","audit","codes/create","codes/list","codes/cancel","codes/history")
-    private suspend fun checked() = ClerkQaBridge.currentSession().also {
+    private suspend fun checked(forceRefresh: Boolean = false) = ClerkQaBridge.currentSession(forceRefresh).also {
         check(it.subject == expectedSubject && it.sessionId == expectedSession)
         require(it.token.length in 1..8192 && Regex("[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+").matches(it.token))
     }
@@ -58,7 +58,9 @@ internal class GuardianBusinessQaClient(
         withContext(Dispatchers.IO) {
             require(action in allowed)
             if (action == "summary") awaitService()
-            val auth = checked()
+            // Obtain a new Clerk token after readiness, not an older cached JWT
+            // whose factor verification ages may predate the owner step-up.
+            val auth = checked(forceRefresh = true)
             val body = data.toString().toByteArray(Charsets.UTF_8)
             require(body.size in 1..4096)
             val conn = URL("$origin/owner/v2/$action").openConnection() as HttpsURLConnection
