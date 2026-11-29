@@ -50,6 +50,7 @@ internal fun GuardianBusinessQaScreen(client: GuardianBusinessQaClient, back: ()
     var price by remember { mutableStateOf("") }
     var confirmation by remember { mutableStateOf<String?>(null) }
     var reverify by remember(client) { mutableStateOf(false) }
+    var verifiedButDenied by remember(client) { mutableStateOf(false) }
     fun run(block: suspend () -> Unit) {
         if (busy) return
         busy = true
@@ -62,7 +63,9 @@ internal fun GuardianBusinessQaScreen(client: GuardianBusinessQaClient, back: ()
             catch (e: GuardianAccountClient.RequestFailed) {
                 supportCode = "HTTP " + e.status
                 error = when (e.status) {
-                    401, 403 -> "Owner verification required. Use Verify owner identity below. A verified owner account and fresh MFA are required."
+                    401, 403 -> if (verifiedButDenied)
+                        "Clerk completed verification, but Guardian did not authorize the owner account. Refresh the dashboard or copy the support status. Repeated verification is not required."
+                    else "Owner verification required. Use Verify owner identity below. A verified owner account and fresh MFA are required."
                     404 -> "The owner service is not enabled or its route is unavailable. Contact VOID support."
                     429 -> "Too many requests. Wait a minute, then refresh."
                     502, 503, 504 -> "The owner service is starting or temporarily unavailable. Refresh shortly."
@@ -97,9 +100,9 @@ internal fun GuardianBusinessQaScreen(client: GuardianBusinessQaClient, back: ()
                 }.isSuccess
             }, modifier = Modifier.fillMaxWidth()) { Text(if (supportCopied) "Support status copied" else "Copy support status") }
         }
-        OutlinedButton(onClick = { run { summary = client.request("summary") } },enabled=!busy) { Text("Refresh") }
+        OutlinedButton(onClick = { run { summary = client.request("summary"); verifiedButDenied = false } },enabled=!busy) { Text("Refresh") }
         if (supportCode == "HTTP 401" || supportCode == "HTTP 403") {
-            Button(onClick = { reverify = true }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
+            Button(onClick = { verifiedButDenied = false; reverify = true }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
                 Text("Verify owner identity")
             }
         }
@@ -107,7 +110,19 @@ internal fun GuardianBusinessQaScreen(client: GuardianBusinessQaClient, back: ()
             onCancel = { reverify = false },
             onVerified = {
                 reverify = false
-                run { summary = client.request("summary") }
+                verifiedButDenied = true
+                run {
+                    // A read-only retry permits token propagation, but never repeats
+                    // membership mutations or relaxes the server's MFA checks.
+                    summary = try {
+                        client.request("summary")
+                    } catch (e: GuardianAccountClient.RequestFailed) {
+                        if (e.status !in listOf(401, 403)) throw e
+                        kotlinx.coroutines.delay(750)
+                        client.request("summary")
+                    }
+                    verifiedButDenied = false
+                }
             }
         )
         summary?.let { info ->
@@ -304,6 +319,7 @@ private fun GuardianOwnerReverification(onCancel: () -> Unit, onVerified: () -> 
                         }
                         if (factors.none { it.strategy == "password" || (it.strategy == "email_code" && it.emailAddressId != null) }) Text("No supported first factor is available. Check your Clerk account security settings.")
                     } else if (mode in listOf("email", "password")) {
+                        TextButton(onClick = { mode = ""; input = "" }, enabled = !busy) { Text("Choose another factor") }
                         OutlinedTextField(input, { input = it.take(256) }, label = { Text(if (mode == "password") "Password" else "Email code") }, singleLine = true, visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(), enabled = !busy)
                         Button(onClick = {
                             val entered = input
@@ -335,6 +351,7 @@ private fun GuardianOwnerReverification(onCancel: () -> Unit, onVerified: () -> 
                         }
                         if (factors.none { it.strategy == "totp" || (it.strategy == "phone_code" && it.phoneNumberId != null) }) Text("No supported second factor is available. Enroll an authenticator or SMS factor in your Clerk account first.")
                     } else if (mode in listOf("totp", "phone")) {
+                        TextButton(onClick = { mode = ""; input = "" }, enabled = !busy) { Text("Choose another factor") }
                         OutlinedTextField(input, { input = it.filter(Char::isDigit).take(10) }, label = { Text("Verification code") }, singleLine = true, visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(), enabled = !busy)
                         Button(onClick = {
                             val entered = input
