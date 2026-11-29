@@ -76,7 +76,7 @@ Latest source checkpoint before this checklist update: 8078b4831b08872f602d99240
 - [x] Counted 12 new backend test methods (6 extended SQLite, 4 signed protocol, 2 PostgreSQL). Expected regression total: 199 (187 baseline + 12). Execution pending.
 - [x] Separate report-only builder branch qa/void-music-v4-report-20261129, commit ca58a6602d9ce99aed9906c9a6dda36e334e56b1, workflow VOID Music - account V4 preflight (no APK).
 - [x] Re-read builder and verified six identical source pins to 02feb20ef05dbce2c9fc3a0b52ba0701e6f2fb67, required new Android test suites, exact native build task, ARM64 native library check and report-only output. Older V3 workflow and other builder workflows unchanged.
-- [ ] Execute the V4 interim report-only gate when authorized; verify 199 backend tests, security tests, default/protected compile, Android XML and ARM64 native compile. Static checks are not execution. This is not final release verification.
+- [x] V4 interim report-only gate executed; uploaded archive verifies 199 backend tests, 60 security tests, 4 release tests, 279 Android unit tests, default/protected compile and ARM64 native compile. Final candidate requires separate verification.
 - [ ] Review failures and finish remaining isolation and production prerequisites before repinning a final candidate.
 
 ## Playback authorization incident (reported on older installed APK)
@@ -111,7 +111,7 @@ Latest source checkpoint before this checklist update: 8078b4831b08872f602d99240
 - [x] V3 collective and V4 extended migration SQL now verifies exact database and migration role, owner-controlled schema and accounts table, and qualifies target relations/grants. Existing staging schema unchanged.
 - [x] Added disposable SQL regression for permitted collective/extended writes, restricted grants, public access, denied account rewrites/deletes. Run exact migrations twice and negative target tests in separate local PostgreSQL database during preflight.
 - [x] Re-executed prior isolated Kotlin smoke JARs: extended sync 16/16, restore 14/14, RPC retry 12/12; 42/42 assertions passed. These do not verify Android integration.
-- [ ] Execute full report-only preflight before applying staging migrations. No migration or production deployment approved by these read-only checks.
+- [x] Full interim report-only preflight passed; actual staging migration remains pending explicit target authorization.
 - [ ] Full multi-account storage isolation still requires namespace selection before singleton initialization, distinct key/device semantics, and tests; keep single-owner guard.
 
 ## Parallel mandatory-update hardening
@@ -141,5 +141,25 @@ Latest source checkpoint before this checklist update: 8078b4831b08872f602d99240
 - [ ] Full per-account storage integration remains incomplete. Existing single-owner protection stays in force.
 - [ ] The user's running V4 preflight remains pinned to ba1869b0cd92d31a38c3b7fda17931f26a82486e. Available older ZIP still reports b516e56 only; no V4 result is inferred.
 
+## Verified V4 preflight — uploaded report (2026-11-29)
+
+- [x] Archive: void-music-private-build_1_artifacts (3).zip; SHA-256 3c03e0c91b69e3ecf1effe0d0d5d02532d5b28632bde39148ef87208ee7249. All CRC checks passed; 63 entries; no APK.
+- [x] Exact application source ba1869b0cd92d31a38c3b7fda17931f26a82486e confirmed in clerk-disabled-status.txt; immutable checkpoint branch qa/void-v4-verified-20261129.
+- [x] 199/199 Guardian disposable PostgreSQL/SQLite/protocol tests, 60/60 security checks, 4/4 release preflight tests, 279/279 Android tests across 45 XML suites. 542 total executions (suites may overlap); no failures, errors or skips.
+- [x] Default and protected Kotlin compilation passed (6m03s and 3m31s); expected three BuildConfig flags verified false/true respectively. Unit tests passed (1m51s); native ARM64 Discord bridge compiled (13s); runtime dependency resolution succeeded.
+- [x] Actual staging migration SQL exercised twice in disposable local PostgreSQL; wrong-target and missing-owner-schema requests rejected as expected; restricted grants, permitted writes and denied mutations passed.
+- [x] Backend dependency audit: nine dependencies, no reported vulnerabilities. Branding: zero errors, five notices, including 148 translated resource files containing legacy strings/identifiers. Locale review remains pending.
+- [ ] Physical device behavior (unexpected logout, playback stop, offline downloads, RPC, recovery, update) and production runtime remain unverified; report does not prove these.
+- [x] Preserved tested source and builder. Integrated parallel changes into a new candidate branch by branching from ebcdd3ef576414e37fd2139212012a6e8a2d8eab, 12 commits ahead and zero behind the tested source. No production merge/deploy.
+
+## Production client configuration separation
+
+- [x] Candidate Gradle source adds explicit VOID_V2_PRODUCTION_ENABLED mode; stable signing, enforced V2, production Clerk publishable key, independent HTTPS account/owner origins, matching APK origin, distinct canonical P-256 lease/release keys required. Reject staging origins, staging lease key and test Clerk key in production mode; existing staging defaults preserved.
+- [x] Account entry, runtime lease, diagnostic lease and business client now read explicit BuildConfig origin/key values. Clerk bridge requires the configured key and correct test/live prefix.
+- [ ] Build and negative-test new configuration; ensure no other staging-only call sites remain. No production values provided or activated; separate production backend/database/Clerk authorization and distribution readiness remain open. Production mode is not a deployment.
+- [ ] Run new candidate preflight (including VerifiedUpdateSessionTest, AccountStorageNamespaceTest and ProtectedCredentialVaultTest) after remaining implementation is ready. Preserve exact passed V4 report and pin.
+- [ ] Apply actual staging migrations only after target authorization and runtime compatibility review; no migrations executed against live Neon.
+
+
 ## Current handoff
-V4 application branch: feat/extended-library-v4-20261128. Last implementation checkpoint 1c0ecf3bb48bf19774077349551269d84be74496. Separate V4 report-only builder branch qa/void-music-v4-report-20261129; verify exact source pin before use. Previous V3 builder remains unchanged. No live deployment, migration, new APK, or completed V4 integration run. Never treat isolated smoke checks as full integration.
+Verified V4: ba1869b0cd92d31a38c3b7fda17931f26a82486e on qa/void-v4-verified-20261129; original V4 branch and builder remain unchanged. Candidate branch feat/void-v4-release-candidate-20261129 contains later update, vault, namespace and production-client configuration source. Latest implementation checkpoint 824356995e342988478b1723822c0d03aed68b39. No live migration, production deployment, final APK or device acceptance yet. Full multi-account integration remains open; single-owner gate retained.
