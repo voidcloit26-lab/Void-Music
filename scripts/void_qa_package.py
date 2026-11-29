@@ -7,7 +7,7 @@ import tempfile
 import zipfile
 from pathlib import Path
 
-from void_release_artifact_audit import audit_entries, verify_tools
+from scripts.void_release_artifact_audit import audit_entries, verify_tools
 
 APK_NAME = "VOID-Music-V4-Security-Test.apk"
 NOTICE = """VOID Music — owner-only staging test
