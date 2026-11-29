@@ -143,28 +143,35 @@ class DiscordAuth @Inject constructor(
         }
         var access: String? = null
         var refresh: String? = null
+        var failure = "Discord authorization was not completed."
         try {
             val code = redirect.getQueryParameters("code").singleOrNull()
             check(!code.isNullOrBlank() && redirect.getQueryParameter("error") == null)
+            failure = "Discord token exchange could not connect."
             val reply = DiscordHttp.postForm("/oauth2/token", mapOf(
                 "client_id" to ClientId, "grant_type" to "authorization_code",
                 "code" to code, "redirect_uri" to RedirectUri,
                 "code_verifier" to transaction.verifier,
             ))
+            failure = "Discord token exchange failed (HTTP ${reply.code})."
             check(reply.ok)
+            failure = "Discord returned an unexpected authorization response."
             val body = json.parseToJsonElement(reply.body).jsonObject
             val token = body["access_token"]?.jsonPrimitive?.contentOrNull ?: error("No access token")
             access = token
             refresh = body["refresh_token"]?.jsonPrimitive?.contentOrNull
             check(body["token_type"]?.jsonPrimitive?.contentOrNull.equals("Bearer", ignoreCase = true))
             check(body["scope"]?.jsonPrimitive?.contentOrNull?.split(' ')?.filter { it.isNotBlank() }?.toSet() == setOf("identify"))
+            failure = "Discord profile lookup failed."
             val loaded = DiscordProfile.fetch(token)
+            failure = "VOID Music account verification changed during linking."
             check(GuardianGate.isAllowed(context)) { "Guardian access required" }
             synchronized(lock) {
                 if (generation == attempt &&
                     (!GuardianGate.v2Enforced || (transaction.owner != null &&
                         transaction.owner == GuardianGate.authorizedAccount(context)))) {
                     if (transaction.owner != null) {
+                        failure = "Discord profile could not be saved securely on this device."
                         profileCache.write(transaction.owner, loaded)
                         displayOwner = transaction.owner
                     }
@@ -177,7 +184,7 @@ class DiscordAuth @Inject constructor(
         } catch (_: Exception) {
             synchronized(lock) {
                 if (generation == attempt) _login.value = DiscordLogin.Failed(
-                    "Could not link your Discord profile. Try again; listening activity is independent.")
+                    "$failure Try again; listening activity is independent.")
             }
         } finally {
             // No durable OAuth credential is needed. Best-effort revoke both tokens.
