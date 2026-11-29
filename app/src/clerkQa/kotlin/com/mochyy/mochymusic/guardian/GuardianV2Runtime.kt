@@ -111,7 +111,7 @@ internal object GuardianV2Runtime {
     private data class RefreshAttempt(val binding: Binding, val generation: Long)
 
     private fun sameAttempt(attempt: RefreshAttempt): Boolean =
-        binding === attempt.binding && generation == attempt.generation
+        GuardianRefreshFence.matches(attempt.binding, attempt.generation, binding, generation)
 
     private suspend fun authorizeInternal(context: Context, client: GuardianAccountClient, account: String,
                                           confirmLocalLibrary: Boolean, refresh: RefreshAttempt?): Boolean =
