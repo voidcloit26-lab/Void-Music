@@ -118,6 +118,15 @@ class DiscordPresence @Inject constructor(
                 val status = runCatching { NativePresenceBridge.tick() }.getOrDefault(3)
                 retry.observe(now, status)
                 if (retry.due(now, !equivalent(sent, payload))) {
+                    if (retry.shouldRecreate(now)) {
+                        retry.recreated(now)
+                        sent = null
+                        if (!NativePresenceBridge.recreate()) {
+                            _connection.value = PresenceConnection.Retrying
+                            delay(1_000L)
+                            continue
+                        }
+                    }
                     retry.begin(now, config.refreshSeconds)
                     ownsActivity = true
                     sent = if (runCatching { NativePresenceBridge.publish(payload) }.isSuccess) {
