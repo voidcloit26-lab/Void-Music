@@ -29,6 +29,18 @@ class CarSession(
 
     override fun onCreateScreen(intent: Intent): Screen {
         val context = carContext
+        // The legacy custom car screens read Room directly, independently of
+        // MusicService's entitlement checks. Do not expose that library surface
+        // in a protected phone release until car-session isolation is audited.
+        if (com.mochyy.mochymusic.guardian.GuardianGate.v2Enforced) {
+            return object : Screen(context) {
+                override fun onGetTemplate(): androidx.car.app.model.Template =
+                    androidx.car.app.model.MessageTemplate.Builder("Open VOID Music on your phone. Custom car screens are not available in this protected build.")
+                        .setTitle("VOID Music")
+                        .setHeaderAction(androidx.car.app.model.Action.APP_ICON)
+                        .build()
+            }
+        }
         val playback = CarPlayback(context.applicationContext, database, lifecycleScope)
         val car = CarApp(
             carContext = context,
