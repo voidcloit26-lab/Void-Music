@@ -1867,8 +1867,8 @@ class MusicService :
         if (!waitingForNetworkConnection.value) return
         val expected = networkRetryMediaId
         cancelNetworkRecovery()
-        if (expected == null || expected != player.currentMediaItem?.mediaId ||
-            !guardianCanPlay() || !player.playWhenReady) return
+        if (!NetworkRecoveryPolicy.sameRequestedTrack(expected, player.currentMediaItem?.mediaId,
+                guardianCanPlay(), player.playWhenReady)) return
         if (retryCount >= MAX_RETRY_COUNT) {
             stopOnError()
             return
@@ -3646,7 +3646,7 @@ class MusicService :
         }
         // Connectivity failures are handled before provider fallback or cache
         // eviction. Neither can repair an unavailable network.
-        if (!onPhone && (isNetworkRelatedError(error) || !isNetworkConnected.value)) {
+        if (NetworkRecoveryPolicy.waitForNetwork(onPhone, isNetworkRelatedError(error), isNetworkConnected.value)) {
             waitOnNetworkError()
             return
         }
