@@ -14,7 +14,7 @@ internal class GuardianExtendedLibraryCloud(
 ) {
     data class Remote(val account: String, val revision: Long, val snapshot: ExtendedLibraryV1.Snapshot?)
     data class WritePreview(val remote: Remote, val local: GuardianExtendedLibrarySnapshot.Preview,
-                            val includesHistory: Boolean)
+                            val includesHistory: Boolean, val outgoing: ExtendedLibraryV1.Snapshot)
     enum class ClearScope { HISTORY_ONLY, ALL_EXTENDED_METADATA }
     data class ClearPreview(val remote: Remote, val scope: ClearScope)
 
@@ -59,13 +59,13 @@ internal class GuardianExtendedLibraryCloud(
         val local = GuardianExtendedLibrarySnapshot.capture(database, includeHistory) {
             isCurrent() && ownsLibrary(account)
         }
-        // A partial capture cannot silently replace a complete remote snapshot.
-        check(local.excludedAlbums == 0 && local.excludedArtists == 0 &&
-            (!includeHistory || local.excludedHistory == 0)) { "Review excluded metadata before uploading" }
+        // Save additions only; omitted private files cannot erase remote data.
+        // The server preserves previous history if the outgoing history is null.
+        val outgoing = ExtendedLibraryV1.merge(remote.snapshot, local.snapshot)
         check(isCurrent() && ownsLibrary(account))
-        AccountProofV2.canonicalBody("extended_write",
-            mapOf("revision" to remote.revision, "library" to ExtendedLibraryV1.body(local.snapshot)))
-        return WritePreview(remote, local, includeHistory)
+        val body = ExtendedLibraryV1.body(outgoing)
+        AccountProofV2.canonicalBody("extended_write", mapOf("revision" to remote.revision, "library" to body))
+        return WritePreview(remote, local, includeHistory, outgoing)
     }
 
     suspend fun confirmWrite(approved: WritePreview, confirmed: Boolean): Long {
@@ -75,7 +75,7 @@ internal class GuardianExtendedLibraryCloud(
         check(isCurrent() && ownsLibrary(account))
         val response = client.request("extended_write", mapOf(
             "revision" to approved.remote.revision,
-            "library" to ExtendedLibraryV1.body(approved.local.snapshot)))
+            "library" to ExtendedLibraryV1.body(approved.outgoing)))
         check(isCurrent() && ownsLibrary(account))
         require(response.keys().asSequence().toSet() == setOf("revision"))
         return response.getLong("revision").also {
