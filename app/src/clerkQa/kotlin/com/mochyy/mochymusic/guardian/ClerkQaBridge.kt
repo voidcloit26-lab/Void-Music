@@ -181,8 +181,7 @@ internal fun ClerkGuardianQaHost(origin: String, gateEntry: Boolean = false) {
                 if (!checkedSavedAccess) {
                     androidx.compose.runtime.LaunchedEffect(client, gateEntry) {
                         val restored = GuardianV2Runtime.restore(context.applicationContext, subject, sid)
-                        if (restored) GuardianV2Runtime.openMusic(context)
-                        else checkedSavedAccess = true
+                        if (!restored || !GuardianV2Runtime.openMusic(context)) checkedSavedAccess = true
                     }
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         CircularProgressIndicator()
