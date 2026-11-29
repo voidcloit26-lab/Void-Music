@@ -555,17 +555,6 @@ fun MochySettingsScreen(navController: NavController, pane: SettingsPane? = null
                             )
                         }
 
-                        if (com.mochyy.mochymusic.guardian.GuardianGate.enforced && !com.mochyy.mochymusic.guardian.GuardianGate.v2Enforced) {
-                            CategoryBubble(
-                                title = "Guardian owner access",
-                                iconRes = R.drawable.security,
-                                onClick = {
-                                    context.startActivity(android.content.Intent(
-                                        context, com.mochyy.mochymusic.guardian.GuardianOwnerActivity::class.java))
-                                }
-                            )
-                        }
-
                         // pages the modules that are on bring to settings, right under modules
                         com.mochyy.mochymusic.ui.screens.settings.modules.ModuleSettingsPages(open = open, selected = selected)
                     }
