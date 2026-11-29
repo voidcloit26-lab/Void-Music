@@ -204,8 +204,15 @@ internal fun ClerkGuardianQaHost(origin: String, gateEntry: Boolean = false) {
                         Clerk.userFlow.value?.id == subject && Clerk.session?.id == sid
                     }
                 }
+                val extended = remember(client, context.applicationContext) {
+                    GuardianExtendedLibraryCloud((context.applicationContext as App).musicDatabase, client,
+                        ownsLibrary = { account ->
+                            GuardianLocalLibraryOwner.status(context.applicationContext, account) == LocalLibraryBinding.Status.MATCH
+                        },
+                        isCurrent = { Clerk.userFlow.value?.id == subject && Clerk.session?.id == sid })
+                }
                 val business = remember(subject, sid) { GuardianBusinessQaClient(subject,sid) }
-                GuardianAccountQaScreen(client, lease, cloud, business, gateEntry, initialCode = signupCode, onSignOut = {
+                GuardianAccountQaScreen(client, lease, cloud, business, gateEntry, initialCode = signupCode, extended = extended, onSignOut = {
                     // Invalidate playback and in-flight sync before remote sign-out.
                     GuardianV2Runtime.clear(context.applicationContext)
                     lease.clear()
