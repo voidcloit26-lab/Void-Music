@@ -70,5 +70,14 @@ Current architecture has an install-wide Hilt Room singleton, singleton Media3 c
 
 Latest source checkpoint before this checklist update: 8078b4831b08872f602d992402f8d0c2067a2b09.
 
+## V4 interim integrated verification gate (2026-11-29)
+
+- [x] Added two disposable PostgreSQL extended-library tests: concurrent revision-zero writers and reopen, cross-account rejection, recovery, expiry, history erasure, stale revision. No live migration or database access.
+- [x] Counted 12 new backend test methods (6 extended SQLite, 4 signed protocol, 2 PostgreSQL). Expected regression total: 199 (187 baseline + 12). Execution pending.
+- [x] Separate report-only builder branch qa/void-music-v4-report-20261129, commit ca58a6602d9ce99aed9906c9a6dda36e334e56b1, workflow VOID Music - account V4 preflight (no APK).
+- [x] Re-read builder and verified six identical source pins to 02feb20ef05dbce2c9fc3a0b52ba0701e6f2fb67, required new Android test suites, exact native build task, ARM64 native library check and report-only output. Older V3 workflow and other builder workflows unchanged.
+- [ ] Execute the V4 interim report-only gate when authorized; verify 199 backend tests, security tests, default/protected compile, Android XML and ARM64 native compile. Static checks are not execution. This is not final release verification.
+- [ ] Review failures and finish remaining isolation and production prerequisites before repinning a final candidate.
+
 ## Current handoff
 V4 application branch: feat/extended-library-v4-20261128. Source through e520edf1a5d31dfc1b217a6434bc78fd4f69acc1 includes signed-protocol test addition and expired-member extended privacy access. No new migration, live deployment, or APK. Previous report-only builder remains pinned to V3. Never treat isolated smoke checks as full integration. Update checklist with exact source, evidence, failures and pending gates each development round.
