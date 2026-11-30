@@ -2,7 +2,7 @@
 -- The existing QA runner constructs the stage-shaped local schema first.
 BEGIN;
 SET LOCAL ROLE guardian_v2_stage_owner;
-CREATE TABLE guardian_v2_stage.activation_codes_v2 (
+CREATE TABLE IF NOT EXISTS guardian_v2_stage.activation_codes_v2 (
  digest bytea PRIMARY KEY, kind text NOT NULL, days integer, expires_at bigint,
  bound_identity bytea, redeemed_account text REFERENCES guardian_v2_stage.accounts_v2(id),
  redeemed_at bigint, cancelled_at bigint
