@@ -7,7 +7,7 @@ import re
 import threading
 import time
 from collections import deque
-from guardian.business_store import BusinessDenied
+from guardian.business_store import BusinessDenied, OwnerMfaExpired
 from guardian.membership_rules import MembershipDenied
 
 ROUTES = {
@@ -128,6 +128,8 @@ class BusinessAPI:
                 result = {'changed': self.activation.cancel(token, **data)}
             else:
                 result = {'events': self.store.audit(token, **data)}
+        except OwnerMfaExpired:
+            return reply('403 Forbidden', {'error': 'owner_reverification_required'})
         except BusinessDenied:
             return reply('403 Forbidden', {'error': 'access_denied'})
         except MembershipDenied:
