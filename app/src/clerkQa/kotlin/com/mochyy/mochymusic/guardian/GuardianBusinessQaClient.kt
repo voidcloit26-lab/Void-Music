@@ -15,6 +15,20 @@ internal class GuardianBusinessQaClient(
     private val expectedSession: String
 ) {
     private val lock = Mutex()
+    @Volatile var denialHint: OwnerMfaHint = OwnerMfaHint.UNKNOWN
+        private set
+
+    // Read only a bounded, advisory claim from the token just rejected by the
+    // server. Never log the token or treat locally decoded claims as trusted.
+    private fun hint(token: String): OwnerMfaHint = runCatching {
+        val parts = token.split('.')
+        require(parts.size == 3 && parts[1].length <= 8192)
+        val payload = android.util.Base64.decode(parts[1],
+            android.util.Base64.URL_SAFE or android.util.Base64.NO_WRAP or android.util.Base64.NO_PADDING)
+        val ages = JSONObject(String(payload, Charsets.UTF_8)).optJSONArray("fva")
+        if (ages == null || ages.length() != 2) OwnerMfaHint.UNKNOWN
+        else OwnerMfaHint.fromAges(ages.opt(0), ages.opt(1))
+    }.getOrDefault(OwnerMfaHint.UNKNOWN)
     private val origin = com.mochyy.mochymusic.BuildConfig.VOID_V2_BUSINESS_ORIGIN
     private val allowed = setOf("summary","member","price","state","audit","codes/create","codes/list","codes/cancel","codes/history")
     private suspend fun checked(forceRefresh: Boolean = false) = ClerkQaBridge.currentSession(forceRefresh).also {
@@ -56,6 +70,7 @@ internal class GuardianBusinessQaClient(
 
     suspend fun request(action: String, data: JSONObject = JSONObject()): JSONObject = lock.withLock {
         withContext(Dispatchers.IO) {
+            denialHint = OwnerMfaHint.UNKNOWN
             require(action in allowed)
             if (action == "summary") awaitService()
             // Obtain a new Clerk token after readiness, not an older cached JWT
@@ -77,7 +92,10 @@ internal class GuardianBusinessQaClient(
                 conn.setFixedLengthStreamingMode(body.size)
                 conn.outputStream.use { it.write(body) }
                 val status = conn.responseCode
-                if (status != 200) throw GuardianAccountClient.RequestFailed(status)
+                if (status != 200) {
+                    if (status == 401 || status == 403) denialHint = hint(auth.token)
+                    throw GuardianAccountClient.RequestFailed(status)
+                }
                 require(conn.contentType?.substringBefore(';')?.trim()?.lowercase() == "application/json")
                 val out = ByteArrayOutputStream()
                 conn.inputStream.use { input ->
