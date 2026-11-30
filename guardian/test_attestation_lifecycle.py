@@ -89,3 +89,26 @@ class LifecycleTests(unittest.TestCase):
         self.allowed = True
         self.issue()
         with self.assertRaises(AttestationDenied): self.ledger.issue('d'*32,*self.context[1:])
+
+    @patch('guardian.attestation_lifecycle.verify_enrollment', return_value='c'*64)
+    def test_lost_response_recovery_bound_to_original_context(self, verify):
+        enrollment = self.issue()
+        self.complete(enrollment)
+        self.assertEqual(self.ledger.candidate(enrollment), 'c'*64)
+        for altered in (replace(enrollment, session='sess_Other'),
+                        replace(enrollment, device='d'*64),
+                        replace(enrollment, nonce=b'x'*32)):
+            with self.assertRaises(AttestationDenied): self.ledger.candidate(altered)
+        self.allowed = False
+        with self.assertRaises(AttestationDenied): self.ledger.candidate(enrollment)
+        verify.assert_called_once()
+
+    @patch('guardian.attestation_lifecycle.verify_enrollment', return_value='c'*64)
+    def test_expired_candidate_allows_retry(self, verify):
+        enrollment = self.issue()
+        self.complete(enrollment)
+        self.now += 600
+        with self.assertRaises(AttestationDenied): self.ledger.candidate(enrollment)
+        fresh = self.issue()
+        self.assertNotEqual(fresh.nonce, enrollment.nonce)
+        self.assertEqual(self.complete(fresh), 'c'*64)
