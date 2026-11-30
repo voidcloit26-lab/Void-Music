@@ -203,6 +203,30 @@ class ActivationTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 self.codes.issue("owner-test", "annual", **({"claim_limit":2} | args))
 
+    def test_archive_history_preserves_claim_count_and_rejects_replay(self):
+        self.enable_collective()
+        code=self.issue("annual")
+        account,_,_=self.register(code)
+        digest=self.store._digest("activation-v2",code)
+        before=self.codes.history("owner-test",account)
+        with self.store.transaction() as db:
+            db.execute("CREATE TABLE claim_archive_v6(digest BLOB,account TEXT,kind TEXT,claimed_at INTEGER,collective INTEGER,previous_expiry INTEGER,new_expiry INTEGER)")
+            db.execute("CREATE VIEW claim_history_v6 AS SELECT digest,redeemed_account AS account,kind,redeemed_at AS claimed_at,0 AS collective,NULL AS previous_expiry,NULL AS new_expiry FROM activation_codes_v2 WHERE redeemed_at IS NOT NULL UNION ALL SELECT r.digest,r.account,c.kind,r.claimed_at,1,r.previous_expiry,r.new_expiry FROM collective_redemptions_v3 r JOIN collective_codes_v3 c ON c.digest=r.digest UNION ALL SELECT * FROM claim_archive_v6")
+            db.execute("INSERT INTO claim_archive_v6 SELECT digest,redeemed_account,kind,redeemed_at,0,NULL,NULL FROM activation_codes_v2 WHERE digest=?",(digest,))
+            db.execute("DELETE FROM activation_codes_v2 WHERE digest=?",(digest,))
+        self.codes.archive_history=True
+        self.assertEqual(self.codes.history("owner-test",account),before)
+        with self.assertRaises(MembershipDenied):
+            self.register(code,"user_other","b"*64)
+        from unittest.mock import patch
+        with patch("guardian.activation_codes_v2.secrets.token_urlsafe",return_value=code):
+            with self.assertRaises(BusinessDenied):
+                self.issue("annual")
+
+    def test_archive_requires_collective_schema(self):
+        with self.assertRaises(ValueError):
+            ActivationCodes(self.store,archive_history=True)
+
     def test_owner_claim_history_includes_single_and_collective(self):
         self.enable_collective()
         account, _, _ = self.register(self.issue("annual"))
