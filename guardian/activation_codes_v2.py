@@ -20,10 +20,13 @@ DDL = """CREATE TABLE IF NOT EXISTS activation_codes_v2 (
 
 
 class ActivationCodes:
-    def __init__(self, store, *, issuer=None, collective=False):
+    def __init__(self, store, *, issuer=None, collective=False, archive_history=False):
         self.store = store
         self.issuer = issuer or getattr(store, 'issuer', None)
         self.collective = collective is True
+        self.archive_history = archive_history is True
+        if self.archive_history and not self.collective:
+            raise ValueError("archive requires collective schema")
 
     def issue(self, credential, kind, *, days=None, ttl=604800, subject=None, count=1, claim_limit=1):
         actor = self.store._owner(credential)
@@ -55,6 +58,8 @@ class ActivationCodes:
             now = self.store._now()
             for code in codes:
                 digest = self.store._digest("activation-v2", code)
+                if self.archive_history and db.execute("SELECT 1 FROM claim_history_v6 WHERE digest=? LIMIT 1",(digest,)).fetchone():
+                    raise BusinessDenied("activation code collision; retry issuance")
                 if claim_limit > 1:
                     db.execute("INSERT INTO collective_codes_v3(digest,kind,days,expires_at,claim_limit,used_count,cancelled_at) VALUES (?,?,?,?,?,0,NULL)",
                                (digest,kind,days,None if ttl is None else now+ttl,claim_limit))
@@ -169,6 +174,19 @@ class ActivationCodes:
         with self.store.transaction() as db:
             if not db.execute("SELECT 1 FROM accounts_v2 WHERE id=?", (account,)).fetchone():
                 raise MembershipDenied("unknown account")
+            if self.archive_history:
+                rows = db.execute("SELECT digest,kind,claimed_at,collective,previous_expiry,new_expiry FROM claim_history_v6 WHERE account=? ORDER BY claimed_at DESC,digest LIMIT ?",(account,limit)).fetchall()
+                counts = dict(db.execute("SELECT kind,COUNT(*) FROM claim_history_v6 WHERE account=? GROUP BY kind",(account,)).fetchall())
+                events = []
+                for row in rows:
+                    event = {"reference":bytes(row[0]).hex()[:16],"kind":row[1],"claimed_at":row[2],"collective":bool(row[3])}
+                    if row[3]:
+                        event.update(previous_expiry=row[4],new_expiry=row[5])
+                    events.append(event)
+                total = sum(int(value) for value in counts.values())
+                for index,event in enumerate(events):
+                    event["claim_number"] = total-index
+                return {"account":account,"total_claims":total,"renewals":int(counts.get("renewal",0)),"events":events}
             rows = db.execute("SELECT digest,kind,redeemed_at FROM activation_codes_v2 WHERE redeemed_account=? AND redeemed_at IS NOT NULL ORDER BY redeemed_at DESC,digest LIMIT ?", (account,limit)).fetchall()
             counts = dict(db.execute("SELECT kind,COUNT(*) FROM activation_codes_v2 WHERE redeemed_account=? AND redeemed_at IS NOT NULL GROUP BY kind", (account,)).fetchall())
             events = [{"reference":bytes(row[0]).hex()[:16],"kind":row[1],"claimed_at":row[2],"collective":False} for row in rows]
