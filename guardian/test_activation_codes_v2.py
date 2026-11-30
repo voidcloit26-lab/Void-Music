@@ -62,6 +62,40 @@ class ActivationTests(unittest.TestCase):
         self.assertTrue(self.codes.cancel("owner-test",code_id))
         self.assertFalse(self.codes.cancel("owner-test",code_id))
         with self.assertRaises(MembershipDenied): self.register(new)
+    def test_bulk_cancel_preserves_claimed_membership_and_is_idempotent(self):
+        used=self.issue()
+        account,_,_=self.register(used)
+        live=self.issue()
+        expired=self.issue(ttl=1)
+        self.now+=1
+        ids=[self.store._digest("activation-v2",v).hex() for v in (used,live,expired)]
+        self.assertEqual(self.codes.cancel_many("owner-test",ids),{"changed":1,"unchanged":2})
+        self.assertEqual(self.codes.cancel_many("owner-test",ids),{"changed":0,"unchanged":3})
+        self.assertEqual(self.store.membership(account,"a"*64).kind,"lifetime")
+        with self.assertRaises(MembershipDenied):
+            self.register(live,"user_other","b"*64)
+
+    def test_bulk_cancel_validates_every_id_before_write(self):
+        code=self.issue()
+        id=self.store._digest("activation-v2",code).hex()
+        for bad in ([],[id,id],[id,"invalid"],[id]*41,id):
+            with self.assertRaises(ValueError):
+                self.codes.cancel_many("owner-test",bad)
+        with self.assertRaises(BusinessDenied):
+            self.codes.cancel_many("member",[id])
+        self.register(code)
+
+    def test_bulk_collective_preserves_previous_claim(self):
+        self.enable_collective()
+        code=self.issue("annual",claim_limit=3)
+        account,_,member=self.register(code)
+        id=self.store._digest("activation-v2",code).hex()
+        self.assertEqual(self.codes.cancel_many("owner-test",[id]),{"changed":1,"unchanged":0})
+        self.assertEqual(self.store.membership(account,"a"*64),member)
+        with self.assertRaises(MembershipDenied):
+            self.register(code,"user_other","b"*64)
+        self.assertEqual(self.codes.history("owner-test",account)["total_claims"],1)
+
     def test_normal_user_cannot_issue(self):
         with self.assertRaises(BusinessDenied): self.codes.issue("member","annual")
         with self.assertRaises(BusinessDenied): self.codes.list("member")
