@@ -45,6 +45,8 @@ internal fun GuardianBusinessQaScreen(client: GuardianBusinessQaClient, back: ()
     var codes by remember { mutableStateOf<List<String>>(emptyList()) }
     var list by remember { mutableStateOf<org.json.JSONArray?>(null) }
     var codeFilter by remember { mutableStateOf("Available") }
+    var selectedCodes by remember(client) { mutableStateOf<Set<String>>(emptySet()) }
+    var bulkFeedback by remember(client) { mutableStateOf("") }
     var account by remember { mutableStateOf("") }
     var member by remember { mutableStateOf<JSONObject?>(null) }
     var claimHistory by remember { mutableStateOf<JSONObject?>(null) }
@@ -80,7 +82,7 @@ internal fun GuardianBusinessQaScreen(client: GuardianBusinessQaClient, back: ()
                     502, 503, 504 -> "The owner service is starting or temporarily unavailable. Refresh shortly."
                     else -> "The owner service could not complete this request. Refresh to check its status."
                 }
-                if (e.status in listOf(401,403)) { summary = null; codes = emptyList(); list = null; member = null; claimHistory = null; confirmation = null; copyFeedback = "" }
+                if (e.status in listOf(401,403)) { summary = null; codes = emptyList(); list = null; member = null; claimHistory = null; confirmation = null; copyFeedback = ""; selectedCodes = emptySet(); bulkFeedback = "" }
             } catch (_: java.io.IOException) {
                 supportCode = "NETWORK"
                 error = "The server is waking up or the connection was interrupted. Refresh to check again. Do not repeat a code creation until its history is checked."
@@ -177,13 +179,19 @@ internal fun GuardianBusinessQaScreen(client: GuardianBusinessQaClient, back: ()
                 }
             },enabled=!busy && codes.isEmpty() && (if(collective) (claimLimit.toIntOrNull() ?: -1) in 2..100 else (count.toIntOrNull() ?: -1) in 1..100) && (ttl.toIntOrNull() ?: -1) in 0..30 &&
                 (kind !in listOf("trial","complimentary") || (days.toIntOrNull() ?: -1) in 1..365)) { Text("Generate codes") }
-            OutlinedButton(onClick={run { list=client.request("codes/list").getJSONArray("codes") }},enabled=!busy) {Text("View activation history")}
+            OutlinedButton(onClick={run { selectedCodes=emptySet(); bulkFeedback=""; list=client.request("codes/list").getJSONArray("codes") }},enabled=!busy) {Text("View activation history")}
+            if (bulkFeedback.isNotEmpty()) Text(bulkFeedback)
             list?.let { rows ->
                 for (pair in listOf(listOf("Available", "All"), listOf("Fully claimed", "Expired", "Cancelled"))) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         for (filter in pair) FilterChip(selected = codeFilter == filter,
-                            onClick = { codeFilter = filter }, label = { Text(filter) }, enabled = !busy)
+                            onClick = { codeFilter = filter; selectedCodes = emptySet() }, label = { Text(filter) }, enabled = !busy)
                     }
+                }
+                if (selectedCodes.isNotEmpty()) {
+                    Text("${selectedCodes.size} selected (max 40)")
+                    OutlinedButton(onClick={confirmation="bulk"},enabled=!busy) {Text("Cancel selected codes")}
+                    TextButton(onClick={selectedCodes=emptySet()},enabled=!busy) {Text("Clear selection")}
                 }
                 var matching = 0
                 for(i in 0 until rows.length()) {
@@ -202,7 +210,13 @@ internal fun GuardianBusinessQaScreen(client: GuardianBusinessQaClient, back: ()
                     Text(item.optString("kind")+" · "+state+" · "+used+"/"+limit+" claimed")
                     Text("Reference: "+item.optString("id").take(16), style=MaterialTheme.typography.bodySmall)
                     if(used<limit && !expired && item.isNull("cancelled_at")) {
-                        TextButton(onClick={confirmation="code:"+item.getString("id")},enabled=!busy){Text("Cancel remaining claims")}
+                        val id = item.getString("id")
+                        Row {
+                            Checkbox(checked=id in selectedCodes, onCheckedChange={checked ->
+                                selectedCodes = if (checked && selectedCodes.size < 40) selectedCodes + id else if (!checked) selectedCodes - id else selectedCodes
+                            }, enabled=!busy && (id in selectedCodes || selectedCodes.size < 40))
+                            TextButton(onClick={confirmation="code:"+id},enabled=!busy){Text("Cancel remaining claims")}
+                        }
                     }
                 }
                 if (matching == 0) Text("No matching codes in the loaded history.")
@@ -256,13 +270,22 @@ internal fun GuardianBusinessQaScreen(client: GuardianBusinessQaClient, back: ()
         confirmButton={TextButton(onClick={codes=emptyList();copyFeedback=""}){Text("I saved the codes")}})
     confirmation?.let { action ->
         AlertDialog(onDismissRequest={confirmation=null},title={Text("Confirm owner action")},
-            text={Text("This changes membership or activation state. Continue?")},
+            text={Text(if(action=="bulk") "Cancel remaining claims for ${selectedCodes.size} selected codes? Existing memberships will not be revoked." else "This changes membership or activation state. Continue?")},
             confirmButton={TextButton(onClick={
                 confirmation=null
                 run {
                     val parts=action.split(':')
                     when(parts[0]){
-                        "code"->{client.request("codes/cancel",JSONObject().put("code_id",parts[1]));list=client.request("codes/list").getJSONArray("codes")}
+                        "code"->{client.request("codes/cancel",JSONObject().put("code_id",parts[1]));selectedCodes=emptySet();list=client.request("codes/list").getJSONArray("codes")}
+                        "bulk"->{
+                            val ids = selectedCodes.toList()
+                            if(ids.isNotEmpty()) {
+                                val result=client.request("codes/cancel_many",JSONObject().put("code_ids",org.json.JSONArray(ids)))
+                                selectedCodes=emptySet()
+                                bulkFeedback="${result.optInt("changed")} cancelled; ${result.optInt("unchanged")} already unavailable."
+                                list=client.request("codes/list").getJSONArray("codes")
+                            }
+                        }
                         "state"->{client.request("state",JSONObject().put("account",parts[1]).put("state",parts[2]));member=client.request("member",JSONObject().put("account",parts[1]))}
                         "price"->{client.request("price",JSONObject().put("cents",parts[1].toInt()));summary=client.request("summary")}
                     }
