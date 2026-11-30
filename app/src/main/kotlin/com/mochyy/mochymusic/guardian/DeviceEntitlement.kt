@@ -76,6 +76,58 @@ object DeviceEntitlement {
         return Base64.encodeToString(signature, B64)
     }
 
+    /** Experimental enrollment material, intentionally not called by the active gate.
+     * The existing device key remains untouched. Only a future atomic, server-
+     * verified rotation may replace the registered key after enrollment succeeds. */
+    internal data class PendingAttestation(
+        val certificateChain: List<ByteArray>,
+        val registeredKeyProof: ByteArray,
+        val proposedKeyProof: ByteArray
+    )
+
+    private const val PendingAttestationAlias = "void_guardian_attestation_pending_v1"
+
+    @Synchronized
+    internal fun prepareAttestation(
+        context: Context, challenge: ByteArray, registeredFingerprint: String
+    ): PendingAttestation {
+        check(GuardianOfficialClient.allowed(context))
+        require(challenge.size == 32)
+        val keys = store()
+        check(keys.containsAlias(Alias)) { "Existing registered key required" }
+        check(!keys.containsAlias(PendingAttestationAlias)) { "Pending enrollment already exists" }
+        val oldPublic = requireNotNull(keys.getCertificate(Alias)).publicKey.encoded
+        check(shaHex(oldPublic) == registeredFingerprint)
+        val oldPrivate = keys.getKey(Alias, null) as java.security.PrivateKey
+        val generator = KeyPairGenerator.getInstance(KeyProperties.KEY_ALGORITHM_EC, "AndroidKeyStore")
+        try {
+            generator.initialize(
+                KeyGenParameterSpec.Builder(
+                    PendingAttestationAlias, KeyProperties.PURPOSE_SIGN or KeyProperties.PURPOSE_VERIFY
+                ).setAlgorithmParameterSpec(ECGenParameterSpec("secp256r1"))
+                    .setDigests(KeyProperties.DIGEST_SHA256)
+                    .setAttestationChallenge(challenge.copyOf())
+                    .build()
+            )
+            val proposed = generator.generateKeyPair()
+            val chain = requireNotNull(store().getCertificateChain(PendingAttestationAlias))
+            require(chain.size in 1..10)
+            require(chain.first().publicKey.encoded.contentEquals(proposed.public.encoded))
+            val encodedChain = chain.map { it.encoded.also { cert -> require(cert.size in 1..16384) } }
+            val transcript = "VOID-ATTEST-POSSESSION-v1\n".toByteArray(Charsets.US_ASCII) +
+                challenge + MessageDigest.getInstance("SHA-256").digest(proposed.public.encoded)
+            fun sign(key: java.security.PrivateKey) = Signature.getInstance("SHA256withECDSA").apply {
+                initSign(key)
+                update(transcript)
+            }.sign()
+            return PendingAttestation(encodedChain, sign(oldPrivate), sign(proposed.private))
+        } catch (e: Exception) {
+            // Only the newly created experimental alias may be removed.
+            runCatching { store().deleteEntry(PendingAttestationAlias) }
+            throw e
+        }
+    }
+
     private fun decode(value: String, max: Int): ByteArray {
         require(value.length in 1..max && value.all { it in 'A'..'Z' || it in 'a'..'z' || it in '0'..'9' || it == '_' || it == '-' })
         val bytes = Base64.decode(value, B64)
