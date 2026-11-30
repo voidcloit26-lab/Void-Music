@@ -32,26 +32,32 @@ class BusinessDenied(PermissionError):
     pass
 
 class BusinessStore(IdentityStore):
-    def __init__(self,path,pepper,*,sandbox=False,owner_id,verify_owner,**kwargs):
+    def __init__(self,path,pepper,*,sandbox=False,owner_id,verify_owner,verify_owner_read=None,**kwargs):
         if sandbox is not True:
             raise BusinessDenied("sandbox only")
         if not isinstance(owner_id,str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,128}",owner_id):
             raise ValueError("invalid configured owner")
         if not callable(verify_owner):
             raise ValueError("owner verifier required")
+        if verify_owner_read is not None and not callable(verify_owner_read):
+            raise ValueError("invalid read verifier")
+        self.verify_owner_read=verify_owner_read
         self.owner_id,self.verify_owner=owner_id,verify_owner
         super().__init__(path,pepper,**kwargs)
         with closing(sqlite3.connect(path)) as db:
             with db:
                 db.executescript(DDL)
 
-    def _owner(self,credential):
+    def _owner(self,credential,*,read_only=False):
         # A trusted independent verifier must return (actor, fresh_auth_time).
         # Never consume identity or authentication timestamps from a request body.
         try:
-            actor,auth_time=self.verify_owner(credential)
+            read_verifier = self.verify_owner_read if read_only else None
+            verifier = read_verifier or self.verify_owner
+            window = 1800 if read_verifier is not None else 300
+            actor,auth_time=verifier(credential)
             now=self._now()
-            if actor!=self.owner_id or type(auth_time) is not int or not 0<=now-auth_time<=300:
+            if actor!=self.owner_id or type(auth_time) is not int or not 0<=now-auth_time<=window:
                 raise BusinessDenied("owner authorization required")
         except ProfileUnavailable:
             # Identity service outages must never grant access or force a false MFA prompt.
@@ -65,7 +71,7 @@ class BusinessStore(IdentityStore):
                    (actor,action,target,detail,self._now()))
 
     def price(self,credential):
-        self._owner(credential)
+        self._owner(credential,read_only=True)
         with self.transaction() as db:
             return db.execute("SELECT usd_cents FROM business_settings_v2 WHERE singleton=1").fetchone()[0]
 
@@ -117,7 +123,7 @@ class BusinessStore(IdentityStore):
             return True
 
     def summary(self,credential):
-        self._owner(credential)
+        self._owner(credential,read_only=True)
         with self.transaction() as db:
             now=self._now()
             accounts=db.execute("SELECT count(*) FROM accounts_v2").fetchone()[0]
@@ -131,7 +137,7 @@ class BusinessStore(IdentityStore):
                     "payments_enabled":False}
 
     def member(self,credential,account):
-        self._owner(credential)
+        self._owner(credential,read_only=True)
         account=self._account(account)
         with self.transaction() as db:
             row=db.execute("SELECT created_at FROM accounts_v2 WHERE id=?",(account,)).fetchone()
@@ -143,7 +149,7 @@ class BusinessStore(IdentityStore):
                     "status":m.status(self._now()) if m else "unactivated"}
 
     def audit(self,credential,limit=50):
-        self._owner(credential)
+        self._owner(credential,read_only=True)
         if type(limit) is not int or not 1<=limit<=100:
             raise ValueError("invalid limit")
         with self.transaction() as db:
