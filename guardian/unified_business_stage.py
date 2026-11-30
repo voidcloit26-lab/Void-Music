@@ -35,7 +35,11 @@ def create_app():
         if collective:
             from guardian.collective_codes_v3 import verify_stage
             verify_stage(store, business=True)
-        api=BusinessAPI(store,sandbox=True,clerk_mode=True,activation=ActivationCodes(store,issuer=issuer,collective=collective))
+        archive = os.environ.get('VOID_V6_CLAIM_ARCHIVE_ENABLED') == 'true'
+        if archive:
+            from guardian.claim_archive_v6 import verify_stage
+            verify_stage(store)
+        api=BusinessAPI(store,sandbox=True,clerk_mode=True,activation=ActivationCodes(store,issuer=issuer,collective=collective,archive_history=archive))
     except Exception:
         raise RuntimeError("unified business staging configuration failed") from None
     def application(env,start):
