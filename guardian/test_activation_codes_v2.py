@@ -96,6 +96,21 @@ class ActivationTests(unittest.TestCase):
             self.register(code,"user_other","b"*64)
         self.assertEqual(self.codes.history("owner-test",account)["total_claims"],1)
 
+    def test_bulk_cancellation_rolls_back_on_audit_failure(self):
+        codes=self.codes.issue("owner-test","lifetime",count=2)
+        ids=[self.store._digest("activation-v2",value).hex() for value in codes]
+        original=self.store._audit
+        def fail(db,*fields):
+            original(db,*fields)
+            raise RuntimeError("simulated audit failure")
+        self.store._audit=fail
+        try:
+            with self.assertRaises(RuntimeError):
+                self.codes.cancel_many("owner-test",ids)
+        finally:
+            self.store._audit=original
+        self.assertEqual(self.codes.cancel_many("owner-test",ids),{"changed":2,"unchanged":0})
+
     def test_normal_user_cannot_issue(self):
         with self.assertRaises(BusinessDenied): self.codes.issue("member","annual")
         with self.assertRaises(BusinessDenied): self.codes.list("member")
