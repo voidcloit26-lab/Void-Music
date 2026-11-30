@@ -44,6 +44,7 @@ internal fun GuardianBusinessQaScreen(client: GuardianBusinessQaClient, back: ()
     var ttl by remember { mutableStateOf("7") }
     var codes by remember { mutableStateOf<List<String>>(emptyList()) }
     var list by remember { mutableStateOf<org.json.JSONArray?>(null) }
+    var codeFilter by remember { mutableStateOf("Available") }
     var account by remember { mutableStateOf("") }
     var member by remember { mutableStateOf<JSONObject?>(null) }
     var claimHistory by remember { mutableStateOf<JSONObject?>(null) }
@@ -63,7 +64,9 @@ internal fun GuardianBusinessQaScreen(client: GuardianBusinessQaClient, back: ()
             catch (e: GuardianAccountClient.RequestFailed) {
                 supportCode = "HTTP " + e.status
                 error = when (e.status) {
-                    401, 403 -> when (client.denialHint) {
+                    401, 403 -> if (client.reverificationRequired)
+                        "Your owner verification expired. Verify your identity again, then repeat the intended action. No failed change is automatically retried."
+                    else when (client.denialHint) {
                         OwnerMfaHint.MISSING_SECOND_FACTOR ->
                             "The rejected token has no verified second factor. Check that your Clerk account has an authenticator or SMS factor enrolled and complete both factors. Guardian cannot grant owner access with a single factor."
                         OwnerMfaHint.RECENT_FACTORS ->
@@ -103,7 +106,7 @@ internal fun GuardianBusinessQaScreen(client: GuardianBusinessQaClient, back: ()
                 supportCopied = runCatching {
                     val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
                     clipboard.setPrimaryClip(android.content.ClipData.newPlainText("VOID support status", "VOID Music | Owner dashboard | " + supportCode +
-                        " | " + client.denialHint.name))
+                        " | " + (if (client.reverificationRequired) "OWNER_REVERIFICATION_REQUIRED" else client.denialHint.name)))
                 }.isSuccess
             }, modifier = Modifier.fillMaxWidth()) { Text(if (supportCopied) "Support status copied" else "Copy support status") }
         }
@@ -176,21 +179,33 @@ internal fun GuardianBusinessQaScreen(client: GuardianBusinessQaClient, back: ()
                 (kind !in listOf("trial","complimentary") || (days.toIntOrNull() ?: -1) in 1..365)) { Text("Generate codes") }
             OutlinedButton(onClick={run { list=client.request("codes/list").getJSONArray("codes") }},enabled=!busy) {Text("View activation history")}
             list?.let { rows ->
+                for (pair in listOf(listOf("Available", "All"), listOf("Fully claimed", "Expired", "Cancelled"))) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        for (filter in pair) FilterChip(selected = codeFilter == filter,
+                            onClick = { codeFilter = filter }, label = { Text(filter) }, enabled = !busy)
+                    }
+                }
+                var matching = 0
                 for(i in 0 until rows.length()) {
                     val item=rows.getJSONObject(i)
                     val limit=item.optInt("claim_limit",1)
                     val used=item.optInt("used_count",if(item.isNull("redeemed_at")) 0 else 1)
                     val expired=!item.isNull("expires_at") && item.optLong("expires_at") <= System.currentTimeMillis()/1000L
-                    Text(item.optString("kind")+" · "+when{
-                        !item.isNull("cancelled_at")->"Cancelled"
-                        used>=limit->"Fully claimed"
-                        expired->"Expired"
-                        else->"Available"
-                    }+" · "+used+"/"+limit+" claimed")
+                    val state = when {
+                        !item.isNull("cancelled_at") -> "Cancelled"
+                        used >= limit -> "Fully claimed"
+                        expired -> "Expired"
+                        else -> "Available"
+                    }
+                    if (codeFilter != "All" && state != codeFilter) continue
+                    matching++
+                    Text(item.optString("kind")+" · "+state+" · "+used+"/"+limit+" claimed")
+                    Text("Reference: "+item.optString("id").take(16), style=MaterialTheme.typography.bodySmall)
                     if(used<limit && !expired && item.isNull("cancelled_at")) {
                         TextButton(onClick={confirmation="code:"+item.getString("id")},enabled=!busy){Text("Cancel remaining claims")}
                     }
                 }
+                if (matching == 0) Text("No matching codes in the loaded history.")
             }
             }
             if (section == "Members") {
