@@ -22,9 +22,10 @@ def create_app():
             public_key_pem=base64.b64decode(os.environ["VOID_V2_CLERK_RSA_PEM_B64"],validate=True))
         lookup=ClerkProfileLookup(os.environ["VOID_V2_CLERK_SECRET_KEY"])
         credential=ClerkOwnerCredential(verifier,policy,lookup)
+        read_credential=ClerkOwnerCredential(verifier,policy,lookup,max_mfa_age=1800)
         store=StageBusinessStore(os.environ["VOID_V2_BUSINESS_DATABASE_URL"],
             bytes.fromhex(os.environ["VOID_V2_STAGE_PEPPER"]),sandbox=True,
-            owner_id=next(iter(policy.owners)),verify_owner=credential)
+            owner_id=next(iter(policy.owners)),verify_owner=credential,verify_owner_read=read_credential)
         with store.transaction() as db:
             db.execute("SELECT digest,kind,days,expires_at,bound_identity,redeemed_account,redeemed_at,cancelled_at FROM activation_codes_v2 LIMIT 0")
             for column in ("redeemed_account","redeemed_at"):
