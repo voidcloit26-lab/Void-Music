@@ -23,14 +23,14 @@ internal class GuardianBusinessQaClient(
 
     // Read only a bounded, advisory claim from the token just rejected by the
     // server. Never log the token or treat locally decoded claims as trusted.
-    private fun hint(token: String): OwnerMfaHint = runCatching {
+    private fun hint(action: String, token: String): OwnerMfaHint = runCatching {
         val parts = token.split('.')
         require(parts.size == 3 && parts[1].length <= 8192)
         val payload = android.util.Base64.decode(parts[1],
             android.util.Base64.URL_SAFE or android.util.Base64.NO_WRAP or android.util.Base64.NO_PADDING)
         val ages = JSONObject(String(payload, Charsets.UTF_8)).optJSONArray("fva")
         if (ages == null || ages.length() != 2) OwnerMfaHint.UNKNOWN
-        else OwnerMfaHint.fromAges(ages.opt(0), ages.opt(1))
+        else OwnerMfaHint.forAction(action, ages.opt(0), ages.opt(1))
     }.getOrDefault(OwnerMfaHint.UNKNOWN)
     private val origin = com.mochyy.mochymusic.BuildConfig.VOID_V2_BUSINESS_ORIGIN
     private val allowed = setOf("summary","member","price","state","audit","codes/create","codes/list","codes/cancel","codes/cancel_many","codes/history")
@@ -98,7 +98,7 @@ internal class GuardianBusinessQaClient(
                 val status = conn.responseCode
                 if (status != 200) {
                     if (status == 401 || status == 403) {
-                        denialHint = hint(auth.token)
+                        denialHint = hint(action, auth.token)
                         // Only a bounded response from our configured HTTPS owner API.
                         // Never use this advisory signal to grant access or replay a mutation.
                         reverificationRequired = runCatching {
