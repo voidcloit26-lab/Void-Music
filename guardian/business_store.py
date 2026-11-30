@@ -31,6 +31,9 @@ CREATE TABLE IF NOT EXISTS business_audit_v2 (
 class BusinessDenied(PermissionError):
     pass
 
+class OwnerMfaExpired(BusinessDenied):
+    """A pinned owner credential requires a new MFA verification."""
+
 class BusinessStore(IdentityStore):
     def __init__(self,path,pepper,*,sandbox=False,owner_id,verify_owner,verify_owner_read=None,**kwargs):
         if sandbox is not True:
@@ -57,8 +60,12 @@ class BusinessStore(IdentityStore):
             window = 1800 if read_verifier is not None else 300
             actor,auth_time=verifier(credential)
             now=self._now()
-            if actor!=self.owner_id or type(auth_time) is not int or not 0<=now-auth_time<=window:
+            if actor!=self.owner_id or type(auth_time) is not int or auth_time>now:
                 raise BusinessDenied("owner authorization required")
+            if now-auth_time>window:
+                raise OwnerMfaExpired("fresh authentication required")
+        except OwnerMfaExpired:
+            raise
         except ProfileUnavailable:
             # Identity service outages must never grant access or force a false MFA prompt.
             raise
