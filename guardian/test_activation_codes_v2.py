@@ -8,7 +8,7 @@ from guardian.business_store import BusinessDenied
 from guardian.membership_rules import MembershipDenied, annual_end
 
 class Store(LinkedCloudStore):
-    def _owner(self,credential):
+    def _owner(self,credential,*,read_only=False):
         if credential!="owner-test": raise BusinessDenied("denied")
         return "owner"
     def _audit(self,db,*fields):
