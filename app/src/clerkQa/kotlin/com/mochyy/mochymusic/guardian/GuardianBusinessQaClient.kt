@@ -18,6 +18,9 @@ internal class GuardianBusinessQaClient(
     @Volatile var denialHint: OwnerMfaHint = OwnerMfaHint.UNKNOWN
         private set
 
+    @Volatile var reverificationRequired: Boolean = false
+        private set
+
     // Read only a bounded, advisory claim from the token just rejected by the
     // server. Never log the token or treat locally decoded claims as trusted.
     private fun hint(token: String): OwnerMfaHint = runCatching {
@@ -71,6 +74,7 @@ internal class GuardianBusinessQaClient(
     suspend fun request(action: String, data: JSONObject = JSONObject()): JSONObject = lock.withLock {
         withContext(Dispatchers.IO) {
             denialHint = OwnerMfaHint.UNKNOWN
+            reverificationRequired = false
             require(action in allowed)
             if (action == "summary") awaitService()
             // Obtain a new Clerk token after readiness, not an older cached JWT
@@ -93,7 +97,25 @@ internal class GuardianBusinessQaClient(
                 conn.outputStream.use { it.write(body) }
                 val status = conn.responseCode
                 if (status != 200) {
-                    if (status == 401 || status == 403) denialHint = hint(auth.token)
+                    if (status == 401 || status == 403) {
+                        denialHint = hint(auth.token)
+                        // Only a bounded response from our configured HTTPS owner API.
+                        // Never use this advisory signal to grant access or replay a mutation.
+                        reverificationRequired = runCatching {
+                            require(conn.contentType?.substringBefore(';')?.trim()?.lowercase() == "application/json")
+                            val out = ByteArrayOutputStream()
+                            conn.errorStream?.use { input ->
+                                val buffer = ByteArray(512)
+                                while (true) {
+                                    val n = input.read(buffer)
+                                    if (n < 0) break
+                                    require(out.size() + n <= 4096)
+                                    out.write(buffer, 0, n)
+                                }
+                            }
+                            JSONObject(out.toString("UTF-8")).optString("error") == "owner_reverification_required"
+                        }.getOrDefault(false)
+                    }
                     throw GuardianAccountClient.RequestFailed(status)
                 }
                 require(conn.contentType?.substringBefore(';')?.trim()?.lowercase() == "application/json")
