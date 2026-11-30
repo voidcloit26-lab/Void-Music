@@ -3,7 +3,7 @@ import time
 import logging
 
 _log = logging.getLogger(__name__)
-from guardian.business_store import BusinessDenied
+from guardian.business_store import BusinessDenied, OwnerMfaExpired
 from guardian.clerk_profile import ProfileUnavailable
 
 class ClerkOwnerCredential:
@@ -25,21 +25,25 @@ class ClerkOwnerCredential:
                 raise BusinessDenied("fresh authentication required")
             age=list(session.factor_age) if session.factor_age is not None else None
             stage = "mfa_missing" if age is None or -1 in age else "mfa_age"
+            if not isinstance(age,list) or len(age)!=2 or any(type(v) is not int or v<0 for v in age):
+                raise BusinessDenied("fresh multi-factor authentication required")
+            if max(age) >= self.max_mfa_age//60:
+                raise OwnerMfaExpired("fresh authentication required")
             if self.max_mfa_age == 300:
                 self.policy.require_fresh_mfa(age)
-            elif (not isinstance(age,list) or len(age)!=2 or
-                  any(type(v) is not int or not 0<=v<=29 for v in age)):
-                raise BusinessDenied("fresh multi-factor authentication required")
             stage = "mfa_window"
             # Ages are rounded down to whole minutes; conservatively add a minute.
             auth_time=session.issued_at-60*(max(age)+1)
             if not 0<=now-auth_time<=self.max_mfa_age:
-                raise BusinessDenied("fresh authentication required")
+                raise OwnerMfaExpired("fresh authentication required")
             stage = "profile_lookup"
             profile = self.lookup(session.subject)
             stage = "profile_authorization"
             owner=self.policy.authorize(session,profile)
             return owner,auth_time
+        except OwnerMfaExpired:
+            _log.warning("Guardian owner credential denied: stage=%s", stage)
+            raise
         except ProfileUnavailable:
             _log.warning("Guardian owner credential unavailable: stage=%s", stage)
             raise
