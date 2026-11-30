@@ -29,7 +29,13 @@ internal fun GuardianLoginLanding(onEmail: () -> Unit, onSignup: () -> Unit) {
         Text("Sign in or create an account to continue.",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.68f))
-        if (error.isNotEmpty()) GuardianAccountNotice(error)
+        if (error.isNotEmpty()) {
+            GuardianAccountNotice(error)
+            OutlinedButton(onClick = onEmail, enabled = !busy,
+                modifier = Modifier.fillMaxWidth()) {
+                Text("Continue secure sign-in")
+            }
+        }
         Button(onClick = {
             if (!busy) {
                 busy = true
@@ -42,12 +48,12 @@ internal fun GuardianLoginLanding(onEmail: () -> Unit, onSignup: () -> Unit) {
                                 // If additional verification is needed, keep SDK UI available.
                                 if (Clerk.userFlow.value == null || Clerk.session == null) onEmail()
                             }
-                            is ClerkResult.Failure -> error = "Google sign-in did not complete. Try again or continue with email."
+                            is ClerkResult.Failure -> error = "Google sign-in did not complete. Continue secure sign-in to finish any required verification, or try Google again."
                         }
                     } catch (e: CancellationException) {
                         throw e
                     } catch (_: Exception) {
-                        error = "Google sign-in is temporarily unavailable. Continue with email or retry."
+                        error = "Google sign-in is temporarily unavailable. Continue secure sign-in or retry."
                     } finally { busy = false }
                 }
             }
