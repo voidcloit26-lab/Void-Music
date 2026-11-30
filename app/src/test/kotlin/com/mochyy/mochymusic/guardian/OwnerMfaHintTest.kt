@@ -1,0 +1,26 @@
+package com.mochyy.mochymusic.guardian
+
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+class OwnerMfaHintTest {
+    @Test fun missingSecondFactor() {
+        assertEquals(OwnerMfaHint.MISSING_SECOND_FACTOR, OwnerMfaHint.fromAges(0, -1))
+    }
+
+    @Test fun staleFactors() {
+        assertEquals(OwnerMfaHint.STALE_FACTORS, OwnerMfaHint.fromAges(5, 0))
+        assertEquals(OwnerMfaHint.STALE_FACTORS, OwnerMfaHint.fromAges(0, 5))
+    }
+
+    @Test fun recentFactors() {
+        assertEquals(OwnerMfaHint.RECENT_FACTORS, OwnerMfaHint.fromAges(0, 0))
+        assertEquals(OwnerMfaHint.RECENT_FACTORS, OwnerMfaHint.fromAges(4, 4))
+    }
+
+    @Test fun malformedClaimsRemainUnknown() {
+        assertEquals(OwnerMfaHint.UNKNOWN, OwnerMfaHint.fromAges("0", 0))
+        assertEquals(OwnerMfaHint.UNKNOWN, OwnerMfaHint.fromAges(null, -1))
+        assertEquals(OwnerMfaHint.UNKNOWN, OwnerMfaHint.fromAges(0, -2))
+    }
+}
