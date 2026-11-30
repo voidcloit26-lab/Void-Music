@@ -51,7 +51,11 @@ def create_app():
             if collective:
                 from guardian.collective_codes_v3 import verify_stage
                 verify_stage(store)
-            activation_codes = ActivationCodes(store, collective=collective)
+            archive = os.environ.get('VOID_V6_CLAIM_ARCHIVE_ENABLED') == 'true'
+            if archive:
+                from guardian.claim_archive_v6 import verify_stage
+                verify_stage(store)
+            activation_codes = ActivationCodes(store, collective=collective, archive_history=archive)
             profile_lookup = ClerkProfileLookup(os.environ['VOID_V2_CLERK_SECRET_KEY'])
         owner_bootstrap = None
         if os.environ.get('VOID_V2_OWNER_IDENTITY_ENABLED') == 'true':
