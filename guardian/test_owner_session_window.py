@@ -1,11 +1,14 @@
 """Boundary regression for read-only owner freshness. No live services."""
 import unittest
+import io
+import json
 from types import SimpleNamespace
-from guardian.business_store import BusinessStore, BusinessDenied
+from guardian.business_store import BusinessStore, BusinessDenied, OwnerMfaExpired
 from guardian.clerk_owner_credential import ClerkOwnerCredential
 from guardian.clerk_session import VerifiedSession
 from guardian.owner_identity_policy import OwnerIdentityPolicy
 from guardian.activation_codes_v2 import ActivationCodes
+from guardian.business_api_v2 import BusinessAPI
 
 class OwnerSessionWindowTests(unittest.TestCase):
     def setUp(self):
@@ -77,6 +80,26 @@ class OwnerSessionWindowTests(unittest.TestCase):
         self.profile["email_addresses"][0]["email_address"] = "other@gmail.com"
         with self.assertRaises(BusinessDenied):
             self.read("token")
+
+    def test_expired_mutation_returns_specific_error_without_retry(self):
+        self.age((6,6))
+        api = BusinessAPI(self.store,sandbox=True,clerk_mode=True,activation=ActivationCodes(self.store))
+        body = b'{"kind":"lifetime"}'
+        result = {}
+        def start(status, headers):
+            result["status"] = status
+        response = json.loads(b"".join(api({
+            "PATH_INFO":"/owner/v2/codes/create","REQUEST_METHOD":"POST",
+            "HTTP_AUTHORIZATION":"Bearer a.b.c","CONTENT_TYPE":"application/json",
+            "CONTENT_LENGTH":str(len(body)),"wsgi.input":io.BytesIO(body)},start)))
+        self.assertEqual(result["status"],"403 Forbidden")
+        self.assertEqual(response,{"error":"owner_reverification_required"})
+
+    def test_wrong_owner_does_not_get_reverification_hint(self):
+        self.age((6,6),subject="user_other")
+        with self.assertRaises(BusinessDenied) as ctx:
+            self.write("token")
+        self.assertNotIsInstance(ctx.exception,OwnerMfaExpired)
 
     def test_unconfigured_read_verifier_defaults_to_strict(self):
         self.store.verify_owner_read = None
