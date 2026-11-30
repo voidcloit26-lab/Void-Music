@@ -33,7 +33,7 @@ internal class GuardianBusinessQaClient(
         else OwnerMfaHint.fromAges(ages.opt(0), ages.opt(1))
     }.getOrDefault(OwnerMfaHint.UNKNOWN)
     private val origin = com.mochyy.mochymusic.BuildConfig.VOID_V2_BUSINESS_ORIGIN
-    private val allowed = setOf("summary","member","price","state","audit","codes/create","codes/list","codes/cancel","codes/history")
+    private val allowed = setOf("summary","member","price","state","audit","codes/create","codes/list","codes/cancel","codes/cancel_many","codes/history")
     private suspend fun checked(forceRefresh: Boolean = false) = ClerkQaBridge.currentSession(forceRefresh).also {
         check(it.subject == expectedSubject && it.sessionId == expectedSession)
         require(it.token.length in 1..8192 && Regex("[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+").matches(it.token))
