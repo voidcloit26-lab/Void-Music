@@ -86,13 +86,30 @@ internal fun ClerkQaAuthScreen(signedIn: @Composable (String) -> Unit) {
     val activeSession by Clerk.sessionFlow.collectAsState()
     val initializationError by Clerk.initializationError.collectAsState()
     var showEmail by remember { mutableStateOf(false) }
+    var slowInitialization by remember { mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(initialized, initializationError) {
+        slowInitialization = false
+        if (!initialized && initializationError == null) {
+            kotlinx.coroutines.delay(8000)
+            slowInitialization = true
+        }
+    }
     var signup by remember { mutableStateOf(false) }
     var activationCode by remember { mutableStateOf("") }
     // A redeemable credential stays in memory only until handed to the authenticated session.
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         when {
             !initialized && initializationError != null -> Text("Authentication unavailable. Reopen the app to retry.")
-            !initialized -> CircularProgressIndicator()
+            !initialized -> Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.padding(24.dp)
+            ) {
+                CircularProgressIndicator()
+                Text("Connecting securely to VOID")
+                if (slowInitialization) Text("Authentication is taking longer than expected. Keep the app open, or reopen it if the connection does not recover.",
+                    style = MaterialTheme.typography.bodySmall)
+            }
             (user == null || activeSession == null) && !showEmail -> GuardianLoginLanding(onEmail = { signup = false; activationCode = ""; showEmail = true },
                 onSignup = { signup = true; activationCode = ""; showEmail = true })
             user == null || activeSession == null -> Column(
@@ -187,8 +204,11 @@ internal fun ClerkGuardianQaHost(origin: String, gateEntry: Boolean = false) {
                         val restored = GuardianV2Runtime.restore(context.applicationContext, subject, sid)
                         if (!restored || !GuardianV2Runtime.openMusic(context)) checkedSavedAccess = true
                     }
-                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Column(Modifier.fillMaxSize().padding(24.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center) {
                         CircularProgressIndicator()
+                        Text("Restoring your verified music access", modifier = Modifier.padding(top = 12.dp))
                     }
                 } else {
                 val lease = remember(client, context.applicationContext) {
