@@ -64,22 +64,40 @@ class ActivationCodes:
                 self.store._audit(db,actor,"issue_activation",digest.hex(),kind)
         return codes
 
+    @staticmethod
+    def _code_id(code_id):
+        if not isinstance(code_id,str) or not re.fullmatch(r"[0-9a-f]{64}",code_id):
+            raise ValueError("invalid code identifier")
+        return bytes.fromhex(code_id)
+
+    def _cancel_one(self, db, actor, digest, now):
+        changed = db.execute("UPDATE activation_codes_v2 SET cancelled_at=? WHERE digest=? AND cancelled_at IS NULL AND redeemed_at IS NULL AND (expires_at IS NULL OR expires_at>?)",
+                             (now,digest,now)).rowcount == 1
+        if not changed and self.collective:
+            changed = db.execute("UPDATE collective_codes_v3 SET cancelled_at=? WHERE digest=? AND cancelled_at IS NULL AND used_count<claim_limit AND (expires_at IS NULL OR expires_at>?)",
+                                 (now,digest,now)).rowcount == 1
+        if changed:
+            self.store._audit(db,actor,"cancel_activation",digest.hex(),"cancelled")
+        return changed
+
     def cancel(self, credential, code_id):
         actor = self.store._owner(credential)
-        if not isinstance(code_id,str) or len(code_id)!=64:
-            raise ValueError("invalid code identifier")
-        digest = bytes.fromhex(code_id)
-        if digest.hex()!=code_id:
-            raise ValueError("invalid code identifier")
+        digest = self._code_id(code_id)
         with self.store.transaction() as db:
-            changed = db.execute("UPDATE activation_codes_v2 SET cancelled_at=? WHERE digest=? AND cancelled_at IS NULL AND redeemed_at IS NULL",
-                                 (self.store._now(),digest)).rowcount == 1
-            if not changed and self.collective:
-                changed = db.execute("UPDATE collective_codes_v3 SET cancelled_at=? WHERE digest=? AND cancelled_at IS NULL AND used_count<claim_limit",
-                                     (self.store._now(),digest)).rowcount == 1
-            if changed:
-                self.store._audit(db,actor,"cancel_activation",code_id,"cancelled")
-            return changed
+            return self._cancel_one(db,actor,digest,self.store._now())
+
+    def cancel_many(self, credential, code_ids):
+        """Cancel only explicitly selected live codes, never memberships."""
+        actor = self.store._owner(credential)
+        if not isinstance(code_ids,list) or not 1<=len(code_ids)<=40:
+            raise ValueError("select 1 to 40 code identifiers")
+        digests = [self._code_id(value) for value in code_ids]
+        if len(set(digests)) != len(digests):
+            raise ValueError("duplicate code identifier")
+        with self.store.transaction() as db:
+            now = self.store._now()
+            changed = sum(self._cancel_one(db,actor,digest,now) for digest in digests)
+        return {"changed":changed,"unchanged":len(digests)-changed}
 
     def _claim(self, db, identity, account, token, now):
         digest = self.store._digest("activation-v2",token)
