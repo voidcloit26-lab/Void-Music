@@ -144,7 +144,7 @@ class ActivationCodes:
 
     def history(self, credential, account, limit=100):
         """Owner-only account history; never return raw activation codes."""
-        self.store._owner(credential)
+        self.store._owner(credential,read_only=True)
         account = self.store._account(account)
         if type(limit) is not int or not 1 <= limit <= 100:
             raise ValueError("invalid history limit")
@@ -167,7 +167,7 @@ class ActivationCodes:
             return {"account":account,"total_claims":total,"renewals":int(counts.get("renewal",0)),"events":events}
 
     def list(self, credential, limit=100):
-        self.store._owner(credential)
+        self.store._owner(credential,read_only=True)
         if type(limit) is not int or not 1 <= limit <= 100:
             raise ValueError("invalid limit")
         with self.store.transaction() as db:
