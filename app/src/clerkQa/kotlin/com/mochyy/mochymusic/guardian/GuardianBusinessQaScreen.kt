@@ -63,9 +63,15 @@ internal fun GuardianBusinessQaScreen(client: GuardianBusinessQaClient, back: ()
             catch (e: GuardianAccountClient.RequestFailed) {
                 supportCode = "HTTP " + e.status
                 error = when (e.status) {
-                    401, 403 -> if (verifiedButDenied)
-                        "Clerk completed verification, but Guardian did not authorize the owner account. Refresh the dashboard or copy the support status. Repeated verification is not required."
-                    else "Owner verification required. Use Verify owner identity below. A verified owner account and fresh MFA are required."
+                    401, 403 -> when (client.denialHint) {
+                        OwnerMfaHint.MISSING_SECOND_FACTOR ->
+                            "The rejected token has no verified second factor. Check that your Clerk account has an authenticator or SMS factor enrolled and complete both factors. Guardian cannot grant owner access with a single factor."
+                        OwnerMfaHint.RECENT_FACTORS ->
+                            "The token reports recent first and second factors, but Guardian rejected owner authorization. Refresh or copy the support status; repeating verification may not help."
+                        else -> if (verifiedButDenied)
+                            "Clerk completed verification, but Guardian did not authorize the owner account. Refresh the dashboard or copy the support status. Repeated verification is not required."
+                        else "Owner verification required. Use Verify owner identity below. A verified owner account and fresh MFA are required."
+                    }
                     404 -> "The owner service is not enabled or its route is unavailable. Contact VOID support."
                     429 -> "Too many requests. Wait a minute, then refresh."
                     502, 503, 504 -> "The owner service is starting or temporarily unavailable. Refresh shortly."
@@ -96,7 +102,8 @@ internal fun GuardianBusinessQaScreen(client: GuardianBusinessQaClient, back: ()
             OutlinedButton(onClick = {
                 supportCopied = runCatching {
                     val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
-                    clipboard.setPrimaryClip(android.content.ClipData.newPlainText("VOID support status", "VOID Music | Owner dashboard | " + supportCode))
+                    clipboard.setPrimaryClip(android.content.ClipData.newPlainText("VOID support status", "VOID Music | Owner dashboard | " + supportCode +
+                        " | " + client.denialHint.name))
                 }.isSuccess
             }, modifier = Modifier.fillMaxWidth()) { Text(if (supportCopied) "Support status copied" else "Copy support status") }
         }
