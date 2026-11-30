@@ -12,7 +12,7 @@ from guardian.stage_target import business_connection_options, DATABASE, BUSINES
 
 
 class StageBusinessStore(BusinessStore):
-    def __init__(self, database_url, pepper, *, sandbox=False, owner_id, verify_owner, clock=time.time):
+    def __init__(self, database_url, pepper, *, sandbox=False, owner_id, verify_owner, verify_owner_read=None, clock=time.time):
         if sandbox is not True:
             raise BusinessDenied("staging only")
         if not isinstance(pepper, bytes) or not 32 <= len(pepper) <= 64:
@@ -21,6 +21,9 @@ class StageBusinessStore(BusinessStore):
             raise ValueError("invalid owner identity")
         if not callable(verify_owner):
             raise ValueError("independent owner verifier required")
+        if verify_owner_read is not None and not callable(verify_owner_read):
+            raise ValueError("invalid read verifier")
+        self.verify_owner_read=verify_owner_read
         self.options = business_connection_options(database_url)
         self.pepper, self.clock = pepper, clock
         self.owner_id, self.verify_owner = owner_id, verify_owner
