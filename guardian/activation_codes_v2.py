@@ -20,10 +20,13 @@ DDL = """CREATE TABLE IF NOT EXISTS activation_codes_v2 (
 
 
 class ActivationCodes:
-    def __init__(self, store, *, issuer=None, collective=False):
+    def __init__(self, store, *, issuer=None, collective=False, archive_history=False):
         self.store = store
         self.issuer = issuer or getattr(store, 'issuer', None)
         self.collective = collective is True
+        self.archive_history = archive_history is True
+        if self.archive_history and not self.collective:
+            raise ValueError("archive requires collective schema")
 
     def issue(self, credential, kind, *, days=None, ttl=604800, subject=None, count=1, claim_limit=1):
         actor = self.store._owner(credential)
@@ -55,6 +58,8 @@ class ActivationCodes:
             now = self.store._now()
             for code in codes:
                 digest = self.store._digest("activation-v2", code)
+                if self.archive_history and db.execute("SELECT 1 FROM claim_history_v6 WHERE digest=? LIMIT 1",(digest,)).fetchone():
+                    raise BusinessDenied("activation code collision; retry issuance")
                 if claim_limit > 1:
                     db.execute("INSERT INTO collective_codes_v3(digest,kind,days,expires_at,claim_limit,used_count,cancelled_at) VALUES (?,?,?,?,?,0,NULL)",
                                (digest,kind,days,None if ttl is None else now+ttl,claim_limit))
@@ -64,22 +69,40 @@ class ActivationCodes:
                 self.store._audit(db,actor,"issue_activation",digest.hex(),kind)
         return codes
 
+    @staticmethod
+    def _code_id(code_id):
+        if not isinstance(code_id,str) or not re.fullmatch(r"[0-9a-f]{64}",code_id):
+            raise ValueError("invalid code identifier")
+        return bytes.fromhex(code_id)
+
+    def _cancel_one(self, db, actor, digest, now):
+        changed = db.execute("UPDATE activation_codes_v2 SET cancelled_at=? WHERE digest=? AND cancelled_at IS NULL AND redeemed_at IS NULL AND (expires_at IS NULL OR expires_at>?)",
+                             (now,digest,now)).rowcount == 1
+        if not changed and self.collective:
+            changed = db.execute("UPDATE collective_codes_v3 SET cancelled_at=? WHERE digest=? AND cancelled_at IS NULL AND used_count<claim_limit AND (expires_at IS NULL OR expires_at>?)",
+                                 (now,digest,now)).rowcount == 1
+        if changed:
+            self.store._audit(db,actor,"cancel_activation",digest.hex(),"cancelled")
+        return changed
+
     def cancel(self, credential, code_id):
         actor = self.store._owner(credential)
-        if not isinstance(code_id,str) or len(code_id)!=64:
-            raise ValueError("invalid code identifier")
-        digest = bytes.fromhex(code_id)
-        if digest.hex()!=code_id:
-            raise ValueError("invalid code identifier")
+        digest = self._code_id(code_id)
         with self.store.transaction() as db:
-            changed = db.execute("UPDATE activation_codes_v2 SET cancelled_at=? WHERE digest=? AND cancelled_at IS NULL AND redeemed_at IS NULL",
-                                 (self.store._now(),digest)).rowcount == 1
-            if not changed and self.collective:
-                changed = db.execute("UPDATE collective_codes_v3 SET cancelled_at=? WHERE digest=? AND cancelled_at IS NULL AND used_count<claim_limit",
-                                     (self.store._now(),digest)).rowcount == 1
-            if changed:
-                self.store._audit(db,actor,"cancel_activation",code_id,"cancelled")
-            return changed
+            return self._cancel_one(db,actor,digest,self.store._now())
+
+    def cancel_many(self, credential, code_ids):
+        """Cancel only explicitly selected live codes, never memberships."""
+        actor = self.store._owner(credential)
+        if not isinstance(code_ids,list) or not 1<=len(code_ids)<=40:
+            raise ValueError("select 1 to 40 code identifiers")
+        digests = [self._code_id(value) for value in code_ids]
+        if len(set(digests)) != len(digests):
+            raise ValueError("duplicate code identifier")
+        with self.store.transaction() as db:
+            now = self.store._now()
+            changed = sum(self._cancel_one(db,actor,digest,now) for digest in digests)
+        return {"changed":changed,"unchanged":len(digests)-changed}
 
     def _claim(self, db, identity, account, token, now):
         digest = self.store._digest("activation-v2",token)
@@ -144,13 +167,26 @@ class ActivationCodes:
 
     def history(self, credential, account, limit=100):
         """Owner-only account history; never return raw activation codes."""
-        self.store._owner(credential)
+        self.store._owner(credential,read_only=True)
         account = self.store._account(account)
         if type(limit) is not int or not 1 <= limit <= 100:
             raise ValueError("invalid history limit")
         with self.store.transaction() as db:
             if not db.execute("SELECT 1 FROM accounts_v2 WHERE id=?", (account,)).fetchone():
                 raise MembershipDenied("unknown account")
+            if self.archive_history:
+                rows = db.execute("SELECT digest,kind,claimed_at,collective,previous_expiry,new_expiry FROM claim_history_v6 WHERE account=? ORDER BY claimed_at DESC,digest LIMIT ?",(account,limit)).fetchall()
+                counts = dict(db.execute("SELECT kind,COUNT(*) FROM claim_history_v6 WHERE account=? GROUP BY kind",(account,)).fetchall())
+                events = []
+                for row in rows:
+                    event = {"reference":bytes(row[0]).hex()[:16],"kind":row[1],"claimed_at":row[2],"collective":bool(row[3])}
+                    if row[3]:
+                        event.update(previous_expiry=row[4],new_expiry=row[5])
+                    events.append(event)
+                total = sum(int(value) for value in counts.values())
+                for index,event in enumerate(events):
+                    event["claim_number"] = total-index
+                return {"account":account,"total_claims":total,"renewals":int(counts.get("renewal",0)),"events":events}
             rows = db.execute("SELECT digest,kind,redeemed_at FROM activation_codes_v2 WHERE redeemed_account=? AND redeemed_at IS NOT NULL ORDER BY redeemed_at DESC,digest LIMIT ?", (account,limit)).fetchall()
             counts = dict(db.execute("SELECT kind,COUNT(*) FROM activation_codes_v2 WHERE redeemed_account=? AND redeemed_at IS NOT NULL GROUP BY kind", (account,)).fetchall())
             events = [{"reference":bytes(row[0]).hex()[:16],"kind":row[1],"claimed_at":row[2],"collective":False} for row in rows]
@@ -167,7 +203,7 @@ class ActivationCodes:
             return {"account":account,"total_claims":total,"renewals":int(counts.get("renewal",0)),"events":events}
 
     def list(self, credential, limit=100):
-        self.store._owner(credential)
+        self.store._owner(credential,read_only=True)
         if type(limit) is not int or not 1 <= limit <= 100:
             raise ValueError("invalid limit")
         with self.store.transaction() as db:

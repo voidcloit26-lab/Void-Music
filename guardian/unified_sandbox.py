@@ -26,7 +26,7 @@ class PostgresUnifiedTestStore(PostgresIdentityTestStore, BusinessStore,
                                ExternalIdentityStore, CloudStore):
     """Extends the guarded loopback-only test adapter; never accepts a live DB."""
     def __init__(self, database_url, pepper, *, schema, issuer, owner_id,
-                 verify_owner, sandbox=False, **kwargs):
+                 verify_owner, verify_owner_read=None, sandbox=False, **kwargs):
         if sandbox is not True:
             raise PermissionError('sandbox only')
         url = urlsplit(issuer)
@@ -38,6 +38,9 @@ class PostgresUnifiedTestStore(PostgresIdentityTestStore, BusinessStore,
             raise ValueError('invalid owner')
         if not callable(verify_owner):
             raise ValueError('owner verifier required')
+        if verify_owner_read is not None and not callable(verify_owner_read):
+            raise ValueError('invalid read verifier')
+        self.verify_owner_read = verify_owner_read
         self.issuer, self.owner_id, self.verify_owner = issuer, owner_id, verify_owner
         super().__init__(database_url, pepper, schema=schema, sandbox=True, **kwargs)
         # All SQL is fixed, with no caller-supplied identifiers or values.

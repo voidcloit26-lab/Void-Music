@@ -7,7 +7,7 @@ import re
 import threading
 import time
 from collections import deque
-from guardian.business_store import BusinessDenied
+from guardian.business_store import BusinessDenied, OwnerMfaExpired
 from guardian.membership_rules import MembershipDenied
 
 ROUTES = {
@@ -49,7 +49,8 @@ class BusinessAPI:
             self.routes.update({'/owner/v2/codes/create': ({'kind'}, {'days','ttl','count','subject','claim_limit'}),
                                 '/owner/v2/codes/list': (set(), {'limit'}),
                                 '/owner/v2/codes/history': ({'account'}, {'limit'}),
-                                '/owner/v2/codes/cancel': ({'code_id'}, set())})
+                                '/owner/v2/codes/cancel': ({'code_id'}, set()),
+                                '/owner/v2/codes/cancel_many': ({'code_ids'}, set())})
 
     def _take(self):
         if self.budget is not None:
@@ -126,8 +127,12 @@ class BusinessAPI:
                 result = self.activation.history(token, **data)
             elif path == '/owner/v2/codes/cancel':
                 result = {'changed': self.activation.cancel(token, **data)}
+            elif path == '/owner/v2/codes/cancel_many':
+                result = self.activation.cancel_many(token, **data)
             else:
                 result = {'events': self.store.audit(token, **data)}
+        except OwnerMfaExpired:
+            return reply('403 Forbidden', {'error': 'owner_reverification_required'})
         except BusinessDenied:
             return reply('403 Forbidden', {'error': 'access_denied'})
         except MembershipDenied:
