@@ -50,7 +50,7 @@
     <string name="storage_place_note_cache">O cache começará do zero no novo local. O VOID Music será reiniciado uma vez para concluir.</string>
     <string name="storage_place_card_note">Em um cartão de memória, o VOID Music salva em sua própria pasta, que o Android apaga se o VOID Music for desinstalado.</string>
     <string name="storage_place_choose_folder">Escolher uma pasta</string>
-    <string name="storage_place_folder_note">O Mochy salvará os arquivos em uma pasta Mochy dentro da pasta escolhida, sem alterar os outros arquivos.</string>
+    <string name="storage_place_folder_note">O VOID Music salva os arquivos em uma pasta chamada Mochy dentro da pasta escolhida para manter a compatibilidade com os downloads existentes. Os outros arquivos não são alterados.</string>
     <string name="storage_place_access_needed">Para salvar em %1$s, o VOID Music precisa de acesso a todos os arquivos. O Android solicitará isso nas Configurações.</string>
     <string name="storage_place_allow_access">Permitir acesso</string>
     <string name="storage_place_no_access">O VOID Music não recebeu acesso e não pode salvar nesse local. Permita o acesso ou escolha outra pasta.</string>

@@ -45,7 +45,7 @@
     <string name="storage_place_note_cache">Önbellek yeni yerde sıfırdan başlar. VOID Music bitirmek için bir kez yeniden başlar.</string>
     <string name="storage_place_card_note">Hafıza kartında VOID Music kendi klasörüne kaydeder; VOID Music kaldırılırsa Android bu klasörü temizler.</string>
     <string name="storage_place_choose_folder">Bir klasör seç</string>
-    <string name="storage_place_folder_note">Mochy seçtiğin klasörün içindeki bir Mochy klasörüne kaydeder, böylece oradaki başka hiçbir şeye dokunulmaz.</string>
+    <string name="storage_place_folder_note">VOID Music seçtiğin klasörün içindeki Mochy adlı klasöre kaydeder. Böylece mevcut indirmelerle uyumluluk korunur ve diğer dosyalara dokunulmaz.</string>
     <string name="storage_place_access_needed">%1$s konumuna kaydetmek için VOID Music\'nin Tüm dosyalara erişim iznine ihtiyacı var. Android bunu Ayarlar\'da ister.</string>
     <string name="storage_place_allow_access">Erişime izin ver</string>
     <string name="storage_place_no_access">VOID Music erişim alamadı, bu yüzden oraya kaydedemiyor. İzin ver veya başka bir klasör seç.</string>

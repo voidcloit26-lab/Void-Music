@@ -42,7 +42,7 @@
     <string name="storage_place_note_cache">Bộ nhớ đệm sẽ bắt đầu mới ở nơi mới. VOID Music khởi động lại một lần để hoàn tất.</string>
     <string name="storage_place_card_note">Trên thẻ nhớ, VOID Music lưu vào thư mục riêng của mình, và Android sẽ xóa thư mục này nếu VOID Music bị gỡ cài đặt.</string>
     <string name="storage_place_choose_folder">Chọn thư mục</string>
-    <string name="storage_place_folder_note">Mochy lưu vào một thư mục Mochy bên trong thư mục bạn chọn, nên không đụng đến những thứ khác trong đó.</string>
+    <string name="storage_place_folder_note">VOID Music lưu vào thư mục có tên Mochy bên trong thư mục bạn chọn để tương thích với các bản tải xuống hiện có. Các tệp khác không bị thay đổi.</string>
     <string name="storage_place_access_needed">Để lưu vào %1$s, VOID Music cần quyền truy cập Tất cả tệp. Android sẽ hỏi quyền này trong Cài đặt.</string>
     <string name="storage_place_allow_access">Cho phép truy cập</string>
     <string name="storage_place_no_access">VOID Music không được cấp quyền truy cập nên không thể lưu ở đó. Hãy cho phép, hoặc chọn thư mục khác.</string>

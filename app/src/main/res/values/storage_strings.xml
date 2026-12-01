@@ -56,7 +56,7 @@
     <string name="storage_place_note_cache">The cache starts fresh in the new place. VOID Music restarts once to finish.</string>
     <string name="storage_place_card_note">On a memory card, VOID Music saves into its own folder, which Android clears if VOID Music is uninstalled.</string>
     <string name="storage_place_choose_folder">Choose a folder</string>
-    <string name="storage_place_folder_note">VOID Music saves into a VOID Music folder inside the one you pick, so nothing else in there is touched.</string>
+    <string name="storage_place_folder_note">VOID Music saves into a folder named Mochy inside the one you pick to preserve compatibility with existing downloads. Other files are not touched.</string>
     <string name="storage_place_access_needed">To save in %1$s, VOID Music needs All files access. Android asks for it in Settings.</string>
     <string name="storage_place_allow_access">Allow access</string>
     <string name="storage_place_no_access">VOID Music didn\'t get access, so it can\'t save there. Allow it, or pick another folder.</string>
