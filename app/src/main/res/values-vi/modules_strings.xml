@@ -13,7 +13,7 @@
     <string name="module_origin_web">Từ liên kết · v%1$s</string>
     <string name="module_origin_file">Từ tệp · v%1$s</string>
     <string name="modules_find_more">Tìm thêm nguồn</string>
-    <string name="modules_bar">Tìm thêm module tại Mochy’s Bar &lt;3</string>
+    <string name="modules_bar">Khám phá mô-đun tương thích</string>
     <string name="modules_third_party">Module do người khác tạo ra, nên mọi báo cáo về module bên thứ ba sẽ bị bỏ qua. Muốn tự làm module của riêng bạn?</string>
     <string name="modules_third_party_docs">Xem tài liệu</string>
     <string name="modules_looks">Module giao diện</string>
@@ -128,7 +128,7 @@
     <string name="modules_file_not_signed">Module này chạy mã riêng, nên phải được ký bằng cùng khóa với VOID Music của bạn, và bản này thì không. Hãy lấy bản được làm cho bản dựng VOID Music của bạn.</string>
     <string name="modules_code_broken">Mã của module này không khởi động được. Có thể nó được làm cho một phiên bản VOID Music khác.</string>
     <string name="modules_github_no_release">Dự án GitHub đó chưa phát hành bản nào. Hãy nhờ người tạo ra nó phát hành một bản kèm tệp .zip của module.</string>
-    <string name="modules_github_no_module">Bản phát hành mới nhất không có module nào. Mochy tìm tệp .zip có \"mochyymodule\" trong tên, như glass.mochyymodule.zip.</string>
+    <string name="modules_github_no_module">Bản phát hành mới nhất không có module nào. VOID Music tìm tệp .zip có \"mochyymodule\" trong tên, như glass.mochyymodule.zip.</string>
     <string name="skin_customise_row">Tùy chỉnh %1$s</string>
     <string name="skin_customise_title">Tùy chỉnh</string>
     <string name="skin_customise_body">Các mục này thay đổi diện mạo của %1$s. Chúng là cùng các cài đặt như ở trang của module.</string>

@@ -14,7 +14,7 @@
     <string name="module_origin_web">링크에서 추가 · v%1$s</string>
     <string name="module_origin_file">파일에서 추가 · v%1$s</string>
     <string name="modules_find_more">더 많은 제공처 찾기</string>
-    <string name="modules_bar">Mochy’s Bar에서 더 많은 모듈 찾기 &lt;3</string>
+    <string name="modules_bar">호환 모듈 찾기</string>
     <string name="modules_third_party">모듈은 다른 사람이 제작합니다. 타사 모듈의 문제 보고는 처리하지 않습니다. 직접 만들고 싶으신가요?</string>
     <string name="modules_third_party_docs">문서 보기</string>
     <string name="modules_looks">모양 모듈</string>
@@ -137,7 +137,7 @@
     <string name="modules_file_not_signed">이 모듈은 자체 코드를 실행하므로 VOID Music와 같은 키로 서명해야 하지만 이 파일의 서명은 일치하지 않습니다. 현재 VOID Music 빌드용 모듈을 받으세요.</string>
     <string name="modules_code_broken">모듈 코드를 시작하지 못했습니다. 다른 VOID Music 버전용으로 제작되었을 수 있습니다.</string>
     <string name="modules_github_no_release">해당 GitHub 프로젝트에 아직 릴리즈가 없습니다. 제작자에게 모듈의 .zip을 첨부한 릴리즈 게시를 요청하세요.</string>
-    <string name="modules_github_no_module">최신 릴리즈에 모듈이 없습니다. Mochy는 glass.mochyymodule.zip처럼 이름에 \"mochyymodule\"이 포함된 .zip을 찾습니다.</string>
+    <string name="modules_github_no_module">최신 릴리즈에 모듈이 없습니다. VOID Music는 glass.mochyymodule.zip처럼 이름에 \"mochyymodule\"이 포함된 .zip을 찾습니다.</string>
     <string name="skin_customise_row">%1$s 맞춤 설정</string>
     <string name="skin_customise_title">맞춤 설정</string>
     <string name="skin_audio_lossy">손실</string>
@@ -154,7 +154,7 @@
     <string name="module_update_to">%1$s로 업데이트</string>
     <string name="module_update_now">지금 업데이트</string>
     <string name="module_update_none">최신 버전입니다. 확인 시각: %1$s.</string>
-    <string name="module_update_never">Mochy는 하루에 몇 번 새 버전을 확인합니다.</string>
+    <string name="module_update_never">VOID Music는 하루에 몇 번 새 버전을 확인합니다.</string>
     <string name="module_update_from">출처: %1$s</string>
     <string name="module_update_check">업데이트 확인</string>
     <string name="module_updated">%1$s을(를) 최신 버전으로 업데이트했습니다.</string>
@@ -177,20 +177,20 @@
     <string name="module_browser_by_version">제작: %1$s · %2$s</string>
     <string name="module_browser_account">%1$s 계정으로 로그인됨</string>
     <string name="module_browser_sign_in_title">Discord로 로그인</string>
-    <string name="module_browser_sign_in_body">이 모듈은 Discord의 Mochy\'s Bar에서 제공합니다. 모듈을 보려면 로그인하고 서버에 참여해야 합니다.</string>
+    <string name="module_browser_sign_in_body">이 모듈 스토어는 VOID Music에 연결되어 있지 않습니다. 기본 모듈과 수동으로 추가한 모듈은 계속 사용할 수 있습니다.</string>
     <string name="module_browser_sign_in">Discord로 로그인</string>
     <string name="module_browser_no_browser">로그인할 브라우저를 열지 못했습니다.</string>
-    <string name="module_browser_join_title">먼저 Mochy\'s Bar에 참여하세요</string>
-    <string name="module_browser_join_body">아직 Mochy\'s Bar에 참여하지 않았습니다. 참여한 뒤 돌아와 다시 확인하세요.</string>
-    <string name="module_browser_join_body_named">%1$s 계정으로 로그인했지만 아직 Mochy\'s Bar에 참여하지 않았습니다. 참여한 뒤 돌아와 다시 확인하세요.</string>
-    <string name="module_browser_join">Mochy\'s Bar 참여</string>
+    <string name="module_browser_join_title">커뮤니티 모듈 스토어를 사용할 수 없음</string>
+    <string name="module_browser_join_body">원래 모듈 스토어는 별도 서비스이며 MARS 커뮤니티에 연결되어 있지 않습니다.</string>
+    <string name="module_browser_join_body_named">%1$s 계정으로 로그인했습니다. 원래 모듈 스토어는 VOID Music에 연결되어 있지 않습니다.</string>
+    <string name="module_browser_join">MARS 커뮤니티 참여</string>
     <string name="module_browser_check_again">참여했어요. 다시 확인</string>
-    <string name="module_browser_warming">탐색기가 Mochy\'s Bar를 처음 읽고 있습니다. 잠시 기다려 주세요.</string>
+    <string name="module_browser_warming">이 빌드에는 모듈 스토어가 설정되어 있지 않습니다.</string>
     <string name="module_browser_offline">모듈 탐색기에 연결하지 못했습니다. 연결을 확인한 뒤 다시 시도하세요.</string>
     <string name="module_browser_try_again">다시 시도</string>
     <string name="module_browser_not_set_up">이 빌드에는 모듈 탐색기가 아직 설정되지 않았습니다.</string>
     <string name="module_browser_nothing">아직 일치하는 항목이 없습니다.</string>
     <string name="module_browser_fetch_failed">%1$s을(를) 다운로드하지 못했습니다. 잠시 후 다시 시도하세요.</string>
-    <string name="module_browser_locked_note">%1$s은(는) 유료 모듈입니다. Mochy\'s Bar에서 구매한 뒤 돌아와 추가하세요.</string>
+    <string name="module_browser_locked_note">%1$s 모듈은 원래 제공자의 권한이 필요합니다.</string>
     <string name="module_browser_sign_out">탐색기에서 로그아웃</string>
 </resources>

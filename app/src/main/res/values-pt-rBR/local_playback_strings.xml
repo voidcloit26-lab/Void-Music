@@ -12,8 +12,8 @@
 
     <!-- Local import -->
     <plurals name="local_import_skipped_formats">
-        <item quantity="one">%1$d arquivo ignorado porque o Mochy ainda não consegue reproduzi-lo (WMA, AIFF, APE, WavPack ou DSD)</item>
-        <item quantity="other">%1$d arquivos ignorados porque o Mochy ainda não consegue reproduzi-los (WMA, AIFF, APE, WavPack ou DSD)</item>
+        <item quantity="one">%1$d arquivo ignorado porque o VOID Music ainda não consegue reproduzi-lo (WMA, AIFF, APE, WavPack ou DSD)</item>
+        <item quantity="other">%1$d arquivos ignorados porque o VOID Music ainda não consegue reproduzi-los (WMA, AIFF, APE, WavPack ou DSD)</item>
     </plurals>
     <string name="local_import_folder_cap">Esta pasta tem mais de %1$d músicas, então apenas as primeiras %1$d foram importadas. Adicione as subpastas uma de cada vez para importar o restante.</string>
     <string name="local_import_pick_folder_hint">Para tantas músicas, adicione a pasta inteira. O Android mantém o acesso a cerca de 500 arquivos individuais; depois disso, os mais antigos deixam de funcionar.</string>

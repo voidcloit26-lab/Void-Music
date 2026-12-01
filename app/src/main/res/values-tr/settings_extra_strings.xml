@@ -107,10 +107,10 @@
     <string name="discord_no_browser_toast">Discord\'un giriş sayfasını açacak bir tarayıcı yok.</string>
     <string name="discord_settings_title">Discord</string>
     <string name="discord_subtitle_rich_presence">Profilinde zengin durum</string>
-    <string name="discord_status_not_configured">Mochy\'nin bu derlemesinde kurulu değil</string>
+    <string name="discord_status_not_configured">Bu VOID Music derlemesinde yapılandırılmadı</string>
     <string name="discord_status_signing_in">Giriş yapılıyor…</string>
     <string name="discord_status_login_below">Açmak için aşağıdan giriş yap</string>
-    <string name="discord_status_off">Kapalı, profilinde Mochy\'den hiçbir şey görünmüyor</string>
+    <string name="discord_status_off">Kapalı · Profilinde VOID Music etkinliği gösterilmez</string>
     <string name="discord_status_live">Şu an profilinde</string>
     <string name="discord_status_connecting">Discord\'a bağlanılıyor…</string>
     <string name="discord_status_retrying">Discord\'a ulaşılamıyor. Tekrar deneniyor…</string>
@@ -167,7 +167,7 @@
     <string name="discord_target_spotify">Spotify</string>
     <string name="discord_target_apple_music">Apple Music</string>
     <string name="discord_target_tidal">Tidal</string>
-    <string name="discord_target_mochy">GitHub\'da Mochy</string>
+    <string name="discord_target_mochy">GitHub üzerinde VOID Music</string>
     <string name="discord_ph_name">Şarkı adı</string>
     <string name="discord_ph_artist">Sanatçı adı</string>
     <string name="discord_ph_album">Albüm</string>

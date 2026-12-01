@@ -118,10 +118,10 @@
     <string name="discord_no_browser_toast">Não há navegador disponível para abrir a página de login do Discord.</string>
     <string name="discord_settings_title">Discord</string>
     <string name="discord_subtitle_rich_presence">Presença avançada no seu perfil</string>
-    <string name="discord_status_not_configured">Não configurado nesta compilação do Mochy</string>
+    <string name="discord_status_not_configured">Não configurado nesta versão do VOID Music</string>
     <string name="discord_status_signing_in">Conectando…</string>
     <string name="discord_status_login_below">Faça login abaixo para ativar</string>
-    <string name="discord_status_off">Desativado; seu perfil não exibirá nada do Mochy</string>
+    <string name="discord_status_off">Desativado · Seu perfil não mostra atividade do VOID Music</string>
     <string name="discord_status_live">Ativo no seu perfil agora</string>
     <string name="discord_status_connecting">Conectando ao Discord…</string>
     <string name="discord_status_retrying">Não foi possível acessar o Discord. Tentando novamente…</string>
@@ -197,7 +197,7 @@
     <string name="discord_target_spotify">Spotify</string>
     <string name="discord_target_apple_music">Apple Music</string>
     <string name="discord_target_tidal">Tidal</string>
-    <string name="discord_target_mochy">Mochy no GitHub</string>
+    <string name="discord_target_mochy">VOID Music no GitHub</string>
     <string name="discord_ph_name">Nome da música</string>
     <string name="discord_ph_artist">Nome do artista</string>
     <string name="discord_ph_album">Álbum</string>
