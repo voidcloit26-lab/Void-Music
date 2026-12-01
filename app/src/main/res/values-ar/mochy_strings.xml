@@ -352,11 +352,11 @@
     <string name="wrapped_intro_title">VOID Music</string>
     <string name="wrapped_intro_subtitle">حان الوقت لمعرفة ما كنت تستمع إليه</string>
     <string name="wrapped_intro_button">هيا بنا!</string>
-    <string name="wrapped_end_thanks">شكرًا لاستماعكم مع متروليست !</string>
+    <string name="wrapped_end_thanks">شكرًا لاستماعكم مع VOID Music !</string>
     <string name="wrapped_end_create_playlist">أنشئ قائمة التشغيل الخاصة بك</string>
     <string name="wrapped_end_creating_playlist">جارٍ الإنشاء...</string>
     <string name="wrapped_end_playlist_saved">تم حفظ قائمة التشغيل</string>
-    <string name="wrapped_logo_content_description">شعار متروليست</string>
+    <string name="wrapped_logo_content_description">شعار VOID Music</string>
     <string name="wrapped_year">2025</string>
     <string name="wrapped_ready_title">ملخصك السنوي جاهز!</string>
     <string name="wrapped_ready_subtitle">حان الوقت لمعرفة ما أحببته في هذا السنة.</string>
@@ -396,7 +396,7 @@
     <string name="error_eq_apply_failed">فشل تطبيق ملف تعريف المعادل الصوتي : EQ %1$s</string>
     <string name="casting_to">التحويل إلى %s</string>
     <string name="progress_percent">التقدم %s%%</string>
-    <string name="listening_to_mochy">الاستماع إلى متروليست</string>
+    <string name="listening_to_mochy">الاستماع إلى VOID Music</string>
     <string name="listen_on_youtube_music">استمع عبر يوتيوب ميوزك</string>
     <string name="visit_mochy">قم بزيارة VOID Music</string>
     <string name="open">فتح</string>

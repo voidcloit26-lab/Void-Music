@@ -342,7 +342,7 @@
     <string name="enable_scrobbling">Bật scrobble</string>
     <string name="lastfm_now_playing">Gửi trạng thái đang phát</string>
     <string name="last_fm_send_likes">Gửi lượt thích/bỏ thích</string>
-    <string name="last_fm_send_likes_description">Đánh dấu yêu thích/bỏ yêu thích bài hát trên Last.fm khi chúng được thích/bỏ thích trong mochy</string>
+    <string name="last_fm_send_likes_description">Đánh dấu yêu thích/bỏ yêu thích bài hát trên Last.fm khi chúng được thích/bỏ thích trong VOID Music</string>
     <string name="logging_in">Đang đăng nhập…</string>
     <string name="scrobbling_configuration">Cấu hình scrobble</string>
     <string name="scrobble_min_track_duration">Scrobble bài hát dài hơn</string>
@@ -408,7 +408,7 @@
     <string name="wrapped_total_songs_subtitle">bài hát khác nhau</string>
     <string name="wrapped_intro_subtitle">đến lúc xem bạn đã nghe gì rồi</string>
     <string name="wrapped_intro_button">bắt đầu nào!</string>
-    <string name="wrapped_end_thanks">Cảm ơn bạn đã nghe nhạc cùng mochy!</string>
+    <string name="wrapped_end_thanks">Cảm ơn bạn đã nghe nhạc cùng VOID Music!</string>
     <string name="wrapped_end_create_playlist">Tạo danh sách phát Wrapped của bạn</string>
     <string name="wrapped_end_creating_playlist">Đang tạo...</string>
     <string name="wrapped_end_playlist_saved">Đã lưu danh sách phát</string>
@@ -467,9 +467,9 @@
     <string name="plays">lượt phát</string>
     <string name="casting_to">Đang truyền tới %s</string>
     <string name="progress_percent">Tiến độ %s%%</string>
-    <string name="listening_to_mochy">Đang nghe mochy</string>
+    <string name="listening_to_mochy">Đang nghe VOID Music</string>
     <string name="listen_on_youtube_music">Nghe trên YouTube Music</string>
-    <string name="visit_mochy">Truy cập mochy</string>
+    <string name="visit_mochy">Truy cập VOID Music</string>
     <string name="open">Mở</string>
     <string name="failed_to_create_image">Không tạo được ảnh: %s</string>
     <string name="copied_title">Đã sao chép tiêu đề</string>
@@ -482,13 +482,13 @@
     <string name="error_copy_hint">Sao chép thông tin lỗi để giúp nhà phát triển gỡ lỗi</string>
     <string name="album_art">Cài đặt widget</string>
     <string name="no_song_playing">Không có bài hát đang phát</string>
-    <string name="tap_to_open">Chạm để mở mochy</string>
+    <string name="tap_to_open">Chạm để mở VOID Music</string>
     <string name="previous">Bài trước</string>
     <string name="play_pause">Phát/Tạm dừng</string>
     <string name="next">Bài tiếp</string>
     <string name="like">Thích</string>
     <string name="not_playing">Không có bài hát nào đang phát</string>
-    <string name="tap_to_play">Chạm để mở mochy</string>
+    <string name="tap_to_play">Chạm để mở VOID Music</string>
     <string name="widget_description">Widget trình phát nhạc với các nút điều khiển</string>
     <string name="queue_widget_description">Trình phát nhạc có xem trước hàng đợi</string>
     <string name="turntable_widget_description">Widget nhạc hình tròn có nút phát và thích</string>
@@ -633,7 +633,7 @@
     <string name="crash_share_logs">Chia sẻ nhật ký</string>
     <string name="copy_logs">Sao chép nhật ký</string>
     <string name="crash_share_title">Chia sẻ báo cáo sự cố</string>
-    <string name="crash_report_subject">Báo cáo sự cố mochy</string>
+    <string name="crash_report_subject">Báo cáo sự cố VOID Music</string>
     <string name="crash_close">Đóng</string>
     <string name="crash_no_log">Không có nhật ký sự cố</string>
     <string name="palette_dynamic">Động</string>
@@ -679,7 +679,7 @@
     <string name="delete_from_history">Xóa khỏi lịch sử</string>
     <string name="re_listen">Nghe lại</string>
     <string name="hold_to_recognize">Giữ biểu tượng tìm kiếm để nhận diện nhạc</string>
-    <string name="play_on_app">Phát trên mochy</string>
+    <string name="play_on_app">Phát trên VOID Music</string>
     <string name="recognized_track">Bài hát đã nhận diện</string>
     <string name="map_csv_columns">Ánh xạ cột CSV</string>
     <string name="first_row_is_header">Dòng đầu là tiêu đề</string>
@@ -717,9 +717,9 @@
     <string name="discord_rpc_preview">Xem trước Rich Presence</string>
     <string name="discord_presence">Trạng thái hiện diện</string>
     <string name="discord_connect_description">Đăng nhập Discord để chia sẻ bài bạn đang nghe</string>
-    <string name="discord_playing_mochy">Đang chơi mochy</string>
-    <string name="discord_watching_mochy">Đang xem mochy</string>
-    <string name="discord_competing_mochy">Đang thi đấu trong mochy</string>
+    <string name="discord_playing_mochy">Đang chơi VOID Music</string>
+    <string name="discord_watching_mochy">Đang xem VOID Music</string>
+    <string name="discord_competing_mochy">Đang thi đấu trong VOID Music</string>
     <string name="discord_activity_name">Tên hoạt động</string>
     <string name="discord_activity_name_description">Tên tùy chỉnh cho hoạt động (để trống để dùng mặc định)</string>
     <string name="discord_advanced_mode">Chế độ nâng cao</string>
