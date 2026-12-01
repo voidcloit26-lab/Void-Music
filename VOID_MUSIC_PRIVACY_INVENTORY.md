@@ -1,0 +1,25 @@
+# VOID Music — technical privacy inventory (staging review)
+ 
+This is an internal engineering inventory, not a published privacy policy or legal clearance. On 2026-12-01 the Guardian staging database schema was inspected using information_schema metadata only. No individual records, secrets or backup payloads were retrieved.
+
+| Category | Observed staging schema |
+|---|---|
+| Account and device binding | accounts_v2: account identifier, device identifier, recovery field, creation time; external_identity_v2: identity/account mapping |
+| Membership and activation | memberships_v2, activation_codes_v2, invitations_v2, collective_codes_v3, collective_redemptions_v3: code digests, membership kind, expiry, cancellation, redemption identifiers/timestamps, collective limits and previous/new expiry |
+| Historical claims | claim_archive_v6, claim_history_v6: digest, account, kind, claim time, collective flag, previous/new expiry |
+| Optional cloud library | cloud_library_v2 and extended_library_v4: account, revision, payload, update time |
+| Security and throttling | proof_challenges_v2, identity_budget_v2, request_budget_v2, business_login_budget_v2, business_session_v2: challenge/identity/session identifiers or digests, windows, counts and expiry |
+| Owner operations | business_audit_v2: actor, action, target, detail and time; business_settings_v2: reference price |
+| Release service | releases_v2, release_downloads_v2: signed release metadata, download token/session digests, identity, account/device binding and expiry |
+
+## Retention and safeguards
+
+- The maintenance preview currently covers only expired/cancelled unclaimed activation codes and archived consumed code history; it does not delete account, membership, library or security audit data.
+- Archive history remains readable through its restricted view by application roles. Direct archive table access and maintenance execution are denied to those roles.
+- The installed app preserves the existing local-library owner marker on sign-out; a mismatched account is denied, not silently routed to that library. Multi-account storage isolation is a future implementation, not a shipped capability.
+- Optional cloud backup disclosures must accurately describe eligible online data; do not claim all app data is local. Native Discord artwork sharing is separately controlled; do not claim unrelated providers are owned by VOID.
+- The schema alone cannot establish actual backup contents, retention periods, encryption at rest, deletion SLA, data residency of all providers, external processor logs, or legal obligations.
+
+## Before public distribution
+
+Review actual payload schemas and retention/erasure workflows; confirm operator contact, data request handling, third-party processors and their terms, authorization boundaries, restoration tests, and corresponding source/SDK distribution permissions. Keep staging-only and payments-disabled restrictions until separately approved. Do not publish this internal inventory as a privacy policy.

@@ -16,3 +16,9 @@ SELECT * FROM guardian_v2_stage.archive_consumed_codes_v6(false,1000);
 ```
 
 The archive preserves minimal claim identifiers, membership kind and timestamps; it is not a promise of a net decrease in physical PostgreSQL storage. PostgreSQL can reuse freed pages; ordinary vacuum does not necessarily shrink allocated disk space. No deletion of accounts, memberships, playlists, recovery hashes or security audit records is scheduled. No scheduler is installed by this repository.
+
+## Guarded preview verification — 2026-12-01
+
+Use `void_stage_maintenance_preview.sql` with an approved staging schema-owner connection. It fails closed on wrong database/role, non-read-only execution, missing or security-definer maintenance functions, public execute grants, application-role maintenance permissions, or unexpected archive/history grants. Lock and statement timeouts prevent an unbounded wait. The equivalent SQL transaction was executed successfully against the intended staging database through the Neon connector: one unused single code eligible, no eligible collective codes or consumed-code archives, one account and membership retained, no claim-history entries. Only aggregate counts and permissions were inspected; no data was modified. These counts are a point-in-time observation, not a future guarantee.
+
+The staging compute currently reports `cron.database_name=postgres`, `cron.use_background_workers=off`, and pg_cron not installed in the target database. Do not force a global configuration change or install a scheduler in the wrong database. The daily external preview is not an apply job. Automatic deletion remains blocked until authenticated account/profile and owner-history verification, a supported scheduler identity, reviewed preview results, and operator approval are all present.
