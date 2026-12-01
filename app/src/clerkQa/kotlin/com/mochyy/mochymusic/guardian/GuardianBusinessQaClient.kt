@@ -1,6 +1,7 @@
 package com.mochyy.mochymusic.guardian
 
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -40,12 +41,26 @@ internal class GuardianBusinessQaClient(
     }
     /** Public readiness only: wait for an idle host before acquiring the
      * short-lived owner token. Never send credentials to this endpoint. */
-    private fun awaitService() {
+    private suspend fun awaitService() {
+        var attempt = 0
+        while (true) {
+            try {
+                checkService(attempt)
+                return
+            } catch (e: GuardianAccountClient.RequestFailed) {
+                val pause = GuardianReadinessPolicy.retryDelayMillis(e.status, attempt) ?: throw e
+                attempt++
+                delay(pause)
+            }
+        }
+    }
+
+    private fun checkService(attempt: Int) {
         val conn = URL("$origin/healthz").openConnection() as HttpsURLConnection
         try {
             conn.instanceFollowRedirects = false
             conn.connectTimeout = 15000
-            conn.readTimeout = 75000
+            conn.readTimeout = GuardianReadinessPolicy.readTimeoutMillis(attempt)
             conn.requestMethod = "GET"
             conn.useCaches = false
             conn.setRequestProperty("Accept", "application/json")
