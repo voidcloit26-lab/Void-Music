@@ -1,11 +1,11 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
     <string name="supplemental_support_enjoying">Enjoying VOID Music?</string>
-    <string name="supplemental_support_title">Support VOID Music’s development!</string>
-    <string name="supplemental_support_body">thanks for trying it out! btw, VOID Music will always be free, forever yours! &lt;3\n\nIt would be very useful for us if you support the developer, no matter how small it is!! &lt;3\ngiving a star to VOID Music’s repo is already enough. and thanks again!</string>
-    <string name="supplemental_support_donate">Donate Us!</string>
-    <string name="supplemental_support_star">Star the repo!</string>
-    <string name="supplemental_support_dismiss">get these beggar outta here, No!</string>
+    <string name="supplemental_support_title">About VOID Music development</string>
+    <string name="supplemental_support_body">Thank you for using VOID Music. Access and membership conditions are shown in your VOID Account.</string>
+    <string name="supplemental_support_donate">Support development</string>
+    <string name="supplemental_support_star">View source repository</string>
+    <string name="supplemental_support_dismiss">Not now</string>
     <string name="supplemental_coming_soon">Coming Soon</string>
     <string name="supplemental_coming_soon_detail">%1$s is still a work in progress.</string>
     <string name="supplemental_adding">Adding…</string>
