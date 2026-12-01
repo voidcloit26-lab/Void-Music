@@ -130,7 +130,7 @@
     <string name="tv_menu_control">Controlar %1$s</string>
     <string name="tv_menu_sent">Reproduzindo em %1$s</string>
     <string name="tv_menu_next_sent">Adicionado à fila de %1$s</string>
-    <string name="tv_menu_unreachable">Não foi possível acessar %1$s. Verifique se o Mochy está aberto nele.</string>
+    <string name="tv_menu_unreachable">Não foi possível acessar %1$s. Verifique se o VOID Music está aberto nele.</string>
     <string name="tv_menu_nothing_on">Nada sendo reproduzido</string>
     <string name="tv_link_open_now">Aberto agora. Toque para desconectar.</string>
     <string name="tv_link_control_title">Abrir agora</string>
@@ -142,7 +142,7 @@
     <string name="tv_link_status_open">Aberto agora</string>
     <string name="tv_link_status_open_synced">Aberto agora · sincronizado %1$s</string>
     <string name="tv_link_status_seen">Última vez aberto %1$s</string>
-    <string name="tv_link_status_waiting">Aguardando o Mochy abrir nele</string>
+    <string name="tv_link_status_waiting">Aguardando o VOID Music abrir nele</string>
     <string name="tv_link_status_connected">Conectado a %1$s</string>
     <string name="tv_link_status_connected_detail">Sua biblioteca está sincronizada</string>
     <string name="tv_link_status_streaming">Transmitindo para %1$s</string>

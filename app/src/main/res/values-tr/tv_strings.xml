@@ -113,7 +113,7 @@
     <string name="tv_menu_control">%1$s kontrol et</string>
     <string name="tv_menu_sent">%1$s üzerinde çalıyor</string>
     <string name="tv_menu_next_sent">%1$s üzerinde sıradaki olarak ayarlandı</string>
-    <string name="tv_menu_unreachable">%1$s cihazına ulaşılamadı. Üzerinde Mochy\'nin açık olduğundan emin ol.</string>
+    <string name="tv_menu_unreachable">%1$s cihazına ulaşılamadı. Üzerinde VOID Music\'nin açık olduğundan emin ol.</string>
     <string name="tv_menu_nothing_on">Çalan bir şey yok</string>
     <string name="tv_link_open_now">Şu an açık. Bağlantıyı kaldırmak için dokun.</string>
     <string name="tv_link_control_title">Şimdi aç</string>
@@ -123,7 +123,7 @@
     <string name="tv_link_status_open">Şu an açık</string>
     <string name="tv_link_status_open_synced">Şu an açık · %1$s senkronize edildi</string>
     <string name="tv_link_status_seen">Son açılış %1$s</string>
-    <string name="tv_link_status_waiting">Üzerinde Mochy\'nin açılması bekleniyor</string>
+    <string name="tv_link_status_waiting">Üzerinde VOID Music\'nin açılması bekleniyor</string>
     <string name="tv_link_status_connected">%1$s cihazına bağlandı</string>
     <string name="tv_link_status_connected_detail">Kütüphanen aynı adımda</string>
     <string name="tv_link_status_streaming">%1$s cihazına akıtılıyor</string>

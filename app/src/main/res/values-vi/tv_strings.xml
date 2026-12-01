@@ -105,7 +105,7 @@
     <string name="tv_menu_control">Điều khiển %1$s</string>
     <string name="tv_menu_sent">Đang phát trên %1$s</string>
     <string name="tv_menu_next_sent">Đã xếp phát tiếp theo trên %1$s</string>
-    <string name="tv_menu_unreachable">Không kết nối được với %1$s. Hãy đảm bảo Mochy đang mở trên đó.</string>
+    <string name="tv_menu_unreachable">Không kết nối được với %1$s. Hãy đảm bảo VOID Music đang mở trên đó.</string>
     <string name="tv_menu_nothing_on">Không có gì đang phát</string>
     <string name="tv_link_open_now">Đang mở. Chạm để hủy liên kết.</string>
     <string name="tv_link_control_title">Đang mở</string>
@@ -115,7 +115,7 @@
     <string name="tv_link_status_open">Đang mở</string>
     <string name="tv_link_status_open_synced">Đang mở · đồng bộ %1$s</string>
     <string name="tv_link_status_seen">Mở lần cuối %1$s</string>
-    <string name="tv_link_status_waiting">Đang chờ Mochy mở trên TV</string>
+    <string name="tv_link_status_waiting">Đang chờ VOID Music mở trên TV</string>
     <string name="tv_link_status_connected">Đã kết nối với %1$s</string>
     <string name="tv_link_status_connected_detail">Thư viện của bạn đã khớp</string>
     <string name="tv_link_status_streaming">Đang phát lên %1$s</string>
