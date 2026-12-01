@@ -411,7 +411,7 @@
     <string name="error_copy_hint">نسخ معلومات الخطأ لمساعدة المطورين في تصحيح المشكلة</string>
     <string name="album_art">صورة الالبوم</string>
     <string name="no_song_playing">لا اغنية حاليا</string>
-    <string name="tap_to_open">اضغط لفتح تطبيق متروليست</string>
+    <string name="tap_to_open">اضغط لفتح تطبيق VOID Music</string>
     <string name="previous">السابق</string>
     <string name="play_pause">تشغيل\\ايقاف مؤقت</string>
     <string name="next">التالي</string>
