@@ -17,7 +17,7 @@
     <string name="experimental_force_yt_blur_desc">Substituir o padrão de 120 px; pode aumentar o uso da GPU</string>
     <string name="experimental_force_recap_title">Forçar exibição da retrospectiva mensal</string>
     <string name="experimental_force_recap_desc">Desbloquear a retrospectiva antecipadamente</string>
-    <string name="experimental_force_recap_detail">Desbloquear agora a retrospectiva que fica atrás do cartão do Mochy, antes da 3ª ou da 10ª música</string>
+    <string name="experimental_force_recap_detail">Desbloquear agora a retrospectiva que fica atrás do cartão do VOID Music, antes da 3ª ou da 10ª música</string>
     <string name="experimental_big_disc_title">Estilos de disco grande</string>
     <string name="experimental_big_disc_desc">Inacabado — discos grandes que ultrapassam os limites da tela</string>
     <string name="experimental_music_haptics_title">Resposta tátil da música</string>
@@ -43,7 +43,7 @@
     <string name="cipher_status_not_loaded">Não carregado</string>
     <string name="cipher_status_stale">Desatualizado — será atualizado na próxima reprodução</string>
     <string name="cipher_status_ready">Pronto</string>
-    <string name="cipher_card_description">O YouTube assina as URLs de transmissão usando um script do reprodutor que muda periodicamente. O Mochy armazena esse script em cache e faz o download novamente de forma automática.</string>
+    <string name="cipher_card_description">O YouTube assina as URLs de transmissão usando um script do reprodutor que muda periodicamente. O VOID Music armazena esse script em cache e faz o download novamente de forma automática.</string>
     <string name="cipher_player_id">ID do reprodutor</string>
     <string name="cipher_last_updated">Última atualização</string>
     <string name="cipher_script_size">Tamanho do script</string>

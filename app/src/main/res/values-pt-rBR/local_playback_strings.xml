@@ -5,9 +5,9 @@
 
     <!-- Why a song imported from the phone couldn't play -->
     <string name="local_error_file_gone">O arquivo desta música não está mais no seu celular. Talvez tenha sido movido ou excluído.</string>
-    <string name="local_error_access_lost">O Mochy não consegue mais abrir este arquivo. Adicione a pasta novamente pela Biblioteca para recuperá-lo.</string>
-    <string name="local_error_permission">O Mochy precisa de permissão para ler suas músicas e reproduzir esta faixa</string>
-    <string name="local_error_format">O Mochy ainda não consegue reproduzir este tipo de arquivo</string>
+    <string name="local_error_access_lost">O VOID Music não consegue mais abrir este arquivo. Adicione a pasta novamente pela Biblioteca para recuperá-lo.</string>
+    <string name="local_error_permission">O VOID Music precisa de permissão para ler suas músicas e reproduzir esta faixa</string>
+    <string name="local_error_format">O VOID Music ainda não consegue reproduzir este tipo de arquivo</string>
     <string name="local_error_damaged">Este arquivo parece estar danificado e não pode ser reproduzido</string>
 
     <!-- Local import -->

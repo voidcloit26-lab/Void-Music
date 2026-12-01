@@ -95,8 +95,8 @@
     <string name="account_resync_looking">%1$s üzerinde yeni şarkılar aranıyor…</string>
     <string name="account_resync_missing">Orada %1$s bulunamadı.</string>
     <string name="account_import_signin_title">%1$s hesabına giriş yap</string>
-    <string name="account_import_resync_subtitle">%1$s\'nin kendi sayfasında. Mochy yalnızca yeniden senkronize ettiğin çalma listesini okur</string>
-    <string name="account_import_signin_subtitle">%1$s\'nin kendi sayfasında. Mochy yalnızca çalma listelerini okur</string>
+    <string name="account_import_resync_subtitle">%1$s\'nin kendi sayfasında. VOID Music yalnızca yeniden senkronize ettiğin çalma listesini okur</string>
+    <string name="account_import_signin_subtitle">%1$s\'nin kendi sayfasında. VOID Music yalnızca çalma listelerini okur</string>
     <string name="account_import_ytm_needs_signin">YouTube Music içe aktarma uygulamanın YouTube hesabını kullanır. Giriş yap, sonra çalma listelerini seç.</string>
     <string name="account_import_reading_count">(%2$d içinden %1$d)</string>
     <string name="account_import_stop">Durdur</string>

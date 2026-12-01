@@ -16,7 +16,7 @@
     <string name="experimental_force_yt_blur_desc">기본값 120 px 대신 적용합니다. GPU 부하가 늘어날 수 있습니다</string>
     <string name="experimental_force_recap_title">월간 리캡 강제 표시</string>
     <string name="experimental_force_recap_desc">리캡을 미리 엽니다</string>
-    <string name="experimental_force_recap_detail">매월 3일 또는 10곡 재생 조건을 기다리지 않고 Mochy 카드 뒤의 리캡을 지금 엽니다</string>
+    <string name="experimental_force_recap_detail">매월 3일 또는 10곡 재생 조건을 기다리지 않고 VOID Music 카드 뒤의 리캡을 지금 엽니다</string>
     <string name="experimental_big_disc_title">대형 디스크 커버 스타일</string>
     <string name="experimental_big_disc_desc">미완성 기능 · 화면 밖으로 이어지는 대형 디스크</string>
     <string name="experimental_music_haptics_title">음악 햅틱</string>
@@ -40,7 +40,7 @@
     <string name="cipher_status_not_loaded">불러오지 않음</string>
     <string name="cipher_status_stale">오래됨 · 다음 재생 시 갱신됩니다</string>
     <string name="cipher_status_ready">준비됨</string>
-    <string name="cipher_card_description">YouTube는 주기적으로 변경되는 플레이어 스크립트로 스트림 URL에 서명합니다. Mochy는 이 스크립트를 캐시하고 자동으로 다시 다운로드합니다.</string>
+    <string name="cipher_card_description">YouTube는 주기적으로 변경되는 플레이어 스크립트로 스트림 URL에 서명합니다. VOID Music는 이 스크립트를 캐시하고 자동으로 다시 다운로드합니다.</string>
     <string name="cipher_player_id">플레이어 ID</string>
     <string name="cipher_last_updated">마지막 업데이트</string>
     <string name="cipher_script_size">스크립트 크기</string>

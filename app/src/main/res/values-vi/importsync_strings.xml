@@ -93,8 +93,8 @@
     <string name="account_resync_looking">Đang tìm bài hát mới trên %1$s…</string>
     <string name="account_resync_missing"> Không tìm thấy %1$s ở đó.</string>
     <string name="account_import_signin_title">Đăng nhập vào %1$s</string>
-    <string name="account_import_resync_subtitle">Trên trang chính thức của %1$s. Mochy chỉ đọc danh sách phát bạn đang đồng bộ lại</string>
-    <string name="account_import_signin_subtitle">Trên trang chính thức của %1$s. Mochy chỉ đọc danh sách phát của bạn</string>
+    <string name="account_import_resync_subtitle">Trên trang chính thức của %1$s. VOID Music chỉ đọc danh sách phát bạn đang đồng bộ lại</string>
+    <string name="account_import_signin_subtitle">Trên trang chính thức của %1$s. VOID Music chỉ đọc danh sách phát của bạn</string>
     <string name="account_import_ytm_needs_signin">Nhập từ YouTube Music sử dụng tài khoản YouTube của ứng dụng. Hãy đăng nhập, sau đó chọn danh sách phát.</string>
     <string name="account_import_reading_count">(%1$d / %2$d)</string>
     <string name="account_import_stop">Dừng</string>

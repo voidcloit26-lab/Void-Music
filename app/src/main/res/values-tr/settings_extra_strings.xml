@@ -16,7 +16,7 @@
     <string name="experimental_force_yt_blur_desc">120 piksel varsayılanını geçersiz kılar; GPU yükünü artırabilir</string>
     <string name="experimental_force_recap_title">Aylık özeti zorla göster</string>
     <string name="experimental_force_recap_desc">Özetin kilidini erken aç</string>
-    <string name="experimental_force_recap_detail">3. veya 10. şarkıyı beklemeden Mochy kartının arkasındaki özetin kilidini şimdi aç</string>
+    <string name="experimental_force_recap_detail">3. veya 10. şarkıyı beklemeden VOID Music kartının arkasındaki özetin kilidini şimdi aç</string>
     <string name="experimental_big_disc_title">Büyük disk kapak stilleri</string>
     <string name="experimental_big_disc_desc">Bitmemiş — ekranın dışına taşan dev diskler</string>
     <string name="experimental_music_haptics_title">Müzik titreşimi</string>
@@ -40,7 +40,7 @@
     <string name="cipher_status_not_loaded">Yüklenmedi</string>
     <string name="cipher_status_stale">Eski — sonraki oynatmada yenilenir</string>
     <string name="cipher_status_ready">Hazır</string>
-    <string name="cipher_card_description">YouTube akış URL\'lerini düzenli olarak değişen bir oynatıcı betiğiyle imzalar. mochy bu betiği önbelleğe alır ve kendiliğinden yeniden indirir.</string>
+    <string name="cipher_card_description">YouTube akış URL\'lerini düzenli olarak değişen bir oynatıcı betiğiyle imzalar. VOID Music bu betiği önbelleğe alır ve kendiliğinden yeniden indirir.</string>
     <string name="cipher_player_id">Oynatıcı kimliği</string>
     <string name="cipher_last_updated">Son güncellenme</string>
     <string name="cipher_script_size">Betik boyutu</string>

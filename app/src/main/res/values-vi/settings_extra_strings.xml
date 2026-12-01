@@ -16,7 +16,7 @@
     <string name="experimental_force_yt_blur_desc">Ghi đè giá trị mặc định 120 px; có thể làm tăng tải GPU</string>
     <string name="experimental_force_recap_title">Bắt buộc hiện tổng kết tháng</string>
     <string name="experimental_force_recap_desc">Mở khóa sớm phần tổng kết</string>
-    <string name="experimental_force_recap_detail">Mở khóa phần tổng kết phía sau thẻ Mochy ngay bây giờ, không cần chờ đến bài hát thứ 3 hoặc thứ 10</string>
+    <string name="experimental_force_recap_detail">Mở khóa phần tổng kết phía sau thẻ VOID Music ngay bây giờ, không cần chờ đến bài hát thứ 3 hoặc thứ 10</string>
     <string name="experimental_big_disc_title">Kiểu bìa đĩa lớn</string>
     <string name="experimental_big_disc_desc">Chưa hoàn thiện — đĩa kích thước lớn tràn viền màn hình</string>
     <string name="experimental_music_haptics_title">Rung theo nhạc</string>
@@ -38,7 +38,7 @@
     <string name="cipher_status_not_loaded">Chưa tải</string>
     <string name="cipher_status_stale">Đã cũ — sẽ làm mới trong lần phát tiếp theo</string>
     <string name="cipher_status_ready">Sẵn sàng</string>
-    <string name="cipher_card_description">YouTube ký các URL luồng phát của mình bằng một script trình phát thay đổi định kỳ. Mochy lưu đệm script đó và tự động tải lại khi cần.</string>
+    <string name="cipher_card_description">YouTube ký các URL luồng phát của mình bằng một script trình phát thay đổi định kỳ. VOID Music lưu đệm script đó và tự động tải lại khi cần.</string>
     <string name="cipher_player_id">ID trình phát</string>
     <string name="cipher_last_updated">Cập nhật lần cuối</string>
     <string name="cipher_script_size">Kích thước script</string>

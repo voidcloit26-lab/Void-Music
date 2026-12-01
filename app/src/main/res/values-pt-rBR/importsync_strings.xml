@@ -107,8 +107,8 @@
     <string name="account_resync_looking">Procurando músicas novas em %1$s…</string>
     <string name="account_resync_missing"> Não foi possível encontrar %1$s nesse serviço.</string>
     <string name="account_import_signin_title">Entrar em %1$s</string>
-    <string name="account_import_resync_subtitle">Na própria página do %1$s. O Mochy lê apenas a playlist que você está ressincronizando.</string>
-    <string name="account_import_signin_subtitle">Na própria página do %1$s. O Mochy lê apenas suas playlists.</string>
+    <string name="account_import_resync_subtitle">Na própria página do %1$s. O VOID Music lê apenas a playlist que você está ressincronizando.</string>
+    <string name="account_import_signin_subtitle">Na própria página do %1$s. O VOID Music lê apenas suas playlists.</string>
     <string name="account_import_ytm_needs_signin">A importação do YouTube Music usa a conta do YouTube do aplicativo. Entre e escolha as playlists.</string>
     <string name="account_import_reading_count">(%1$d de %2$d)</string>
     <string name="account_import_stop">Parar</string>
