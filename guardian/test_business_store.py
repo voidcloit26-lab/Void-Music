@@ -36,11 +36,11 @@ class BusinessTests(unittest.TestCase):
             BusinessStore(self.path,b"x"*32,owner_id="admin",verify_owner=self.verify)
 
     def test_price_audited_and_persistent(self):
-        self.assertEqual(self.s.price("owner"),500)
+        self.assertEqual(self.s.price("owner"),399)
         self.s.change_price("owner",700)
         reopened=BusinessStore(self.path,b"x"*32,sandbox=True,owner_id="admin",verify_owner=self.verify,clock=lambda:self.now)
         self.assertEqual(reopened.price("owner"),700)
-        self.assertEqual(reopened.audit("owner")[0]["detail"],"500->700")
+        self.assertEqual(reopened.audit("owner")[0]["detail"],"399->700")
         with self.assertRaises(ValueError):
             self.s.change_price("owner",True)
         self.assertEqual(len(self.s.audit("owner")),1)

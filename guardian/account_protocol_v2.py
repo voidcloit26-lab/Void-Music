@@ -281,12 +281,16 @@ class AccountProtocol:
             email = verified_primary_email(session.subject, self.profile_lookup(session.subject))
             with self.store.transaction() as db:
                 self.store._require_device(db, account, self.store._device(fingerprint))
-                rows = db.execute(
-                    "SELECT kind, COUNT(*) FROM activation_codes_v2 WHERE redeemed_account=? AND redeemed_at IS NOT NULL GROUP BY kind",
-                    (account,)).fetchall()
-                collective_rows = db.execute(
-                    "SELECT c.kind, COUNT(*) FROM collective_redemptions_v3 r JOIN collective_codes_v3 c ON c.digest=r.digest WHERE r.account=? GROUP BY c.kind",
-                    (account,)).fetchall() if self.activation_codes.collective else []
+                if self.activation_codes.archive_history:
+                    rows = db.execute("SELECT kind,COUNT(*) FROM claim_history_v6 WHERE account=? GROUP BY kind",(account,)).fetchall()
+                    collective_rows = []
+                else:
+                    rows = db.execute(
+                        "SELECT kind, COUNT(*) FROM activation_codes_v2 WHERE redeemed_account=? AND redeemed_at IS NOT NULL GROUP BY kind",
+                        (account,)).fetchall()
+                    collective_rows = db.execute(
+                        "SELECT c.kind, COUNT(*) FROM collective_redemptions_v3 r JOIN collective_codes_v3 c ON c.digest=r.digest WHERE r.account=? GROUP BY c.kind",
+                        (account,)).fetchall() if self.activation_codes.collective else []
             counts = {kind: int(count) for kind, count in rows}
             for kind, count in collective_rows:
                 counts[kind] = counts.get(kind, 0) + int(count)

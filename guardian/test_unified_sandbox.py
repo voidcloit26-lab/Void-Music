@@ -27,6 +27,24 @@ class SharedContract:
         key = self.store.owner_issue_free(self.owner, self.a, 'lifetime')
         self.store.redeem(self.a, 'a'*64, key)
         self.assertEqual(self.store.member(self.owner, self.a)['status'], 'active')
+        # Both adapters must initialize the optional verifier. Without it,
+        # reads retain the strict write window; only explicit configuration
+        # enables the extended read window.
+        self.assertIsNone(self.store.verify_owner_read)
+        stale = lambda token: ('admin' if token == self.owner else 'customer', self.now - 600)
+        self.store.verify_owner = stale
+        try:
+            with self.assertRaises(BusinessDenied):
+                self.store.member(self.owner, self.a)
+        finally:
+            self.store.verify_owner = self.auth
+        read_enabled = self.reopen(verify_owner_read=stale)
+        self.assertEqual(read_enabled.member(self.owner, self.a)['status'], 'active')
+        with self.assertRaises(BusinessDenied):
+            read_enabled.member('B'*43, self.a)
+        read_enabled.verify_owner = stale
+        with self.assertRaises(BusinessDenied):
+            read_enabled.change_state(self.owner, self.a, 'suspended')
         self.assertEqual(self.store.write_library(self.a, 'a'*64, 0, self.data), 1)
         account, _ = self.store.recover_linked(self.issuer, 'user_a', self.recovery, 'c'*64)
         self.assertEqual(account, self.a)
@@ -121,9 +139,9 @@ class SQLiteUnifiedTests(SharedContract, unittest.TestCase):
         self.store = self.reopen()
         self.configure()
 
-    def reopen(self):
+    def reopen(self, *, verify_owner_read=None):
         return UnifiedSandboxStore(self.path, b'x'*32, sandbox=True, issuer=self.issuer,
-            owner_id='admin', verify_owner=self.auth, clock=lambda: self.now)
+            owner_id='admin', verify_owner=self.auth, verify_owner_read=verify_owner_read, clock=lambda: self.now)
 
 
 @unittest.skipUnless(os.getenv('VOID_GUARDIAN_V2_LOCAL_TEST_URL'), 'local PostgreSQL not provisioned')
@@ -135,10 +153,10 @@ class PostgresUnifiedTests(SharedContract, unittest.TestCase):
         self.addCleanup(self.cleanup)
         self.configure()
 
-    def reopen(self):
+    def reopen(self, *, verify_owner_read=None):
         return PostgresUnifiedTestStore(os.environ['VOID_GUARDIAN_V2_LOCAL_TEST_URL'], b'x'*32,
             schema=self.schema, sandbox=True, issuer=self.issuer, owner_id='admin',
-            verify_owner=self.auth, clock=lambda: self.now)
+            verify_owner=self.auth, verify_owner_read=verify_owner_read, clock=lambda: self.now)
 
     def cleanup(self):
         from psycopg import sql

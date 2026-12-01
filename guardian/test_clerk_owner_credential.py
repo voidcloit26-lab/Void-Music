@@ -3,6 +3,7 @@ from guardian.clerk_session import VerifiedSession
 from guardian.owner_identity_policy import OwnerIdentityPolicy
 from guardian.clerk_owner_credential import ClerkOwnerCredential
 from guardian.business_store import BusinessDenied
+from guardian.clerk_profile import ProfileUnavailable
 class FakeVerifier:
     def __init__(self,session): self.session=session
     def verify(self,token): return self.session
@@ -26,4 +27,42 @@ class OwnerCredentialTests(unittest.TestCase):
     def test_revoked_profile(self):
         self.profile["banned"]=True
         with self.assertRaises(BusinessDenied): self.auth("token")
+    def test_diagnostics_do_not_expose_credentials_or_identity(self):
+        for fva, iat, reason in (
+            (None, self.now, "mfa_missing"),
+            ((0, -1), self.now, "mfa_missing"),
+            ((0, 0), self.now-301, "token_freshness"),
+            ((4, 4), self.now-1, "mfa_window"),
+        ):
+            with self.subTest(reason=reason):
+                self.verifier.session=VerifiedSession(self.issuer,"user_owner","sess_test",fva,iat)
+                with self.assertLogs("guardian.clerk_owner_credential", level="WARNING") as captured:
+                    with self.assertRaises(BusinessDenied):
+                        self.auth("private-token-not-for-logs")
+                self.assertEqual(captured.output, [
+                    "WARNING:guardian.clerk_owner_credential:Guardian owner credential denied: stage="+reason
+                ])
+
+    def test_profile_lookup_failure_remains_fail_closed(self):
+        def unavailable(_):
+            raise RuntimeError("private-profile-data")
+        auth=ClerkOwnerCredential(self.verifier,self.policy,unavailable,clock=lambda:self.now)
+        with self.assertLogs("guardian.clerk_owner_credential",level="WARNING") as captured:
+            with self.assertRaises(BusinessDenied):
+                auth("private-token-not-for-logs")
+        self.assertEqual(captured.output, [
+            "WARNING:guardian.clerk_owner_credential:Guardian owner credential denied: stage=profile_lookup"
+        ])
+
+    def test_typed_identity_outage_remains_unavailable(self):
+        def unavailable(_):
+            raise ProfileUnavailable("private-profile-data")
+        auth=ClerkOwnerCredential(self.verifier,self.policy,unavailable,clock=lambda:self.now)
+        with self.assertLogs("guardian.clerk_owner_credential",level="WARNING") as captured:
+            with self.assertRaises(ProfileUnavailable):
+                auth("private-token-not-for-logs")
+        self.assertEqual(captured.output, [
+            "WARNING:guardian.clerk_owner_credential:Guardian owner credential unavailable: stage=profile_lookup"
+        ])
+
 if __name__=="__main__": unittest.main()
