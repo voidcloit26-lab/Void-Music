@@ -26,6 +26,9 @@ check_file("app/src/main/kotlin/com/mochyy/mochymusic/ui/screens/recap/RecapStor
 check_file("app/src/main/kotlin/com/mochyy/mochymusic/modules/browser/ModuleFeed.kt", 'const val FeedUrl = ""', "Independent store configuration")
 check_file("app/build.gradle.kts", 'applicationId = "online.voidbot.music"', "App ID")
 check_file("VOID_MUSIC_ATTRIBUTION.md", "Mochy Music", "Upstream GPL attribution")
+check_file("app/src/main/kotlin/com/mochyy/mochymusic/playback/StoragePlaces.kt", 'private const val PickedFolderName = "Mochy"', "Existing storage folder compatibility")
+check_file("app/src/main/res/values/profile_strings.xml", "Optional library backups can store eligible library data online.", "Accurate optional cloud backup disclosure")
+check_file("app/src/main/res/values/mochy_strings.xml", "Local pictures are never uploaded.", "Native Discord artwork disclosure")
 
 english = ROOT / "app/src/main/res/values"
 text_resource = re.compile(r"<(?:string|item)\b[^>]*>([\s\S]*?)</(?:string|item)>")
@@ -42,7 +45,12 @@ for path in sorted(english.glob("*.xml")):
         if not brand.search(value):
             continue
         line = contents.count("\n", 0, match.start()) + 1
-        if any(word in value.lower() for word in allowed):
+        retained_folder = (
+            path.name == "storage_strings.xml"
+            and match.group(0).startswith('<string name="storage_place_folder_note">')
+            and value == "VOID Music saves into a folder named Mochy inside the one you pick to preserve compatibility with existing downloads. Other files are not touched."
+        )
+        if retained_folder or any(word in value.lower() for word in allowed):
             warnings.append(f"Legal attribution or legacy storage naming: {path.name}:{line}")
         else:
             errors.append(f"Visible Mochy brand in {path.name}:{line}: {value[:95]!r}")
