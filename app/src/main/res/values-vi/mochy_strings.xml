@@ -971,7 +971,7 @@
     <string name="speed_only_this_song_detail">%1$s giữ nguyên tốc độ và cao độ này. Các bài hát khác phát như bình thường.</string>
     <string name="discord_custom_pick">Chọn ảnh</string>
     <string name="discord_custom_change">Đổi ảnh</string>
-    <string name="discord_custom_note">Discord chỉ hiển thị ảnh từ web, nên Mochy sẽ đưa ảnh của bạn lên một nơi lưu trữ tệp miễn phí và hiển thị từ đó.</string>
+    <string name="discord_custom_note">Khi bật chia sẻ ảnh bìa công khai, URL ảnh album và nghệ sĩ công khai có thể được chia sẻ với Discord. Ảnh trên thiết bị không được tải lên.</string>
     <string name="discord_custom_failed">Không dùng được ảnh đó. Hãy thử ảnh khác.</string>
     <string name="search_in_playlist">Tìm trong danh sách phát này…</string>
     <string name="search_in_album">Tìm trong album này…</string>

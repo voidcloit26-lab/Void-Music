@@ -1110,7 +1110,7 @@
     <string name="speed_only_this_song_detail">%1$s bu hızı ve perdeyi korur. Diğer şarkılar her zamanki gibi çalar.</string>
     <string name="discord_custom_pick">Bir resim seç</string>
     <string name="discord_custom_change">Resmi değiştir</string>
-    <string name="discord_custom_note">Discord yalnızca web\'den resim gösterir, bu yüzden VOID Music seninkini ücretsiz bir dosya sunucusuna koyar ve oradan gösterir.</string>
+    <string name="discord_custom_note">Herkese açık kapak görsellerini paylaşma etkinse herkese açık albüm ve sanatçı görseli URL’leri Discord ile paylaşılabilir. Yerel resimler hiçbir zaman yüklenmez.</string>
     <string name="discord_custom_failed">O resim kullanılamadı. Başka bir tane dene.</string>
     <string name="search_in_playlist">Bu çalma listesinde ara…</string>
     <string name="search_in_album">Bu albümde ara…</string>

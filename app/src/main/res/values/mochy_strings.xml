@@ -1274,7 +1274,7 @@
     <string name="speed_only_this_song_detail">%1$s keeps this speed and pitch. Other songs play as usual.</string>
     <string name="discord_custom_pick">Choose a picture</string>
     <string name="discord_custom_change">Change picture</string>
-    <string name="discord_custom_note">Discord only shows pictures from the web, so VOID Music puts yours on a free file host and shows it from there.</string>
+    <string name="discord_custom_note">When Share public artwork is enabled, public album and artist image URLs may be shared with Discord. Local pictures are never uploaded.</string>
     <string name="discord_custom_failed">Couldn\'t use that picture. Try another one.</string>
     <string name="search_in_playlist">Search in this playlist…</string>
     <string name="search_in_album">Search in this album…</string>

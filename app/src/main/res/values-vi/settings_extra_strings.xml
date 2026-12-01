@@ -137,7 +137,7 @@
     <string name="discord_cd_close">Đóng</string>
     <string name="discord_spin_full_turn">Một vòng quay</string>
     <string name="discord_spin_smoothness">Độ mượt mà</string>
-    <string name="discord_spin_note">Quay liên tục. Discord chỉ có thể hiển thị hình ảnh từ web, vì vậy Mochy tạo ảnh GIF từ bìa bài hát và tải lên dịch vụ lưu trữ miễn phí (uguu.se, tự động xóa sau 3 giờ). Vòng quay chậm và mượt hơn sẽ tạo tệp GIF có dung lượng lớn hơn và mất nhiều thời gian tải hơn; trong lúc đó ảnh tĩnh sẽ được hiển thị thay thế. 50 fps là độ mượt tối đa mà ảnh GIF có thể đạt được.</string>
+    <string name="discord_spin_note">Tích hợp Discord gốc chia sẻ ảnh bìa tĩnh công khai khi bật chia sẻ. Ảnh bìa động không được hỗ trợ.</string>
     <string name="discord_placeholder_list_title">Danh sách biến thay thế</string>
     <string name="discord_placeholder_example_title">Ví dụ, tên hoạt động này</string>
     <string name="discord_placeholder_shows_up_as">sẽ hiển thị là</string>
@@ -148,7 +148,7 @@
     <string name="discord_image_artwork">Bìa bài hát</string>
     <string name="discord_image_artist">Ảnh nghệ sĩ</string>
     <string name="discord_image_playback_status">Trạng thái phát</string>
-    <string name="discord_image_app_logo">Logo Mochy</string>
+    <string name="discord_image_app_logo">Logo VOID Music</string>
     <string name="discord_image_spinning_artist">Ảnh nghệ sĩ xoay tròn</string>
     <string name="discord_image_spinning_artwork">Bìa bài hát xoay tròn</string>
     <string name="discord_image_custom">Ảnh của bạn</string>

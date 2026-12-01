@@ -158,7 +158,7 @@
     <string name="discord_cd_close">Close</string>
     <string name="discord_spin_full_turn">One full turn</string>
     <string name="discord_spin_smoothness">Smoothness</string>
-    <string name="discord_spin_note">Turns forever. Discord can only show pictures from the web, so VOID Music makes a GIF of the artwork and puts it on a free file host (uguu.se, which deletes it after three hours). Slower, smoother turns make a bigger GIF that takes a little longer to show up; the still artwork stands in meanwhile. 50 fps is as smooth as a GIF can play.</string>
+    <string name="discord_spin_note">The native Discord integration shares still public artwork when sharing is enabled. Animated artwork is not supported.</string>
     <string name="discord_placeholder_list_title">Placeholder list</string>
     <string name="discord_placeholder_example_title">For example, this activity name</string>
     <string name="discord_placeholder_shows_up_as">shows up as</string>
@@ -179,7 +179,7 @@
     <string name="discord_image_canvas_or_apple">Spotify Canvas or Apple Music Animated Cover</string>
     <string name="discord_canvas_smoothness">Smoothness</string>
     <string name="discord_canvas_size">Picture size</string>
-    <string name="discord_canvas_note">Discord can\'t play video, so VOID Music makes a looping GIF of it and puts it on a free file host (uguu.se, which deletes it after three hours). Higher fps and bigger pictures make a bigger GIF that takes longer to show up, and the still artwork stands in meanwhile. A GIF over 4 MB loses every other frame. If the song ends before it\'s done, the GIF keeps going in the background so it\'s ready next time.</string>
+    <string name="discord_canvas_note">The native Discord integration does not share canvas videos or generated GIFs.</string>
     <string name="discord_canvas_idle">Progress shows up here while a GIF is being made</string>
     <string name="discord_canvas_making">Making the GIF for %1$s</string>
     <string name="discord_canvas_ready">GIF ready for %1$s</string>

@@ -1087,7 +1087,7 @@
     <string name="speed_only_this_song_detail">%1$s에는 이 속도와 음높이를 유지합니다. 다른 곡은 평소대로 재생합니다.</string>
     <string name="discord_custom_pick">사진 선택</string>
     <string name="discord_custom_change">사진 변경</string>
-    <string name="discord_custom_note">Discord는 웹에 있는 사진만 표시하므로 VOID Music가 사진을 무료 파일 호스팅 서비스에 업로드해 표시합니다.</string>
+    <string name="discord_custom_note">공개 아트워크 공유를 켜면 공개 앨범 및 아티스트 이미지 URL이 Discord에 공유될 수 있습니다. 로컬 사진은 업로드되지 않습니다.</string>
     <string name="discord_custom_failed">이 사진을 사용할 수 없습니다. 다른 사진을 선택하세요.</string>
     <string name="search_in_playlist">이 재생목록에서 검색…</string>
     <string name="search_in_album">이 앨범에서 검색…</string>

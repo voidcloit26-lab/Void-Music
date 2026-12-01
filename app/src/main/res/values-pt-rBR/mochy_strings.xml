@@ -1264,7 +1264,7 @@ acesso rápido</string>
     <string name="speed_only_this_song_detail">%1$s mantém esta velocidade e este tom. As outras músicas serão reproduzidas normalmente.</string>
     <string name="discord_custom_pick">Escolher uma imagem</string>
     <string name="discord_custom_change">Alterar imagem</string>
-    <string name="discord_custom_note">O Discord só exibe imagens da Web, então o VOID Music envia a sua para um serviço gratuito de hospedagem de arquivos e a exibe por lá.</string>
+    <string name="discord_custom_note">Quando Compartilhar capas públicas está ativado, os URLs públicos das imagens de álbuns e artistas podem ser compartilhados com o Discord. Imagens locais nunca são enviadas.</string>
     <string name="discord_custom_failed">Não foi possível usar essa imagem. Tente outra.</string>
     <string name="search_in_playlist">Pesquisar nesta playlist…</string>
     <string name="search_in_album">Pesquisar neste álbum…</string>

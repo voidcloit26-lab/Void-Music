@@ -147,7 +147,7 @@
     <string name="discord_cd_close">Kapat</string>
     <string name="discord_spin_full_turn">Tam bir tur</string>
     <string name="discord_spin_smoothness">Akıcılık</string>
-    <string name="discord_spin_note">Sonsuza dek döner. Discord yalnızca web\'den resim gösterebildiği için Mochy kapak resminden bir GIF yapar ve ücretsiz bir dosya sunucusuna koyar (uguu.se, üç saat sonra siler). Daha yavaş ve akıcı turlar daha büyük bir GIF üretir ve görünmesi biraz daha uzun sürer; o arada sabit kapak görünür. 50 fps bir GIF\'in oynayabileceği en akıcı hızdır.</string>
+    <string name="discord_spin_note">Yerel Discord entegrasyonu, paylaşım etkinse herkese açık sabit kapak görsellerini paylaşır. Animasyonlu görseller desteklenmez.</string>
     <string name="discord_placeholder_list_title">Yer tutucu listesi</string>
     <string name="discord_placeholder_example_title">Örneğin bu etkinlik adı</string>
     <string name="discord_placeholder_shows_up_as">şöyle görünür</string>
@@ -159,7 +159,7 @@
     <string name="discord_image_artwork">Müzik kapağı</string>
     <string name="discord_image_artist">Sanatçı resmi</string>
     <string name="discord_image_playback_status">Oynatma durumu</string>
-    <string name="discord_image_app_logo">Mochy logosu</string>
+    <string name="discord_image_app_logo">VOID Music logosu</string>
     <string name="discord_image_spinning_artist">Dönen sanatçı resmi</string>
     <string name="discord_image_spinning_artwork">Dönen müzik kapağı</string>
     <string name="discord_image_custom">Kendi resmin</string>
@@ -171,7 +171,7 @@
     <string name="discord_ph_name">Şarkı adı</string>
     <string name="discord_ph_artist">Sanatçı adı</string>
     <string name="discord_ph_album">Albüm</string>
-    <string name="discord_ph_app">Mochy</string>
+    <string name="discord_ph_app">VOID Music</string>
     <string name="discord_ph_quality">Format ve bit hızı, örneğin OPUS · 160 kbps</string>
     <string name="discord_ph_apple">Apple logosu (yalnızca Apple cihazları gösterebilir)</string>
     <string name="discord_enable_rich_presence">Zengin durumu etkinleştir</string>

@@ -21,7 +21,7 @@
     <string name="profile_settings_title">Cài đặt</string>
     <string name="profile_open_settings">Mở cài đặt</string>
     <string name="profile_edit_title">Chỉnh sửa hồ sơ</string>
-    <string name="profile_data_privacy_hint">Mochy sẽ không bao giờ lưu trữ dữ liệu của bạn trên mạng!</string>
+    <string name="profile_data_privacy_hint">Tài khoản VOID sử dụng thông tin tài khoản trực tuyến. Bản sao lưu thư viện tùy chọn có thể lưu dữ liệu thư viện đủ điều kiện trực tuyến. Tệp âm thanh vẫn nằm trên thiết bị của bạn.</string>
     <string name="profile_done">Xong</string>
     <string name="profile_username_label">tên người dùng</string>
     <string name="profile_username_placeholder">tên người dùng</string>
