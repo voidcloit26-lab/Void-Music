@@ -45,16 +45,17 @@ class StorageMover @Inject constructor(
         if (kind == StoredKind.Downloads) sizeOf(StoragePlaces.dir(context, kind)) else 0L
 
     fun move(kind: StoredKind, to: StoragePlace) {
-        if (_step.value is MoveStep.Working) return
+        val previous = _step.value
+        if (previous is MoveStep.Working) return
         val protectedBuild = GuardianGate.v2Enforced
         val ticket = GuardianGate.authorizedWorkTicket(context)
         val stillCurrent = { !protectedBuild || (ticket != null && GuardianGate.authorizedWorkTicket(context) === ticket) }
         if (!stillCurrent()) return
-        _step.value = MoveStep.Working(kind, 0f)
+        if (!_step.compareAndSet(previous, MoveStep.Working(kind, 0f))) return
         scope.launch {
-            val from = StoragePlaces.dir(context, kind)
             runCatching {
                 check(stillCurrent())
+                val from = StoragePlaces.dir(context, kind)
                 val targetPlace = if (protectedBuild) {
                     val target = ProtectedMediaPaths.destination(from, to.root, kind.folder, context.filesDir)
                     val root = requireNotNull(target.parentFile)
@@ -74,11 +75,13 @@ class StorageMover @Inject constructor(
                 } else File(targetPlace.root, kind.folder).mkdirs()
                 check(stillCurrent())
                 StoragePlaces.choose(context, kind, targetPlace, oldDir = from)
-            }.onSuccess {
                 _step.value = MoveStep.Working(kind, 1f)
                 // a beat on the full bar, so the restart doesn't look like a crash
                 delay(600)
-                withContext(Dispatchers.Main) { TransferRestore.restartToFinish(context) }
+                withContext(Dispatchers.Main) {
+                    check(stillCurrent())
+                    TransferRestore.restartToFinish(context)
+                }
             }.onFailure {
                 Log.e("StorageMover", "Couldn't move ${kind.folder}", it)
                 // A protected failure may have encountered a pre-existing staging
@@ -98,9 +101,9 @@ class StorageMover @Inject constructor(
                                       stillCurrent: () -> Boolean) {
         val manager = downloadUtil.downloadManager
         val wasPaused = withContext(Dispatchers.Main) { manager.downloadsPaused.also { manager.pauseDownloads() } }
-        if (!wasPaused) delay(400)
         var moved = false
         try {
+            if (!wasPaused) delay(400)
             val staging = File(to.root, "${StoredKind.Downloads.folder}.moving")
             val target = File(to.root, StoredKind.Downloads.folder)
             if (protectedBuild) {
@@ -108,7 +111,9 @@ class StorageMover @Inject constructor(
                 ProtectedMediaPaths.destination(from, to.root, StoredKind.Downloads.folder, context.filesDir)
                 check(staging.mkdir())
             } else staging.deleteRecursively()
-            val files = from.walkTopDown().filter { it.isFile }.toList()
+            val copyFrom = if (protectedBuild) from.canonicalFile else from
+            val files = if (protectedBuild) ProtectedMediaPaths.filesForCopy(from, stillCurrent)
+                else from.walkTopDown().filter { it.isFile }.toList()
             val total = files.sumOf { it.length() }.coerceAtLeast(1L)
             if (total > to.free) throw IOException("not enough room")
             var copied = 0L
@@ -118,10 +123,12 @@ class StorageMover @Inject constructor(
             for (file in files) {
                 check(stillCurrent())
                 if (protectedBuild) {
-                    check(file.canonicalPath.startsWith(from.canonicalPath + File.separator))
+                    check(file == file.canonicalFile && file.isFile &&
+                        file.path.startsWith(copyFrom.path + File.separator))
                 }
-                val out = File(staging, file.relativeTo(from).path)
-                if (protectedBuild) check(out.canonicalPath.startsWith(staging.canonicalPath + File.separator))
+                val out = File(staging, file.relativeTo(copyFrom).path)
+                if (protectedBuild) check(staging == staging.canonicalFile &&
+                    out == out.canonicalFile && out.path.startsWith(staging.path + File.separator))
                 out.parentFile?.mkdirs()
                 file.inputStream().use { input ->
                     out.outputStream().use { output ->
@@ -144,7 +151,8 @@ class StorageMover @Inject constructor(
             }
             if (protectedBuild) {
                 check(stillCurrent())
-                check(!target.exists() && target == target.canonicalFile)
+                ProtectedMediaPaths.requireFreshLeaf(target)
+                check(staging == staging.canonicalFile && staging.isDirectory)
                 // No destructive fallback or overwrite on a protected library.
                 // If the filesystem cannot rename, retain the original and copy.
                 check(staging.renameTo(target)) { "Could not publish protected media copy" }

@@ -249,10 +249,12 @@ internal object GuardianV2Runtime {
     }
 
     private fun extendedCloud(app: Context, b: Binding, syncTicket: Long): GuardianExtendedLibraryCloud {
-        val client = GuardianAccountClient(origin, { ClerkQaBridge.currentSession() }, b.subject, b.session)
+        val active = { GuardianExtendedAutoSync.ticket() == syncTicket && binding == b && current(b) && allowed(app) }
+        val client = GuardianAccountClient(origin, { ClerkQaBridge.currentSession() }, b.subject, b.session,
+            operationAllowed = active)
         return GuardianExtendedLibraryCloud({ (app as com.mochyy.mochymusic.App).musicDatabase }, client,
             ownsLibrary = { id -> GuardianLocalLibraryOwner.status(app, id) == LocalLibraryBinding.Status.MATCH },
-            isCurrent = { GuardianExtendedAutoSync.ticket() == syncTicket && binding == b && current(b) && allowed(app) })
+            isCurrent = active)
     }
 
     suspend fun enableExtendedSync(context: Context, account: String,
@@ -291,7 +293,8 @@ internal object GuardianV2Runtime {
 
     private suspend fun configureAutomaticSync(app: Context, b: Binding, baseline: CloudSyncPolicy.Baseline?, syncTicket: Long): Boolean {
         val active = { GuardianAutomaticSync.ticket() == syncTicket && binding == b && current(b) && allowed(app) }
-        val client = GuardianAccountClient(origin, { ClerkQaBridge.currentSession() }, b.subject, b.session)
+        val client = GuardianAccountClient(origin, { ClerkQaBridge.currentSession() }, b.subject, b.session,
+            operationAllowed = active)
         val database = (app as com.mochyy.mochymusic.App).musicDatabase
         val cloud = GuardianQaCloud(app, database, client,
             ownsLibrary = { id -> GuardianLocalLibraryOwner.status(app, id) == LocalLibraryBinding.Status.MATCH },

@@ -24,6 +24,8 @@ internal class GuardianAccountClient(
     // Optional only for future verified account selection; current callers use the legacy key.
     private val deviceScope: AccountDeviceIdentity? = null,
     private val canRegisterNew: (() -> Boolean)? = null,
+    // Automatic backup may be revoked while waiting for the shared challenge lock.
+    private val operationAllowed: (() -> Boolean)? = null,
 ) {
     // Never log or persist instances of Session or responses containing recovery codes.
     class Session(val token: String, val subject: String, val sessionId: String)
@@ -48,6 +50,7 @@ internal class GuardianAccountClient(
     suspend fun request(action: String, body: Map<String, Any?>): JSONObject =
         deviceRequestLock.withLock {
             withContext(Dispatchers.IO) {
+                checkOperationAllowed()
                 // Snapshot the exact request before the challenge; caller mutations
                 // cannot alter the body after it has been signed.
                 val snapshot = objectMap(JSONObject(AccountProofV2.canonicalBody(action, body)))
@@ -62,7 +65,9 @@ internal class GuardianAccountClient(
                 val challengeBody = JSONObject().put("public_key", key)
                     .put("action", action).put("body", JSONObject(canonical))
                 currentCoroutineContext().ensureActive()
+                checkOperationAllowed()
                 val challenge = post("/v2/challenge", auth.token, challengeBody)
+                checkOperationAllowed()
                 val nonce = challenge.getString("nonce")
                 val proof = DeviceEntitlement.signAccountRequest(nonce, auth.sessionId,
                     auth.subject, action, snapshot, deviceScope)
@@ -76,13 +81,20 @@ internal class GuardianAccountClient(
                 // committed the operation. Refresh state before retrying.
                 currentCoroutineContext().ensureActive()
                 check(LocalLibraryBinding.permitsRequest(action) { canRegisterNew?.invoke() != false }) { "This installation already belongs to an account" }
+                checkOperationAllowed()
                 val response = post("/v2/execute", refreshed.token, execution)
+                checkOperationAllowed()
                 currentCoroutineContext().ensureActive()
                 val after = checkedSession()
                 check(after.subject == auth.subject && after.sessionId == auth.sessionId)
+                checkOperationAllowed()
                 response
             }
         }
+
+    private fun checkOperationAllowed() {
+        check(operationAllowed?.invoke() != false) { "Operation no longer authorized" }
+    }
 
     private suspend fun checkedSession(): Session = session().also {
         deviceScope?.requireSubject(it.subject)

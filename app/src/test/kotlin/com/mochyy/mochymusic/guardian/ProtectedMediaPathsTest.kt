@@ -40,6 +40,26 @@ class ProtectedMediaPathsTest {
             Files.createSymbolicLink(occupied.toPath(), source.toPath())
             reject { dest() }
             Files.delete(occupied.toPath())
+            // Dangling entries are still occupied; do not publish over them.
+            Files.createSymbolicLink(occupied.toPath(), File(root, "missing").toPath())
+            try { reject { dest() } } finally { Files.delete(occupied.toPath()) }
+            Files.createSymbolicLink(staging.toPath(), File(root, "missing").toPath())
+            try { reject { dest() } } finally { Files.delete(staging.toPath()) }
+            // Validate the directory before visiting any children, including a link cycle.
+            val folder = File(source, "nested").apply { mkdirs() }
+            val song = File(folder, "song").apply { writeText("audio") }
+            check(ProtectedMediaPaths.filesForCopy(source) { true } == listOf(song.canonicalFile))
+            reject { ProtectedMediaPaths.filesForCopy(source) { false } }
+            val loop = File(folder, "loop")
+            Files.createSymbolicLink(loop.toPath(), source.toPath())
+            try { reject { ProtectedMediaPaths.filesForCopy(source) { true } } }
+            finally { Files.delete(loop.toPath()) }
+            val linked = File(folder, "linked")
+            Files.createSymbolicLink(linked.toPath(), external.toPath())
+            try { reject { ProtectedMediaPaths.filesForCopy(source) { true } } }
+            finally { Files.delete(linked.toPath()) }
+            check(song.readText() == "audio")
+            reject { ProtectedMediaPaths.destination(File(privateFiles, "void_accounts/download"), external, "download", privateFiles) }
         } finally { root.deleteRecursively() }
     }
 }

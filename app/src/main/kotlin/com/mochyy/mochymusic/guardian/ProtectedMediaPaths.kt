@@ -11,11 +11,45 @@ internal object ProtectedMediaPaths {
         val target = File(canonicalRoot, folder)
         require(target == target.canonicalFile) { "Media destination resolves elsewhere" }
         val reserved = File(privateFiles.canonicalFile, "void_accounts")
-        require(!overlap(target, reserved)) { "Account storage is reserved" }
+        require(!overlap(target, reserved) && !overlap(sourcePath, reserved)) { "Account storage is reserved" }
+        require(sourcePath == File(requireNotNull(source.parentFile).canonicalFile, folder)) { "Media source resolves elsewhere" }
         require(!overlap(sourcePath, target)) { "Media source and destination overlap" }
-        require(!target.exists()) { "Media destination already exists" }
-        require(!File(canonicalRoot, "$folder.moving").exists()) { "A prior media move needs review" }
+        requireFreshLeaf(target)
+        requireFreshLeaf(File(canonicalRoot, "$folder.moving"))
         return target
+    }
+
+    /** Reject even a dangling symlink: File.exists() alone follows it. */
+    fun requireFreshLeaf(file: File) {
+        val parent = requireNotNull(file.parentFile)
+        require(parent == parent.canonicalFile && file == file.canonicalFile)
+        require(!file.exists())
+        if (parent.exists()) require(file.name !in requireNotNull(parent.list())) {
+            "Media destination already exists"
+        }
+    }
+
+    /** Do not follow directory links or silently treat unreadable folders as empty.
+     * Return canonical lexical paths, checked before descending each directory. */
+    fun filesForCopy(source: File, stillCurrent: () -> Boolean): List<File> {
+        val root = File(requireNotNull(source.parentFile).canonicalFile, source.name)
+        require(root == source.canonicalFile && root.isDirectory)
+        val pending = java.util.ArrayDeque<File>()
+        val files = mutableListOf<File>()
+        pending.add(root)
+        while (pending.isNotEmpty()) {
+            check(stillCurrent())
+            val entry = pending.removeLast()
+            require(entry == entry.canonicalFile) { "Linked media entry" }
+            require(entry == root || entry.path.startsWith(root.path + File.separator))
+            when {
+                entry.isDirectory -> requireNotNull(entry.listFiles()) { "Unreadable media directory" }
+                    .forEach { pending.add(it) }
+                entry.isFile -> files.add(entry)
+                else -> error("Unsupported media entry")
+            }
+        }
+        return files
     }
 
     private fun overlap(a: File, b: File): Boolean =
