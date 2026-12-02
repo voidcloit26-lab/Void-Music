@@ -21,9 +21,23 @@ import javax.crypto.spec.GCMParameterSpec
  * fresh response obtained by a successful authenticated lease request.
  * Requires online refresh after reboot; never uses adjustable wall time.
  */
-internal class GuardianLeaseCache(context: Context, private val publicKey: PublicKey, private val namespace: String = "qa") {
+internal class GuardianLeaseCache(context: Context, private val publicKey: PublicKey,
+                                  private val namespace: String = "qa",
+                                  private val deviceScope: AccountDeviceScope? = null) {
     private val app = context.applicationContext
-    init { require(namespace in setOf("qa", "gate")) }
+    private val isGate = namespace != "qa"
+    init {
+        if (deviceScope == null) require(namespace in setOf("qa", "gate"))
+        else require(namespace == deviceScope.leaseNamespace && isGate)
+    }
+
+    private fun requireBinding(account: String, binding: SessionBinding?) {
+        require(isGate == (binding != null))
+        if (deviceScope != null) {
+            deviceScope.requireAccount(account)
+            deviceScope.requireSubject(requireNotNull(binding).subject)
+        }
+    }
     private val storage = AtomicFile(File(app.noBackupFilesDir, "guardian_v2_lease_$namespace"))
     private val alias = "void_guardian_lease_cache_v2_$namespace"
     data class Anchor(val elapsedMs: Long, val boot: Int)
@@ -65,7 +79,7 @@ internal class GuardianLeaseCache(context: Context, private val publicKey: Publi
     fun saveFresh(payload: ByteArray, signature: ByteArray, account: String,
                   serverEpoch: Long, requestStart: Anchor, binding: SessionBinding? = null): Boolean = runCatching {
         memo = null
-        require((namespace == "gate") == (binding != null))
+        requireBinding(account, binding)
         if (binding != null) {
             require(binding.account == account && Regex("user_[A-Za-z0-9]{1,120}").matches(binding.subject) &&
                 Regex("sess_[A-Za-z0-9]{1,120}").matches(binding.session))
@@ -73,7 +87,7 @@ internal class GuardianLeaseCache(context: Context, private val publicKey: Publi
         val now = anchor()
         val trustedNow = LeaseClock.now(serverEpoch, requestStart.elapsedMs, requestStart.boot, now.elapsedMs, now.boot)
         val lease = SignedGuardianPolicy.lease(payload, signature, publicKey, account,
-            DeviceEntitlement.fingerprint(), trustedNow, serverEpoch)
+            DeviceEntitlement.fingerprint(deviceScope), trustedNow, serverEpoch)
         // The authenticated response's signed issuance time must be the anchor.
         require(lease.issuedAt == serverEpoch)
         val body = JSONObject().put("payload", encode(payload)).put("signature", encode(signature))
@@ -113,9 +127,9 @@ internal class GuardianLeaseCache(context: Context, private val publicKey: Publi
         val trustedNow = LeaseClock.now(epoch, body.getLong("elapsed"), body.getInt("boot"),
             now.elapsedMs, now.boot)
         val lease = SignedGuardianPolicy.lease(decode(body.getString("payload")), decode(body.getString("signature")),
-            publicKey, account, DeviceEntitlement.fingerprint(), trustedNow, epoch)
+            publicKey, account, DeviceEntitlement.fingerprint(deviceScope), trustedNow, epoch)
         require(lease.issuedAt == epoch)
-        if (binding != null && namespace == "gate") {
+        if (binding != null && isGate) {
             memo = Memo(binding, body.getLong("installed_at"), VerifiedLeaseWindow(
                 epoch, body.getLong("elapsed"), body.getInt("boot"), lease.expiresAt, now.elapsedMs))
         }
@@ -124,7 +138,7 @@ internal class GuardianLeaseCache(context: Context, private val publicKey: Publi
 
     @Synchronized
     fun active(account: String, binding: SessionBinding? = null): Boolean = runCatching {
-        require((namespace == "gate") == (binding != null))
+        requireBinding(account, binding)
         if (binding != null) {
             require(binding.account == account)
             val cached = memo
@@ -145,12 +159,13 @@ internal class GuardianLeaseCache(context: Context, private val publicKey: Publi
 
     @Synchronized
     fun restoreAccount(subject: String, session: String): String? = runCatching {
-        require(namespace == "gate")
+        require(isGate)
         memo = null
         val body = readBody()
         val account = body.getString("account")
         require(Regex("[a-f0-9]{32}").matches(account))
         val binding = SessionBinding(account, subject, session)
+        requireBinding(account, binding)
         require(matches(body, binding) && verify(body, account, binding))
         account
     }.getOrNull()

@@ -19,7 +19,7 @@ import java.security.spec.X509EncodedKeySpec
  * AndroidKeyStore may be hardware-backed depending on device capability.
  */
 object DeviceEntitlement {
-    private const val Alias = "void_guardian_device_v1"
+    private const val Alias = AccountDeviceScope.LegacyKeyAlias
     private const val Audience = "online.voidbot.music"
     private const val B64 = Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING
     private val noncePattern = Regex("[A-Za-z0-9_-]{43}")
@@ -27,20 +27,22 @@ object DeviceEntitlement {
 
     private fun store() = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
 
+    fun publicKey(): ByteArray = publicKeyForAlias(Alias)
+
     @Synchronized
-    fun publicKey(): ByteArray {
+    private fun publicKeyForAlias(alias: String): ByteArray {
         val ks = store()
-        if (!ks.containsAlias(Alias)) {
+        if (!ks.containsAlias(alias)) {
             val generator = KeyPairGenerator.getInstance(KeyProperties.KEY_ALGORITHM_EC, "AndroidKeyStore")
             generator.initialize(
-                KeyGenParameterSpec.Builder(Alias, KeyProperties.PURPOSE_SIGN or KeyProperties.PURPOSE_VERIFY)
+                KeyGenParameterSpec.Builder(alias, KeyProperties.PURPOSE_SIGN or KeyProperties.PURPOSE_VERIFY)
                     .setAlgorithmParameterSpec(ECGenParameterSpec("secp256r1"))
                     .setDigests(KeyProperties.DIGEST_SHA256)
                     .build()
             )
             generator.generateKeyPair()
         }
-        return requireNotNull(store().getCertificate(Alias)).publicKey.encoded
+        return requireNotNull(store().getCertificate(alias)).publicKey.encoded
     }
 
     private fun shaHex(bytes: ByteArray): String =
@@ -48,6 +50,12 @@ object DeviceEntitlement {
 
     fun encodedPublicKey(): String = Base64.encodeToString(publicKey(), B64)
     fun fingerprint(): String = shaHex(publicKey())
+
+    internal fun encodedPublicKey(scope: AccountDeviceScope?): String =
+        Base64.encodeToString(publicKeyForAlias(scope?.keyAlias ?: Alias), B64)
+
+    internal fun fingerprint(scope: AccountDeviceScope?): String =
+        shaHex(publicKeyForAlias(scope?.keyAlias ?: Alias))
 
     fun signChallenge(nonce: String, action: String, code: String = ""): String {
         require(noncePattern.matches(nonce))
@@ -66,9 +74,11 @@ object DeviceEntitlement {
 
     /** Staged V2 proof: no change to existing V1 activation or playback gates. */
     internal fun signAccountRequest(nonce: String, sessionId: String, subject: String,
-                                    action: String, body: Map<String, Any?>): String {
-        val bytes = AccountProofV2.message(nonce, fingerprint(), sessionId, subject, action, body)
-        val privateKey = store().getKey(Alias, null) as java.security.PrivateKey
+                                    action: String, body: Map<String, Any?>,
+                                    scope: AccountDeviceScope? = null): String {
+        scope?.requireSubject(subject)
+        val bytes = AccountProofV2.message(nonce, fingerprint(scope), sessionId, subject, action, body)
+        val privateKey = store().getKey(scope?.keyAlias ?: Alias, null) as java.security.PrivateKey
         val signature = Signature.getInstance("SHA256withECDSA").apply {
             initSign(privateKey)
             update(bytes)

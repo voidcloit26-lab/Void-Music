@@ -21,6 +21,8 @@ internal class GuardianAccountClient(
     private val session: suspend () -> Session,
     private val expectedSubject: String? = null,
     private val expectedSessionId: String? = null,
+    // Optional only for future verified account selection; current callers use the legacy key.
+    private val deviceScope: AccountDeviceScope? = null,
 ) {
     // Never log or persist instances of Session or responses containing recovery codes.
     class Session(val token: String, val subject: String, val sessionId: String)
@@ -47,7 +49,7 @@ internal class GuardianAccountClient(
                 require(auth.token.length in 1..8192 && Regex("[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+").matches(auth.token))
                 require(Regex("user_[A-Za-z0-9]{1,120}").matches(auth.subject))
                 require(Regex("sess_[A-Za-z0-9]{1,120}").matches(auth.sessionId))
-                val key = DeviceEntitlement.encodedPublicKey()
+                val key = DeviceEntitlement.encodedPublicKey(deviceScope)
                 val canonical = AccountProofV2.canonicalBody(action, snapshot)
                 val challengeBody = JSONObject().put("public_key", key)
                     .put("action", action).put("body", JSONObject(canonical))
@@ -55,7 +57,7 @@ internal class GuardianAccountClient(
                 val challenge = post("/v2/challenge", auth.token, challengeBody)
                 val nonce = challenge.getString("nonce")
                 val proof = DeviceEntitlement.signAccountRequest(nonce, auth.sessionId,
-                    auth.subject, action, snapshot)
+                    auth.subject, action, snapshot, deviceScope)
                 // Clerk session tokens can expire between the challenge and execution.
                 // Refresh the token without allowing identity or session changes.
                 val refreshed = checkedSession()
@@ -74,6 +76,7 @@ internal class GuardianAccountClient(
         }
 
     private suspend fun checkedSession(): Session = session().also {
+        deviceScope?.requireSubject(it.subject)
         check(expectedSubject == null || it.subject == expectedSubject)
         check(expectedSessionId == null || it.sessionId == expectedSessionId)
         require(it.token.length in 1..8192 && Regex("[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+").matches(it.token))
