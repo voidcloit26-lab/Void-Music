@@ -1,0 +1,16 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {apply} from './apply-candidate.mjs';
+const hostname='ep-delicate-forest-bikvzdcm.c-5.ap-southeast-1.aws.neon.tech';
+const env={VOID_MAINTENANCE_APPLY_ENABLED:'true',NEON_BRANCH_ID:'br-crimson-resonance-biipjrjf',VOID_APPLY_TRIGGER_ID:'trigger-example',VOID_APPLY_DATABASE_URL:`postgresql://guardian_v2_stage_apply:fake@${hostname}/void_guardian_v2_stage?sslmode=require`};
+const event={version:1,invocation_id:'test',trigger:{id:'trigger-example',type:'schedule',name:'void-guardian-stage-maintenance-apply'},data:{scheduled_at:'2026-12-03T03:00:00Z'}};
+const now=Date.parse('2026-12-03T03:05:00Z');
+const req=(body=event,header=true)=>new Request('https://example.test/apply',{method:'POST',headers:header?{'X-Neon-Trigger-Invocation-Id':'test'}:{},body:JSON.stringify(body)});
+const counts={mode:'apply',unused_single:10,unused_collective:0,consumed_single:1,consumed_collective:0};
+const mockBody=x=>({results:[{},{},{rows:[[JSON.stringify(x)]]}]});
+const quiet={info(){},error(){}};
+test('fixed parameterized SQL and destination',async()=>{let calls=0;const r=await apply(req(),env,async(host,options)=>{calls++;assert.equal(host,'https://'+hostname+'/sql');assert.equal(options.redirect,'error');assert.equal(options.headers['Neon-Batch-Read-Only'],'false');assert.deepEqual(JSON.parse(options.body).queries[2],{query:'SELECT guardian_maintenance_apply.run_daily($1::timestamptz) AS result',params:['2026-12-03T03:00:00.000Z']});return Response.json(mockBody(counts));},quiet,()=>now);assert.equal(r.status,204);assert.equal(calls,1)});
+for(const [name,request,e,time,status] of [['disabled',req(),{...env,VOID_MAINTENANCE_APPLY_ENABLED:'false'},now,503],['header absent',req(event,false),env,now,404],['stale',req(),env,now+1800000,204],['future',req(),env,now-600000,503],['invalid host',req(),{...env,VOID_APPLY_DATABASE_URL:env.VOID_APPLY_DATABASE_URL.replace(hostname,'other.neon.tech')},now,503],['invalid JSON',new Request('https://example.test/apply',{method:'POST',headers:{'X-Neon-Trigger-Invocation-Id':'test'},body:'{' }),env,now,403]])test(name,async()=>{let calls=0;const r=await apply(request,e,async()=>{calls++;throw Error('unexpected')},quiet,()=>time);assert.equal(r.status,status);assert.equal(calls,0)});
+test('network failure logs no credentials',async()=>{const logs=[];const r=await apply(req(),env,async()=>{throw Error(env.VOID_APPLY_DATABASE_URL)},{info:s=>logs.push(s),error:s=>logs.push(s)},()=>now);assert.equal(r.status,503);assert.deepEqual(logs,['guardian_maintenance_apply_failed'])});
+test('duplicate response accepted',async()=>assert.equal((await apply(req(),env,async()=>Response.json(mockBody({mode:'duplicate',original:counts})),quiet,()=>now)).status,204));
+test('malformed SQL response rejected',async()=>assert.equal((await apply(req(),env,async()=>Response.json(mockBody({...counts,unused_single:11})),quiet,()=>now)).status,503));
