@@ -16,6 +16,8 @@ import androidx.media3.exoplayer.offline.DownloadService
 import androidx.media3.exoplayer.scheduler.PlatformScheduler
 import androidx.media3.exoplayer.scheduler.Scheduler
 import com.mochyy.mochymusic.R
+import com.mochyy.mochymusic.guardian.GuardianGate
+import com.mochyy.mochymusic.guardian.ProtectedDownloadCommand
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
 
@@ -30,7 +32,26 @@ class ExoDownloadService : DownloadService(
     @Inject
     lateinit var downloadUtil: DownloadUtil
 
+    override fun onCreate() {
+        super.onCreate()
+        if (GuardianGate.v2Enforced && !GuardianGate.isAllowed(this)) {
+            downloadUtil.downloadManager.pauseDownloads()
+        }
+    }
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        val route = ProtectedDownloadCommand.route(
+            GuardianGate.v2Enforced, !GuardianGate.v2Enforced || GuardianGate.isAllowed(this),
+            intent?.action, intent?.getBooleanExtra(DownloadService.KEY_FOREGROUND, false) ?: false,
+        )
+        if (route.pauseOnly) {
+            // Let Media3 fulfill its foreground-service lifecycle obligations,
+            // but never forward a locked add/resume/remove command or its payload.
+            val pause = Intent(this, ExoDownloadService::class.java)
+                .setAction(DownloadService.ACTION_PAUSE_DOWNLOADS)
+                .putExtra(DownloadService.KEY_FOREGROUND, route.foreground)
+            return super.onStartCommand(pause, flags, startId)
+        }
         if (intent?.action == REMOVE_ALL_PENDING_DOWNLOADS) {
             downloadManager.currentDownloads.forEach { download ->
                 downloadManager.removeDownload(download.request.id)
@@ -51,8 +72,15 @@ class ExoDownloadService : DownloadService(
     override fun getForegroundNotification(
         downloads: MutableList<Download>,
         notMetRequirements: Int
-    ): Notification =
-        Notification.Builder.recoverBuilder(
+    ): Notification {
+        if (GuardianGate.v2Enforced && !GuardianGate.isAllowed(this)) {
+            // Do not expose track names or a destructive cancel action on a
+            // notification created while the protected library is locked.
+            return downloadUtil.downloadNotificationHelper.buildProgressNotification(
+                this, R.drawable.download, null, null, mutableListOf(), notMetRequirements,
+            )
+        }
+        return Notification.Builder.recoverBuilder(
             this, downloadUtil.downloadNotificationHelper.buildProgressNotification(
                 this,
                 R.drawable.download,
@@ -76,6 +104,7 @@ class ExoDownloadService : DownloadService(
                 )
             ).build()
         ).build()
+    }
 
     class TerminalStateNotificationHelper(
         private val context: Context,
@@ -87,6 +116,7 @@ class ExoDownloadService : DownloadService(
             download: Download,
             finalException: Exception?,
         ) {
+            if (GuardianGate.v2Enforced && !GuardianGate.isAllowed(context)) return
             if (download.state == Download.STATE_FAILED) {
                 val notification = notificationHelper.buildDownloadFailedNotification(
                     context,

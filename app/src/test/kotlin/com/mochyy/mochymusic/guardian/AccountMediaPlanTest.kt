@@ -25,5 +25,14 @@ class AccountMediaPlanTest {
         e.revoke(); check(e.current() == null)
         e.publish("a/session2"); check(e.current() !== next)
         val prev=e.current(); e.publish("b/session3"); check(e.current() !== prev)
+        val commands = ProtectedDownloadCommand
+        for (action in listOf(null, "ADD_DOWNLOAD", "REMOVE_DOWNLOAD", "REMOVE_ALL_DOWNLOADS",
+            "RESUME_DOWNLOADS", "REMOVE_ALL_PENDING_DOWNLOADS", commands.RestartAction)) {
+            check(commands.route(true, false, action, false).pauseOnly)
+            check(!commands.route(true, true, action, false).pauseOnly)
+            check(!commands.route(false, false, action, false).pauseOnly)
+            check(commands.route(true, false, action, false).foreground == (action == commands.RestartAction))
+            check(commands.route(true, false, action, true).foreground)
+        }
     }
 }

@@ -262,6 +262,11 @@ constructor(
                         download: Download,
                         finalException: Exception?,
                     ) {
+                        val gate = com.mochyy.mochymusic.guardian.GuardianGate
+                        val fence = com.mochyy.mochymusic.guardian.GuardianWorkFence.capture(gate.v2Enforced) {
+                            gate.authorizedWorkTicket(context)
+                        }
+                        if (!fence.isCurrent()) return
                         downloads.update { map ->
                             map.toMutableMap().apply {
                                 set(download.request.id, download)
@@ -269,18 +274,21 @@ constructor(
                         }
 
                         scope.launch {
+                            if (!fence.isCurrent()) return@launch
                             when (download.state) {
                                 Download.STATE_COMPLETED -> {
                                     database.updateDownloadedInfo(download.request.id, true, LocalDateTime.now())
-                                    recordDownloadedLength(download)
+                                    recordDownloadedLength(download, fence::isCurrent)
+                                    if (!fence.isCurrent()) return@launch
                                     moduleDownloads.remove(download.request.id)
                                     failedProviders.remove(download.request.id)
                                     downloadItags.remove(download.request.id)
-                                    saveLyrics(download.request.id)
+                                    saveLyrics(download.request.id, fence::isCurrent)
                                 }
                                 Download.STATE_FAILED -> {
                                     database.updateDownloadedInfo(download.request.id, false, null)
-                                    forgetStream(download.request.id)
+                                    if (!fence.isCurrent()) return@launch
+                                    forgetStream(download.request.id, fence::isCurrent)
                                     // kept by R8 in release builds, unlike Timber: the reason is the only clue
                                     android.util.Log.w(LOG_TAG, "Download of ${download.request.id} failed", finalException)
                                 }
@@ -362,12 +370,13 @@ constructor(
     }
 
     // a failed download retries with a fresh stream from the next provider down, and drops its bytes so two formats never get glued together
-    private fun forgetStream(mediaId: String) {
+    private fun forgetStream(mediaId: String, stillCurrent: () -> Boolean) {
+        if (!stillCurrent()) return
         songUrlCache.remove(mediaId)
         songStreamHeaders.remove(mediaId)
         downloadItags.remove(mediaId)
         moduleDownloads.remove(mediaId)?.let { failed -> failedProviders.merge(mediaId, setOf(failed.providerId)) { a, b -> a + b } }
-        runCatching { downloadCache.removeResource(mediaId) }
+        if (stillCurrent()) runCatching { downloadCache.removeResource(mediaId) }
     }
 
     /** the first module in the download order with a whole file of [mediaId]; null when youtube comes first or nothing else has it */
@@ -424,15 +433,17 @@ constructor(
      * fetched when a song played with lyrics on, so a download played offline had none. A song
      * that already has lyrics keeps them; one saved as "not found" is asked again.
      */
-    private suspend fun saveLyrics(songId: String) {
-        if (OfflineMode.isOn) return
+    private suspend fun saveLyrics(songId: String, stillCurrent: () -> Boolean) {
+        if (OfflineMode.isOn || !stillCurrent()) return
         lyricsLock.withLock {
+            if (!stillCurrent()) return
             val stored = database.lyrics(songId).first()
             if (stored != null && stored.lyrics != LyricsEntity.LYRICS_NOT_FOUND) return
             val song = database.song(songId).first() ?: return
+            if (!stillCurrent()) return
             val found = runCatching { lyricsHelper.getLyrics(song.toMediaMetadata()) }.getOrNull() ?: return
-            if (found.provider == LyricsHelper.NoConnectionProvider) return
-            database.query { upsert(LyricsEntity(id = songId, lyrics = found.lyrics, provider = found.provider)) }
+            if (found.provider == LyricsHelper.NoConnectionProvider || !stillCurrent()) return
+            database.query { if (stillCurrent()) upsert(LyricsEntity(id = songId, lyrics = found.lyrics, provider = found.provider)) }
         }
     }
 
@@ -441,10 +452,13 @@ constructor(
      * holds the whole song against that size, and a FLAC is several times the size YouTube's
      * stream was recorded at.
      */
-    private suspend fun recordDownloadedLength(download: Download) {
+    private suspend fun recordDownloadedLength(download: Download, stillCurrent: () -> Boolean) {
+        if (!stillCurrent()) return
         val length = download.contentLength.takeIf { it > 0 } ?: return
         val format = database.format(download.request.id).first() ?: return
-        if (format.contentLength != length) database.query { upsert(format.copy(contentLength = length)) }
+        if (format.contentLength != length && stillCurrent()) database.query {
+            if (stillCurrent()) upsert(format.copy(contentLength = length))
+        }
     }
 
     private val DownloadQuality.youTubeQuality: AudioQuality
