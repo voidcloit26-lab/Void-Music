@@ -10,6 +10,8 @@ import java.io.FileNotFoundException
  * This intentionally prevents a second account accessing a shared library. */
 internal object GuardianLocalLibraryOwner {
     private val lock = Any()
+    // Disk evidence alone cannot establish a verified owner in this process.
+    private var verifiedIdentity: LegacyOwnerIdentity? = null
     private fun file(context: Context) = AtomicFile(File(context.applicationContext.noBackupFilesDir,
         "guardian_local_library_owner_v1"))
     private fun read(storage: AtomicFile): String? = try {
@@ -43,12 +45,17 @@ internal object GuardianLocalLibraryOwner {
      * evidence is never silently replaced. Failure disables future enrollment,
      * not the existing single-owner playback entitlement. */
     fun recordVerifiedSubject(context: Context, account: String, subject: String): Boolean = synchronized(lock) {
+        verifiedIdentity = null
         runCatching {
             require(read(file(context)) == account)
             val expected = LegacyOwnerIdentity.fromVerified(account, subject)
             val storage = identityFile(context)
             val existing = readIdentity(storage, account)
-            if (existing != null) return@runCatching existing.encode() == expected.encode()
+            if (existing != null) {
+                if (existing.encode() != expected.encode()) return@runCatching false
+                verifiedIdentity = expected
+                return@runCatching true
+            }
             val stream = storage.startWrite()
             try {
                 stream.write(expected.encode().toByteArray(Charsets.US_ASCII))
@@ -57,7 +64,9 @@ internal object GuardianLocalLibraryOwner {
                 storage.failWrite(stream)
                 throw e
             }
-            readIdentity(storage, account)?.encode() == expected.encode()
+            if (readIdentity(storage, account)?.encode() != expected.encode()) return@runCatching false
+            verifiedIdentity = expected
+            true
         }.getOrDefault(false)
     }
 
@@ -68,7 +77,9 @@ internal object GuardianLocalLibraryOwner {
             runCatching {
                 val account = requireNotNull(read(file(context)))
                 val owner = requireNotNull(readIdentity(identityFile(context), account))
-                SecondaryEnrollmentScope.forVerifiedSecondary(subject, session, owner)
+                val verified = requireNotNull(verifiedIdentity)
+                require(owner.encode() == verified.encode())
+                SecondaryEnrollmentScope.forVerifiedSecondary(subject, session, verified)
             }.getOrNull()
         }
 

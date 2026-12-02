@@ -23,3 +23,7 @@ This is an internal engineering inventory, not a published privacy policy or leg
 ## Before public distribution
 
 Review actual payload schemas and retention/erasure workflows; confirm operator contact, data request handling, third-party processors and their terms, authorization boundaries, restoration tests, and corresponding source/SDK distribution permissions. Keep staging-only and payments-disabled restrictions until separately approved. Do not publish this internal inventory as a privacy policy.
+
+## Additional local source change (not shipped)
+
+The development branch now records a 32-character internal owner account ID and a domain-separated SHA-256 digest of the verified Clerk subject in an app-private no-backup identity record. This is pseudonymous account-related data, not anonymous data. It excludes tokens, passwords and recovery codes; it is retained locally across sign-out to prevent ambiguous enrollment routing. New enrollment still requires verified owner evidence in the current process. Public privacy wording and erasure handling must account for this record before multi-account release. No new server payload or live data collection was activated by the source change.
