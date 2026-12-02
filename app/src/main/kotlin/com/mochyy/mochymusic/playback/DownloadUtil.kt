@@ -352,7 +352,8 @@ constructor(
                         if (offline) {
                             downloadManager.pauseDownloads()
                         } else if (wasOffline) {
-                            downloadManager.resumeDownloads()
+                            if (com.mochyy.mochymusic.guardian.GuardianGate.isAllowed(context) && !OfflineMode.isOn)
+                                downloadManager.resumeDownloads()
                         }
                     }
                     wasOffline = offline
@@ -502,7 +503,11 @@ constructor(
     }
 
     private suspend fun startAutoDownload(context: Context, songId: String) {
-        if (OfflineMode.isOn || !com.mochyy.mochymusic.guardian.GuardianGate.isAllowed(context)) return
+        val gate = com.mochyy.mochymusic.guardian.GuardianGate
+        val fence = com.mochyy.mochymusic.guardian.GuardianWorkFence.capture(gate.v2Enforced) {
+            gate.authorizedWorkTicket(context)
+        }
+        if (OfflineMode.isOn || !gate.isAllowed(context) || !fence.isCurrent()) return
         // already saved, on its way, or stopped by hand: asking again would start a finished one over
         val known = downloads.value[songId]
         if (known != null && known.state != Download.STATE_FAILED) return
@@ -514,11 +519,13 @@ constructor(
             .setData(song.song.title.toByteArray())
             .build()
         kotlinx.coroutines.withContext(Dispatchers.Main) {
-            if (!com.mochyy.mochymusic.guardian.GuardianGate.isAllowed(context)) return@withContext
+            if (OfflineMode.isOn || !gate.isAllowed(context) || !fence.isCurrent()) return@withContext
             // android won't start the service from the background (a sync running behind another app), so the manager takes it straight then
             runCatching {
                 androidx.media3.exoplayer.offline.DownloadService.sendAddDownload(context, ExoDownloadService::class.java, request, false)
-            }.onFailure { downloadManager.addDownload(request) }
+            }.onFailure {
+                if (!OfflineMode.isOn && gate.isAllowed(context) && fence.isCurrent()) downloadManager.addDownload(request)
+            }
         }
     }
 

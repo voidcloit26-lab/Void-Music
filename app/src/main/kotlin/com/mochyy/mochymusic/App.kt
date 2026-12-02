@@ -42,6 +42,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.collectLatest
 import com.mochyy.mochymusic.guardian.GuardianGate
 import com.mochyy.mochymusic.guardian.GuardianStartupWork
+import com.mochyy.mochymusic.guardian.GuardianWorkFence
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -89,8 +90,10 @@ class App : Application(), SingletonImageLoader.Factory {
         }
 
         PreferencesCache.start(this, applicationScope)
-        // tokens saved before the vault existed are sealed on the first start after the update
-        applicationScope.launch(kotlinx.coroutines.Dispatchers.IO) { (dataStore as? com.mochyy.mochymusic.utils.SecretPreferences)?.sealLeftovers() }
+        // Preserve existing credentials while the protected library is locked.
+        launchLibraryStartupWork { stillCurrent ->
+            if (stillCurrent()) (dataStore as? com.mochyy.mochymusic.utils.SecretPreferences)?.sealLeftovers()
+        }
         com.mochyy.mochymusic.utils.NotRecommended.init(this)
 
         launchLibraryStartupWork { stillCurrent ->
@@ -149,11 +152,15 @@ class App : Application(), SingletonImageLoader.Factory {
 
         applicationScope.launch(Dispatchers.IO) {
             // a paired device can reach this phone again as soon as mochy is up, after the intro has had the main thread
-            if (!com.mochyy.mochymusic.guardian.GuardianGate.isAllowed(this@App)) return@launch
+            val fence = GuardianWorkFence.capture(GuardianGate.v2Enforced) { GuardianGate.authorizedWorkTicket(this@App) }
+            if (!fence.isCurrent() || !GuardianGate.isAllowed(this@App)) return@launch
             if (isTelevision() || !com.mochyy.mochymusic.link.phone.PhoneLinkHost.hasPairedDevices(this@App)) return@launch
             com.mochyy.mochymusic.ui.launch.LaunchGate.awaitIntro()
+            if (!fence.isCurrent() || !GuardianGate.isAllowed(this@App)) return@launch
             phoneLink.get().refresh()
-            com.mochyy.mochymusic.link.phone.PhoneLinkService.start(this@App)
+            if (fence.isCurrent() && GuardianGate.isAllowed(this@App)) {
+                com.mochyy.mochymusic.link.phone.PhoneLinkService.start(this@App)
+            }
         }
 
         launchLibraryStartupWork { stillCurrent ->
@@ -183,12 +190,12 @@ class App : Application(), SingletonImageLoader.Factory {
         applicationScope.launch(Dispatchers.IO) {
             val stillCurrent: () -> Boolean
             if (GuardianGate.v2Enforced) {
-                val owner = GuardianStartupWork.awaitOwner(
+                val ticket = GuardianStartupWork.awaitTicket(
                     GuardianGate.changes,
-                    { GuardianGate.authorizedAccount(this@App) },
+                    { GuardianGate.authorizedWorkTicket(this@App) },
                     { com.mochyy.mochymusic.ui.launch.LaunchGate.awaitIntro() }
                 )
-                stillCurrent = { GuardianGate.authorizedAccount(this@App) == owner }
+                stillCurrent = { GuardianGate.authorizedWorkTicket(this@App) === ticket }
             } else {
                 stillCurrent = { true }
             }
@@ -232,11 +239,11 @@ class App : Application(), SingletonImageLoader.Factory {
         com.mochyy.mochymusic.utils.YTPlayerUtils.accountIsPremium =
             if (!GuardianGate.v2Enforced || GuardianGate.isAllowed(this)) settings[YtAccountIsPremiumKey] else null
         com.mochyy.mochymusic.utils.YTPlayerUtils.onPremiumDetected = { isPremium ->
+            val fence = GuardianWorkFence.capture(GuardianGate.v2Enforced) { GuardianGate.authorizedWorkTicket(this@App) }
             applicationScope.launch(Dispatchers.IO) {
                 runCatching {
                     dataStore.edit {
-                        if (!GuardianGate.v2Enforced || GuardianGate.isAllowed(this@App))
-                            it[YtAccountIsPremiumKey] = isPremium
+                        if (fence.isCurrent()) it[YtAccountIsPremiumKey] = isPremium
                     }
                 }
             }
@@ -269,13 +276,15 @@ class App : Application(), SingletonImageLoader.Factory {
             // values so the legitimate owner can resume after signing in.
             applicationScope.launch(Dispatchers.IO) {
                 combine(dataStore.data, GuardianGate.changes) { settings, _ ->
-                    com.mochyy.mochymusic.guardian.ProviderSessionPolicy.select(
-                        GuardianGate.isAllowed(this@App), settings[VisitorDataKey],
+                    val ticket = GuardianGate.authorizedWorkTicket(this@App)
+                    ticket to com.mochyy.mochymusic.guardian.ProviderSessionPolicy.select(
+                        ticket != null, settings[VisitorDataKey],
                         settings[DataSyncIdKey], settings[InnerTubeCookieKey],
                         settings[YtAccountIsPremiumKey]
                     )
-                }.distinctUntilChanged().collectLatest { values ->
-                    if (values == null || !GuardianGate.isAllowed(this@App)) {
+                }.distinctUntilChanged().collectLatest { (ticket, values) ->
+                    val stillCurrent = { ticket != null && GuardianGate.authorizedWorkTicket(this@App) === ticket }
+                    if (values == null || !stillCurrent()) {
                         YouTube.cookie = null
                         YouTube.dataSyncId = null
                         YouTube.visitorData = null
@@ -289,15 +298,11 @@ class App : Application(), SingletonImageLoader.Factory {
                     com.mochyy.mochymusic.utils.YTPlayerUtils.accountIsPremium = values.premium
                     // An in-flight lookup must not write to the old owner's
                     // settings after a session change or sign-out.
-                    if (YouTube.visitorData == null && GuardianGate.isAllowed(this@App)) {
-                        val account = GuardianGate.authorizedAccount(this@App)
+                    if (YouTube.visitorData == null && stillCurrent()) {
                         val newVisitorData = YouTube.visitorData().getOrNull()
-                        if (newVisitorData != null && account != null &&
-                            GuardianGate.authorizedAccount(this@App) == account &&
-                            GuardianGate.isAllowed(this@App)) {
+                        if (newVisitorData != null && stillCurrent()) {
                             dataStore.edit { settings ->
-                                if (GuardianGate.authorizedAccount(this@App) == account &&
-                                    GuardianGate.isAllowed(this@App)) settings[VisitorDataKey] = newVisitorData
+                                if (stillCurrent()) settings[VisitorDataKey] = newVisitorData
                             }
                         }
                     }
