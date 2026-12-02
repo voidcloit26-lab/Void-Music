@@ -1,0 +1,16 @@
+# Post-1306 isolation release gate
+
+Current protected Android builds deliberately allow only the verified owner of the installation's existing library. AccountStorageNamespace is a naming contract, not an active account switch. Do not change GuardianLocalLibraryOwner's OTHER or UNAVAILABLE denial until all isolation gates pass.
+
+## Coordinated implementation gates
+
+- Select a server-verified account before opening account-specific storage. Treat pending selection as untrusted; retain the existing owner's database, settings, device key, lease and media without moving or deleting them.
+- App.kt currently initializes SecretVault, preferences and injected MusicDatabase during application startup. AppModule.kt owns singleton Room, Media3 database provider, player and download caches. MusicDatabase.kt has a separate database builder. Route every builder and singleton consistently; no alternate default path or destructive migration.
+- Account scope must extend to DataStore.kt, SecretPreferences.kt, SecretVault.kt, StoragePlaces.kt, CloudAccountStore, cloud backup workers, GuardianLeaseCache, GuardianSyncConsent and native provider/session state. Secondary accounts must not inherit external storage destinations, access tokens, download files, cloud baselines or background jobs.
+- Quiesce playback, download queues, background workers, cloud sync, provider/Discord state, caches and observers before switching. Restart or rebuild account-scoped dependencies only after an authenticated selection; stale asynchronous callbacks must be rejected. Keep sign-out and explicit opt-out independent of account data erasure.
+- Verify two separately entitled accounts on the same Android installation: no shared playlists, favourites, history, downloads, settings, credentials, media index, or backup consent; switch back and confirm exact data retention. Repeat after process death, offline restart, expired lease, failed sign-in, sign-out during download/sync, corrupt marker, and migration failure.
+- Keep account switching disabled until instrumented device tests and full Android compilation pass. No production migrations or cleanup apply from this gate.
+
+## Current patch
+
+Automatic sync now captures a generation ticket before queued startup and authorization work, rejects stale consent before preparing or publishing a baseline, and clears explicit opt-out consent under the same lock as baseline publication. A Clerk-enabled JVM regression covers stale enable/resume, disabling in-flight preparation, explicit re-enable, duplicate enable, and clearing consent. The coordinator was compiled and exercised with local Kotlin/JVM and minimal API-type stubs (six scenarios passed); Android runtime integration and the Gradle test source set still require the consolidated compilation. No claim of full account isolation or completed public privacy review.

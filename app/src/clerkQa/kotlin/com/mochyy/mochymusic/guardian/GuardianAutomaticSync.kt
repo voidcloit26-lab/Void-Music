@@ -40,14 +40,18 @@ internal object GuardianAutomaticSync {
     private var job: Job? = null
     private var changeObserver: Job? = null
 
+    fun ticket(): Long = synchronized(lock) { generation }
+
     suspend fun enable(account: String, cloud: Port, stillCurrent: () -> Boolean,
                        resume: CloudSyncPolicy.Baseline? = null,
                        onBaseline: (CloudSyncPolicy.Baseline) -> Unit = {},
                        onReview: () -> Unit = {},
-                       changes: Flow<Set<String>>? = null): Boolean =
+                       changes: Flow<Set<String>>? = null,
+                       expectedGeneration: Long = ticket()): Boolean =
         withContext(Dispatchers.IO) {
             val started = synchronized(lock) {
-                check(configuration == null && job?.isCompleted != false)
+                if (expectedGeneration != generation || configuration != null || job?.isCompleted == false)
+                    return@withContext false
                 generation
             }
             check(stillCurrent())
@@ -73,7 +77,7 @@ internal object GuardianAutomaticSync {
             }
         }
 
-    fun disable() {
+    fun disable(onDisabled: () -> Unit = {}) {
         synchronized(lock) {
             generation++
             configuration = null
@@ -83,6 +87,8 @@ internal object GuardianAutomaticSync {
             // A cancelled blocking transport may still be unwinding. Retain its job
             // until completion so a subsequent session cannot overlap it.
             state.value = Status.DISABLED
+            // Clear explicit opt-out consent under the same lock as onBaseline.
+            onDisabled()
         }
     }
 

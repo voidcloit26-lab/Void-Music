@@ -67,8 +67,9 @@ internal object GuardianV2Runtime {
             GuardianGate.changed()
             val app = context.applicationContext
             // Optional cloud work must never delay the returning user's entry.
+            val syncTicket = GuardianAutomaticSync.ticket()
             (app as com.mochyy.mochymusic.App).applicationScope.launch(Dispatchers.IO) {
-                if (binding == restored && allowed(app)) resumeAutomaticSync(app, restored)
+                if (binding == restored && allowed(app)) resumeAutomaticSync(app, restored, syncTicket)
             }
             allowed(context)
         }
@@ -168,8 +169,9 @@ internal object GuardianV2Runtime {
                     if(saved) {
                         GuardianGate.changed()
                         val app = context.applicationContext
+                        val syncTicket = GuardianAutomaticSync.ticket()
                         (app as com.mochyy.mochymusic.App).applicationScope.launch(Dispatchers.IO) {
-                            if (binding == b && allowed(app)) resumeAutomaticSync(app, b)
+                            if (binding == b && allowed(app)) resumeAutomaticSync(app, b, syncTicket)
                         }
                     }
                     saved
@@ -255,28 +257,30 @@ internal object GuardianV2Runtime {
             { binding == b && allowed(app) }, ticket)
     }
 
-    private suspend fun resumeAutomaticSync(context: Context, b: Binding) {
+    private suspend fun resumeAutomaticSync(context: Context, b: Binding, syncTicket: Long) {
         if (GuardianAutomaticSync.status.value != GuardianAutomaticSync.Status.DISABLED) return
         val baseline = GuardianSyncConsent.read(context, b.account) ?: return
         try {
-            configureAutomaticSync(context, b, baseline)
+            configureAutomaticSync(context, b, baseline, syncTicket)
         } catch (e: CancellationException) { throw e }
         catch (_: Exception) { /* Playback never depends on optional synchronization. */ }
     }
 
     fun disableAutomaticSync(context: Context) {
-        GuardianAutomaticSync.disable()
-        GuardianSyncConsent.clear(context.applicationContext)
+        GuardianAutomaticSync.disable { GuardianSyncConsent.clear(context.applicationContext) }
     }
 
-    suspend fun enableAutomaticSync(context: Context, account: String): Boolean = withContext(Dispatchers.IO) {
-        val app = context.applicationContext
-        val b = binding ?: return@withContext false
-        if (b.account != account || !allowed(app)) return@withContext false
-        configureAutomaticSync(app, b, null)
+    suspend fun enableAutomaticSync(context: Context, account: String): Boolean {
+        val syncTicket = GuardianAutomaticSync.ticket()
+        return withContext(Dispatchers.IO) {
+            val app = context.applicationContext
+            val b = binding ?: return@withContext false
+            if (b.account != account || !allowed(app)) return@withContext false
+            configureAutomaticSync(app, b, null, syncTicket)
+        }
     }
 
-    private suspend fun configureAutomaticSync(app: Context, b: Binding, baseline: CloudSyncPolicy.Baseline?): Boolean {
+    private suspend fun configureAutomaticSync(app: Context, b: Binding, baseline: CloudSyncPolicy.Baseline?, syncTicket: Long): Boolean {
         val active = { binding == b && current(b) && allowed(app) }
         val client = GuardianAccountClient(origin, { ClerkQaBridge.currentSession() }, b.subject, b.session)
         val database = (app as com.mochyy.mochymusic.App).musicDatabase
@@ -285,7 +289,8 @@ internal object GuardianV2Runtime {
             isCurrent = active)
         val enabled = GuardianAutomaticSync.enable(b.account, cloud, active, resume = baseline,
             onBaseline = { GuardianSyncConsent.write(app, it) },
-            onReview = { GuardianSyncConsent.clear(app) }, changes = database.libraryChanges())
+            onReview = { GuardianSyncConsent.clear(app) }, changes = database.libraryChanges(),
+            expectedGeneration = syncTicket)
         if (enabled) GuardianAutomaticSync.schedule(b.account)
         return enabled
     }

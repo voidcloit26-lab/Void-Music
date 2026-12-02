@@ -376,6 +376,7 @@ extensions.configure<ApplicationExtension> {
 
     sourceSets {
         getByName("main").kotlin.directories.add(if (clerkQaEnabled) "src/clerkQa/kotlin" else "src/clerkOff/kotlin")
+        if (clerkQaEnabled) getByName("test").kotlin.directories.add("src/clerkQaTest/kotlin")
         getByName("fdroid") {
             java.directories.add("src/foss/kotlin")
             res.directories.add("src/foss/res")
