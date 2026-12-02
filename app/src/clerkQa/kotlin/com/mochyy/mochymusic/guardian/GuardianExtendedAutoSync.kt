@@ -33,16 +33,23 @@ internal object GuardianExtendedAutoSync {
     suspend fun enable(context: Context, account: String, cloud: GuardianExtendedLibraryCloud,
                        approved: GuardianExtendedLibraryCloud.Remote, current: () -> Boolean,
                        ticket: Long): Boolean = withContext(Dispatchers.IO) {
-        check(current())
+        if (!canStart(context, account, current, ticket)) return@withContext false
         val baseline = cloud.prepareAutomatic(account, approved)
         install(context, account, cloud, baseline, current, ticket)
     }
 
     suspend fun resume(context: Context, account: String, cloud: GuardianExtendedLibraryCloud,
                        current: () -> Boolean, ticket: Long): Boolean = withContext(Dispatchers.IO) {
+        if (!canStart(context, account, current, ticket)) return@withContext false
         val baseline = GuardianSyncConsent.read(context, account, extended = true) ?: return@withContext false
         install(context, account, cloud, baseline, current, ticket)
     }
+
+    private fun canStart(context: Context, account: String, current: () -> Boolean, ticket: Long): Boolean =
+        synchronized(lock) {
+            ticket == generation && configuration == null && job?.isCompleted != false &&
+                current() && GuardianSyncConsent.owns(context, account)
+        }
 
     private fun install(context: Context, account: String, cloud: GuardianExtendedLibraryCloud,
                         baseline: CloudSyncPolicy.Baseline, current: () -> Boolean, ticket: Long): Boolean =
@@ -57,11 +64,12 @@ internal object GuardianExtendedAutoSync {
 
     // Invalidate generation before clearing persisted consent; a stale write
     // response may not recreate consent after cancellation.
-    fun disable(context: Context, forget: Boolean) = synchronized(lock) {
+    fun disable(context: Context, forget: Boolean, account: String? = null) = synchronized(lock) {
+        if (forget && (account == null || !GuardianSyncConsent.owns(context, account))) return@synchronized
         generation++
         configuration = null
         job?.cancel()
-        if (forget) GuardianSyncConsent.clear(context, extended = true)
+        if (forget) GuardianSyncConsent.clear(context, requireNotNull(account), extended = true)
         state.value = Status.DISABLED
     }
 
@@ -95,7 +103,7 @@ internal object GuardianExtendedAutoSync {
                         if (retryable && selected.current()) state.value = Status.ENABLED
                         else {
                             configuration = null
-                            GuardianSyncConsent.clear(selected.app, extended = true)
+                            GuardianSyncConsent.clear(selected.app, selected.account, extended = true)
                             state.value = Status.REVIEW_REQUIRED
                         }
                     }

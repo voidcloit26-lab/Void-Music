@@ -266,8 +266,9 @@ internal object GuardianV2Runtime {
         catch (_: Exception) { /* Playback never depends on optional synchronization. */ }
     }
 
-    fun disableAutomaticSync(context: Context) {
-        GuardianAutomaticSync.disable { GuardianSyncConsent.clear(context.applicationContext) }
+    fun disableAutomaticSync(context: Context, account: String) {
+        if (!GuardianSyncConsent.owns(context, account)) return
+        GuardianAutomaticSync.disable { GuardianSyncConsent.clear(context.applicationContext, account) }
     }
 
     suspend fun enableAutomaticSync(context: Context, account: String): Boolean {
@@ -289,7 +290,7 @@ internal object GuardianV2Runtime {
             isCurrent = active)
         val enabled = GuardianAutomaticSync.enable(b.account, cloud, active, resume = baseline,
             onBaseline = { GuardianSyncConsent.write(app, it) },
-            onReview = { GuardianSyncConsent.clear(app) }, changes = database.libraryChanges(),
+            onReview = { GuardianSyncConsent.clear(app, b.account) }, changes = database.libraryChanges(),
             expectedGeneration = syncTicket)
         if (enabled) GuardianAutomaticSync.schedule(b.account)
         return enabled

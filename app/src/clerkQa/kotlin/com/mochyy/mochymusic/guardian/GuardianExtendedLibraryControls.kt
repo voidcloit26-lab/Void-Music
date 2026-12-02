@@ -39,7 +39,7 @@ internal fun GuardianExtendedLibraryControls(
         export == null && exporting == null && automatic == null
 
     fun stopAutomatic() {
-        GuardianExtendedAutoSync.disable(context, forget = true)
+        GuardianExtendedAutoSync.disable(context, forget = true, account = account)
         consented = false
     }
 

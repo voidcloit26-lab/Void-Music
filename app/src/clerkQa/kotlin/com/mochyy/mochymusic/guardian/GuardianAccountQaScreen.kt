@@ -499,7 +499,7 @@ internal fun GuardianAccountQaScreen(client: GuardianAccountClient, lease: Guard
                 })
                 if (automaticSyncStatus == GuardianAutomaticSync.Status.ENABLED ||
                     automaticSyncStatus == GuardianAutomaticSync.Status.SYNCING) {
-                    OutlinedButton(onClick = { GuardianV2Runtime.disableAutomaticSync(context) }, enabled = !busy) {
+                    OutlinedButton(onClick = { GuardianV2Runtime.disableAutomaticSync(context, accountId) }, enabled = !busy) {
                         Text("Disable automatic backup")
                     }
                 } else {
@@ -607,7 +607,7 @@ internal fun GuardianAccountQaScreen(client: GuardianAccountClient, lease: Guard
                 approvedClear = null
                 run {
                     if (GuardianLocalLibraryOwner.status(context, approved.account) == LocalLibraryBinding.Status.MATCH) {
-                        GuardianV2Runtime.disableAutomaticSync(context.applicationContext)
+                        GuardianV2Runtime.disableAutomaticSync(context.applicationContext, approved.account)
                     }
                     val revision = cloud.confirmClear(approved, confirmed = true)
                     cloudSummary = "Cloud backup cleared at revision $revision."

@@ -4,36 +4,49 @@ import android.content.Context
 import android.util.AtomicFile
 import java.io.File
 
-/** Private, account-scoped consent and last acknowledged metadata revision.
+/** Private, owner-bound consent and last acknowledged metadata revision.
+ * Keep the legacy owner's files in place. Secondary-account storage is not yet enabled.
  * Never store Clerk tokens, recovery credentials or audio here. */
 internal object GuardianSyncConsent {
     private val lock = Any()
-    private fun storage(context: Context, extended: Boolean) = AtomicFile(File(context.applicationContext.noBackupFilesDir,
-        if (extended) "guardian_extended_sync_baseline_v4" else "guardian_sync_baseline_v3"))
+
+    fun owns(context: Context, account: String): Boolean =
+        GuardianLocalLibraryOwner.status(context, account) == LocalLibraryBinding.Status.MATCH
+
+    private fun storage(context: Context, account: String, extended: Boolean): AtomicFile {
+        val verifiedOwner = account.takeIf { owns(context, it) }
+        val name = SyncConsentRecord.fileName(account, verifiedOwner, extended)
+        return AtomicFile(File(context.applicationContext.noBackupFilesDir, name))
+    }
+
     fun read(context: Context, account: String, extended: Boolean = false): CloudSyncPolicy.Baseline? = synchronized(lock) {
         runCatching {
-            val values = storage(context, extended).openRead().use { input ->
+            val raw = storage(context, account, extended).openRead().use { input ->
                 require(input.channel.size() <= 128)
-                String(input.readBytes(), Charsets.US_ASCII).split("\n")
+                String(input.readBytes(), Charsets.US_ASCII)
             }
-            require(values.size == 3 && values[0] == account && account.matches(Regex("[a-f0-9]{32}")))
-            val revision = values[1].toLong()
-            require(revision in 1 until Long.MAX_VALUE && values[2].matches(Regex("[a-f0-9]{64}")))
-            CloudSyncPolicy.Baseline(account, revision, values[2])
+            val record = SyncConsentRecord.decode(raw, account)
+            CloudSyncPolicy.Baseline(record.account, record.revision, record.digest)
         }.getOrNull()
     }
+
     fun write(context: Context, value: CloudSyncPolicy.Baseline, extended: Boolean = false) = synchronized(lock) {
-        require(value.account.matches(Regex("[a-f0-9]{32}")) &&
-            value.revision in 1 until Long.MAX_VALUE && value.digest.matches(Regex("[a-f0-9]{64}")))
-        val file = storage(context, extended)
+        val record = SyncConsentRecord.Record(value.account, value.revision, value.digest)
+        val file = storage(context, value.account, extended)
         val stream = file.startWrite()
         try {
-            stream.write("${value.account}\n${value.revision}\n${value.digest}".toByteArray(Charsets.US_ASCII))
+            stream.write(record.encode().toByteArray(Charsets.US_ASCII))
             file.finishWrite(stream)
         } catch (e: Exception) {
             file.failWrite(stream)
             throw e
         }
     }
-    fun clear(context: Context, extended: Boolean = false) = synchronized(lock) { storage(context, extended).delete() }
+
+    /** Only the selected local owner can clear its consent; a different account
+     * may clear its own remote backup without touching this installation's files. */
+    fun clear(context: Context, account: String, extended: Boolean = false) = synchronized(lock) {
+        if (!owns(context, account)) return@synchronized
+        storage(context, account, extended).delete()
+    }
 }
