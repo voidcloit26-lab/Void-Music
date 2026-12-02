@@ -12,4 +12,18 @@ internal class SettingsSessionFence(private val current: (() -> Any?)?) {
         val opened = decrypt(stored)
         return if (unchanged()) opened else redact(stored)
     }
+
+    /** A cached snapshot must retain the identity captured before decryption,
+     * not acquire a new identity when the collector or UI reads it later. */
+    fun <T> snapshot(stored: T, decrypt: (T) -> T, redact: (T) -> T): Snapshot<T> =
+        Snapshot(this, read(stored, decrypt, redact), redact)
+
+    class Snapshot<T> internal constructor(
+        private val fence: SettingsSessionFence,
+        private val value: T,
+        private val redact: (T) -> T,
+    ) {
+        fun visible(): T = if (fence.canReadSecrets && fence.unchanged()) value else redact(value)
+        fun authorizedTicket(): Any? = fence.ticket?.takeIf { fence.unchanged() }
+    }
 }

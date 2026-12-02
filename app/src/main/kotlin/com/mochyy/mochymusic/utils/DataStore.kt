@@ -19,6 +19,7 @@ import com.mochyy.mochymusic.extensions.toEnum
 import com.mochyy.mochymusic.guardian.AccountSettingsPlan
 import com.mochyy.mochymusic.guardian.GuardianGate
 import com.mochyy.mochymusic.guardian.ProcessStorageBinding
+import com.mochyy.mochymusic.guardian.SettingsSessionFence
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -48,11 +49,10 @@ object PreferencesCache {
     // A protected process must never reuse the cached credentials of one
     // DataStore instance for another. Account switching requires a fresh process.
     private val binding = ProcessStorageBinding<DataStore<Preferences>> { a, b -> a === b }
-    @Volatile private var protectedStore: SecretPreferences? = null
     private fun requireStore(store: DataStore<Preferences>) {
         if (com.mochyy.mochymusic.BuildConfig.VOID_GUARDIAN_V2_ENFORCED) {
+            require(store is SecretPreferences)
             binding.bind(store)
-            protectedStore = store as? SecretPreferences
         }
     }
 
@@ -66,9 +66,17 @@ object PreferencesCache {
 
     private val writeScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
+    private val protectedState = mutableStateOf<SettingsSessionFence.Snapshot<Preferences>?>(null)
+    @Volatile private var protectedPlain: SettingsSessionFence.Snapshot<Preferences>? = null
+
+    private fun publishProtected(view: SettingsSessionFence.Snapshot<Preferences>) {
+        protectedPlain = view
+        protectedState.value = view
+    }
+
     private val protectedSnapshot = object : State<Preferences> {
         override val value: Preferences
-            get() = protectedStore?.visibleCached(snapshotState.value) ?: snapshotState.value
+            get() = protectedState.value?.visible() ?: emptyPreferences()
     }
     val snapshot: State<Preferences> get() = if (GuardianGate.v2Enforced) protectedSnapshot else snapshotState
 
@@ -76,22 +84,32 @@ object PreferencesCache {
         val store = context.applicationContext.dataStore
         requireStore(store)
         scope.launch(Dispatchers.IO, start = CoroutineStart.UNDISPATCHED) {
-            store.data.collect { prefs ->
-                plain = prefs
-                warm = true
-                snapshotState.value = prefs
+            if (GuardianGate.v2Enforced) {
+                (store as SecretPreferences).sessionData.collect(::publishProtected)
+            } else {
+                store.data.collect { prefs ->
+                    plain = prefs
+                    warm = true
+                    snapshotState.value = prefs
+                }
             }
         }
     }
 
     fun current(store: DataStore<Preferences>): Preferences {
         requireStore(store)
-        if (warm) return (store as? SecretPreferences)?.visibleCached(plain) ?: plain
+        if (GuardianGate.v2Enforced) {
+            protectedPlain?.let { return it.visible() }
+            val view = runBlocking(Dispatchers.IO) { (store as SecretPreferences).sessionData.first() }
+            publishProtected(view)
+            return view.visible()
+        }
+        if (warm) return plain
         val prefs = runBlocking(Dispatchers.IO) { store.data.first() }
         plain = prefs
         warm = true
         snapshotState.value = prefs
-        return (store as? SecretPreferences)?.visibleCached(prefs) ?: prefs
+        return prefs
     }
 
     fun <T> set(store: DataStore<Preferences>, key: Preferences.Key<T>, value: T) {

@@ -31,16 +31,14 @@ class SecretPreferences(
 ) : DataStore<Preferences> {
     internal fun captureSession() = SettingsSessionFence(accessTicket)
 
-    private fun visible(stored: Preferences): Preferences =
-        captureSession().read(stored, ::unseal, ::redact)
+    private fun snapshot(stored: Preferences): SettingsSessionFence.Snapshot<Preferences> =
+        captureSession().snapshot(stored, ::unseal, ::redact)
 
-    // The ordinary UI cache may still hold the previous owner's view until
-    // the collector sees the gate revision; never return secrets while locked.
-    internal fun visibleCached(prefs: Preferences): Preferences =
-        if (accessTicket != null && accessTicket.invoke() == null) redact(prefs) else prefs
+    internal val sessionData: Flow<SettingsSessionFence.Snapshot<Preferences>> =
+        if (accessTicket == null) raw.data.map(::snapshot)
+        else combine(raw.data, requireNotNull(authorizationChanges)) { stored, _ -> snapshot(stored) }
 
-    override val data: Flow<Preferences> = if (accessTicket == null) raw.data.map(::unseal)
-        else combine(raw.data, requireNotNull(authorizationChanges)) { stored, _ -> visible(stored) }
+    override val data: Flow<Preferences> = sessionData.map { it.visible() }
 
     override suspend fun updateData(transform: suspend (t: Preferences) -> Preferences): Preferences {
         if (accessTicket == null) {
@@ -75,7 +73,9 @@ class SecretPreferences(
         raw.updateData {
             if (!fence.unchanged()) it
             else {
-                val upgraded = seal(fence.read(it, ::unseal, ::redact), it)
+                val opened = fence.read(it, ::unseal, ::redact)
+                if (!fence.unchanged()) return@updateData it
+                val upgraded = seal(opened, it)
                 if (fence.unchanged()) upgraded else it
             }
         }

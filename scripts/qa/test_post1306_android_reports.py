@@ -23,7 +23,7 @@ class AndroidReportGateTests(unittest.TestCase):
 
     def test_complete_reports_pass(self):
         self.write()
-        self.assertEqual(verify(self.path), (MINIMUM_TESTS, 35))
+        self.assertEqual(verify(self.path), (MINIMUM_TESTS, 36))
 
     def test_missing_required_method_cannot_be_replaced_by_other_test(self):
         self.root.remove(self.root[0])

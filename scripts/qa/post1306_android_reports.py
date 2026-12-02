@@ -4,9 +4,9 @@ from pathlib import Path
 import xml.etree.ElementTree as ET
 
 PACKAGE = "com.mochyy.mochymusic.guardian."
-# 313 executed tests in build 1306 + 31 additional source test methods.
+# 313 executed tests in build 1306 + 32 additional source test methods.
 # This is a lower bound, not evidence of an executed new Android suite.
-MINIMUM_TESTS = 344
+MINIMUM_TESTS = 345
 REQUIRED = {
     "GuardianAutomaticSyncConsentTest": ("staleWorkCannotRecreateConsent",),
     "AccountDatabasePlanTest": ("keepsCurrentConstructionParameters", "verifiedAccountsUseDistinctNonDestructivePlans", "rejectsUnverifiedLayout"),
@@ -18,6 +18,7 @@ REQUIRED = {
     "GuardianWorkFenceTest": ("sessionRevocationInvalidatesQueuedWork", "startupRechecksTicketEvenForSameAccount"),
     "ProtectedMediaPathsTest": ("preflightPreservesExistingMedia",),
     "ReleaseCheckClockTest": ("conservativeRounding", "ageBoundary", "rejectsBackwardOrNegativeClock", "rejectsInvalidAndOverflowedEpoch", "rejectsExpiryAtInstallerBoundary"),
+    "SecretPreferencesSessionTest": ("staleSnapshotsAndWritesCannotCrossSession",),
     "SyncConsentRecordTest": ("legacyPathsStayUnchanged", "foreignOrUnknownOwnerCannotSelectConsentFile", "legacyRecordRoundTripsAndRejectsWrongAccount", "malformedAndNoncanonicalRecordsFailClosed"),
 }
 

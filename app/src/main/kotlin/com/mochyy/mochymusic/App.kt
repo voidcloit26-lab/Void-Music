@@ -38,7 +38,6 @@ import dagger.hilt.android.HiltAndroidApp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.collectIndexed
-import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.collectLatest
 import com.mochyy.mochymusic.guardian.GuardianGate
 import com.mochyy.mochymusic.guardian.GuardianStartupWork
@@ -281,8 +280,9 @@ class App : Application(), SingletonImageLoader.Factory {
             // an unauthenticated or different Guardian session. Preserve disk
             // values so the legitimate owner can resume after signing in.
             applicationScope.launch(Dispatchers.IO) {
-                combine(dataStore.data, GuardianGate.changes) { settings, _ ->
-                    val ticket = GuardianGate.authorizedWorkTicket(this@App)
+                (dataStore as com.mochyy.mochymusic.utils.SecretPreferences).sessionData.map { view ->
+                    val ticket = view.authorizedTicket()
+                    val settings = view.visible()
                     ticket to com.mochyy.mochymusic.guardian.ProviderSessionPolicy.select(
                         ticket != null, settings[VisitorDataKey],
                         settings[DataSyncIdKey], settings[InnerTubeCookieKey],
@@ -388,9 +388,9 @@ class App : Application(), SingletonImageLoader.Factory {
 
         applicationScope.launch(Dispatchers.IO) {
             if (GuardianGate.v2Enforced) {
-                combine(dataStore.data, GuardianGate.changes) { settings, _ ->
-                    val ticket = GuardianGate.authorizedWorkTicket(this@App)
-                    ticket to if (ticket != null) AppProxy.configFrom(settings) else null
+                (dataStore as com.mochyy.mochymusic.utils.SecretPreferences).sessionData.map { view ->
+                    val ticket = view.authorizedTicket()
+                    ticket to if (ticket != null) AppProxy.configFrom(view.visible()) else null
                 }.distinctUntilChanged().collect { (ticket, config) ->
                     val active = ticket != null && GuardianGate.authorizedWorkTicket(this@App) === ticket
                     if (AppProxy.apply(if (active) config else null) && active && YouTube.cookie == null &&
