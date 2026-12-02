@@ -63,6 +63,16 @@ extensions.configure<ApplicationExtension> {
         minSdk = 24
         targetSdk = 37
         val stableUpdate = System.getenv("VOID_STABLE_UPDATE_ENABLED") == "true"
+        // Native masking or R8 cannot protect a long-lived secret distributed to clients.
+        // Fail before generating any secret-bearing BuildConfig or native header.
+        if (stableUpdate || System.getenv("VOID_GUARDIAN_V2_ENFORCED") == "true") {
+            for (name in listOf("LASTFM_SECRET", "LIBREFM_SECRET", "MODULE_STORE_KEY")) {
+                require(localProperties.getProperty(name).isNullOrBlank() &&
+                    System.getenv(name).isNullOrBlank()) {
+                    "Protected client cannot embed a private integration credential: $name"
+                }
+            }
+        }
         val stableVersionCode = System.getenv("VOID_STABLE_VERSION_CODE")
         val stableVersionName = System.getenv("VOID_STABLE_VERSION_NAME")
         val stableReleaseKey = System.getenv("VOID_RELEASE_POLICY_PUBLIC_KEY") ?: ""
@@ -291,6 +301,7 @@ extensions.configure<ApplicationExtension> {
         }
         buildConfigField("Boolean", "VOID_GUARDIAN_V2_ENFORCED", guardianV2Enforced.toString())
         manifestPlaceholders["voidAllowBackup"] = (!guardianV2Enforced).toString()
+        manifestPlaceholders["voidCleartextTraffic"] = (!guardianV2Enforced).toString()
         manifestPlaceholders["voidCarServiceEnabled"] = (!guardianV2Enforced).toString()
         manifestPlaceholders["voidNetworkSecurityConfig"] = if (guardianV2Enforced) "@xml/guardian_network_security_config" else "@xml/network_security_config"
         manifestPlaceholders["voidFullBackupContent"] = if (guardianV2Enforced) "@xml/guardian_no_backup_rules" else "@xml/backup_rules"
