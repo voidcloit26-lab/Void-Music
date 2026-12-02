@@ -59,8 +59,17 @@ enum class PresenceImage(val label: String, val forLargeImage: Boolean) {
     val isCanvas: Boolean get() = this == SPOTIFY_CANVAS || this == APPLE_COVER || this == CANVAS_OR_APPLE
 
     companion object {
-        val ForLarge = entries.filter { it.forLargeImage }
-        val ForSmall = entries
+        // Native transport has no authorized local-file hosting or animated asset pipeline.
+        val ForLarge = listOf(ARTWORK, ARTIST, APP_LOGO)
+        val ForSmall = listOf(OFF, ARTWORK, ARTIST, APP_LOGO)
+
+        fun nativeChoice(source: PresenceImage, large: Boolean): PresenceImage = when (source) {
+            ARTWORK, ARTIST, APP_LOGO -> source
+            OFF -> if (large) APP_LOGO else OFF
+            SPINNING_ARTIST -> ARTIST
+            SPINNING_ARTWORK, SPOTIFY_CANVAS, APPLE_COVER, CANVAS_OR_APPLE -> ARTWORK
+            CUSTOM, PLAYBACK_STATUS -> if (large) ARTWORK else APP_LOGO
+        }
     }
 }
 
@@ -89,7 +98,7 @@ data class PresenceSettings(
     val largeText: String = "",
     val smallText: String = "{quality}",
     val largeImage: PresenceImage = PresenceImage.ARTWORK,
-    val smallImage: PresenceImage = PresenceImage.PLAYBACK_STATUS,
+    val smallImage: PresenceImage = PresenceImage.APP_LOGO,
     val button1: PresenceButton = PresenceButton("See on YouTube Music", PresenceButtonTarget.YOUTUBE_MUSIC),
     val button2: PresenceButton = PresenceButton("Join MARS Community", PresenceButtonTarget.MOCHY),
     /** how long one full turn of the rotating artwork takes */
@@ -173,9 +182,8 @@ data class PresenceSettings(
             state = prefs[DiscordStateKey] ?: Defaults.state,
             largeText = prefs[DiscordLargeTextKey] ?: Defaults.largeText,
             smallText = prefs[DiscordSmallTextKey] ?: Defaults.smallText,
-            largeImage = enumOf(prefs[DiscordLargeImageKey], Defaults.largeImage).takeIf { it.forLargeImage }
-                ?: Defaults.largeImage,
-            smallImage = enumOf(prefs[DiscordSmallImageKey], Defaults.smallImage),
+            largeImage = PresenceImage.nativeChoice(enumOf(prefs[DiscordLargeImageKey], Defaults.largeImage), large = true),
+            smallImage = PresenceImage.nativeChoice(enumOf(prefs[DiscordSmallImageKey], Defaults.smallImage), large = false),
             button1 = PresenceButton(
                 text = prefs[DiscordButton1TextKey] ?: Defaults.button1.text,
                 target = enumOf(prefs[DiscordButton1TargetKey], Defaults.button1.target).takeUnless { it == PresenceButtonTarget.MOCHY } ?: Defaults.button1.target,

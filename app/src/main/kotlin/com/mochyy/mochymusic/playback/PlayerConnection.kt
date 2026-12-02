@@ -376,7 +376,9 @@ class PlayerConnection(
                 if (moving) {
                     kotlinx.coroutines.delay(66L)
                 } else {
-                    progressNudge.awaitChange(observed, isUiVisible)
+                    // A visible UI gets a bounded recovery sample even if a player callback is missed.
+                    // Hidden UI remains suspended at isUiVisible.first above.
+                    kotlinx.coroutines.withTimeoutOrNull(1_000L) { progressNudge.awaitChange(observed, isUiVisible) }
                 }
             }
         }.distinctUntilChanged().stateIn(

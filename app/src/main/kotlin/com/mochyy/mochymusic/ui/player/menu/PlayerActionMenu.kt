@@ -46,7 +46,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -54,7 +53,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.net.toUri
-import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.media3.exoplayer.offline.DownloadRequest
 import androidx.media3.exoplayer.offline.DownloadService
 import coil3.compose.AsyncImage
@@ -68,7 +66,6 @@ import com.mochyy.mochymusic.constants.KeepScreenOn
 import com.mochyy.mochymusic.constants.PlayVideoBackgroundKey
 import com.mochyy.mochymusic.constants.VideoQuality
 import com.mochyy.mochymusic.constants.VideoQualityKey
-import com.mochyy.mochymusic.ui.menu.songedit.SongEditSheet
 import com.mochyy.mochymusic.ui.menu.songedit.VideoPickerSheet
 import com.mochyy.mochymusic.ui.player.PlayerCanvasPlayback
 import com.mochyy.mochymusic.ui.player.hasFoundVideo
@@ -93,8 +90,7 @@ import com.mochyy.mochymusic.ui.component.sheetHandleRoom
 
 /**
  * @param fromLyrics true when the menu was opened from the lyrics page. The lyrics tools are only
- *   meaningful there — offering "edit lyrics" or "refetch lyrics" from the player, where there may
- *   not even be lyrics on screen, is an action with no visible consequence.
+ *   meaningful there; no manual song or lyric metadata editor is exposed.
  */
 @Composable
 fun PlayerActionMenu(
@@ -114,7 +110,6 @@ fun PlayerActionMenu(
     val playerConnection = LocalPlayerConnection.current ?: return
     val trackInfo by playerConnection.uiState.trackInfo.collectAsState()
     val context = LocalContext.current
-    val density = LocalDensity.current
 
     val database = LocalDatabase.current
     val downloadUtil = LocalDownloadUtil.current
@@ -130,11 +125,10 @@ fun PlayerActionMenu(
     val queue by playerConnection.queueSnapshot.collectAsState()
     val isAutoplaySong = queue.items.getOrNull(queue.currentIndex)?.isAutoplay == true
 
-    var showChoosePlaylistDialog by remember { mutableStateOf(false) }
+    var songForPlaylist by remember { mutableStateOf<com.mochyy.mochymusic.models.MediaMetadata?>(null) }
     var showSleepTimer by remember { mutableStateOf(false) }
     var showAudioDevices by remember { mutableStateOf(false) }
     var showPlaybackSpeed by remember { mutableStateOf(false) }
-    var showLyricsEditor by remember { mutableStateOf(false) }
     var showLyricsProvider by remember { mutableStateOf(false) }
     var showLyricsTranslation by remember { mutableStateOf(false) }
     var showLyricsOffset by remember { mutableStateOf(false) }
@@ -142,15 +136,8 @@ fun PlayerActionMenu(
     var showVideoQuality by remember { mutableStateOf(false) }
     var showCanvasQuality by remember { mutableStateOf(false) }
     // the song as it was when the row was tapped, so a skip doesn't swap the sheet's song under you
-    var songToEdit by remember { mutableStateOf<com.mochyy.mochymusic.models.MediaMetadata?>(null) }
     var songForVideo by remember { mutableStateOf<com.mochyy.mochymusic.models.MediaMetadata?>(null) }
     val videoBackgroundOn by rememberPreference(PlayVideoBackgroundKey, defaultValue = false)
-
-    // Only touched by the lyrics section. hiltViewModel() itself is cheap, but the flows are
-    // collected lazily so a menu opened from the player does no lyrics work at all.
-    val lyricsMenuViewModel: com.mochyy.mochymusic.viewmodels.LyricsMenuViewModel = hiltViewModel()
-    val lyricsMetadata by playerConnection.mediaMetadata.collectAsState()
-    val lyricsEntity by playerConnection.currentLyrics.collectAsState(initial = null)
 
     // Shared by this menu and every sheet it opens, so they stack: the menu shrinks back and
     // peeks above "Change device output", a lyrics tool, etc. instead of being dimmed under it.
@@ -215,29 +202,9 @@ fun PlayerActionMenu(
 
                 Spacer(modifier = Modifier.height(SheetHeaderGap))
 
-                // Opened from the lyrics page, the lyrics tools are what the menu is for, so they
-                // come first and take the two big cards.
+                // Keep reading, provider selection, translation and timing controls.
+                // Song metadata and manual lyric editing are not public player actions.
                 if (fromLyrics) {
-                    SheetActionCardRow {
-                        SheetActionCard(
-                            icon = R.drawable.translate,
-                            title = stringResource(R.string.menu_ai_translation),
-                            // Greyed out until the AI translation settings are filled in — an
-                            // enabled button that silently does nothing is worse than a disabled
-                            // one that says so.
-                            enabled = false,
-                            onClick = {},
-                            modifier = Modifier.weight(1f),
-                        )
-                        SheetActionCard(
-                            icon = R.drawable.edit,
-                            title = stringResource(R.string.edit_lyrics),
-                            onClick = { showLyricsEditor = true },
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.height(8.dp))
 
                     // Refetch removed — picking a provider already re-fetches, so a separate
                     // button that re-ran the same query with unchanged settings had no visible
@@ -284,7 +251,7 @@ fun PlayerActionMenu(
                         icon = R.drawable.playlist_add,
                         title = stringResource(R.string.add_to_playlist),
                         enabled = currentMetadata != null,
-                        onClick = { showChoosePlaylistDialog = true },
+                        onClick = { songForPlaylist = currentMetadata },
                         modifier = Modifier.weight(1f),
                     )
                 }
@@ -431,13 +398,6 @@ fun PlayerActionMenu(
                     enabled = currentMetadata != null,
                     onClick = { playerConnection.toggleLibrary() },
                 )
-                Spacer(modifier = Modifier.height(8.dp))
-                MenuRow(
-                    icon = R.drawable.edit,
-                    title = androidx.compose.ui.res.stringResource(R.string.song_edit_menu),
-                    enabled = currentMetadata != null,
-                    onClick = { songToEdit = currentMetadata },
-                )
                 if (isAutoplaySong) {
                     Spacer(modifier = Modifier.height(8.dp))
                     MenuRow(
@@ -466,15 +426,16 @@ fun PlayerActionMenu(
     }
 
     // Outside the menu surface, like the sheets below: the picker is a sheet of its own.
-    currentMetadata?.let { metadata ->
+    // Hold the selected track even if playback advances while the picker is open.
+    songForPlaylist?.let { metadata ->
         AddToPlaylistDialog(
-            isVisible = showChoosePlaylistDialog,
+            isVisible = true,
             onGetSong = {
                 // The playlist stores the song by id; it has to exist in the database first.
                 database.transaction { insert(metadata) }
                 listOf(metadata.id)
             },
-            onDismiss = { showChoosePlaylistDialog = false },
+            onDismiss = { songForPlaylist = null },
             // A playlist made from here starts with this song, so its cover takes the song's colours.
             topSongId = metadata.id,
             topSongArtworkUrl = metadata.thumbnailUrl,
@@ -488,9 +449,6 @@ fun PlayerActionMenu(
     }
     if (showPlaybackSpeed) {
         PlaybackSpeedSheet(onDismiss = { showPlaybackSpeed = false })
-    }
-    if (showLyricsEditor) {
-        LyricsEditorSheet(onDismiss = { showLyricsEditor = false })
     }
     if (showLyricsProvider) {
         LyricsProviderSheet(onDismiss = { showLyricsProvider = false })
@@ -509,9 +467,6 @@ fun PlayerActionMenu(
     }
     if (showLyricsTranslation) {
         LyricsTranslationSheet(onDismiss = { showLyricsTranslation = false })
-    }
-    songToEdit?.let { song ->
-        SongEditSheet(metadata = song, onDismiss = { songToEdit = null })
     }
     songForVideo?.let { song ->
         VideoPickerSheet(

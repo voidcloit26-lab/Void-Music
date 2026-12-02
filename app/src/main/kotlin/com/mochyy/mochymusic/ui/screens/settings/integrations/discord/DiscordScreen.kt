@@ -5,9 +5,6 @@ package com.mochyy.mochymusic.ui.screens.settings.integrations.discord
 import android.content.Context
 import android.content.Intent
 import android.widget.Toast
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.PickVisualMediaRequest
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -42,7 +39,6 @@ import androidx.navigation.NavController
 import com.mochyy.mochymusic.R
 import com.mochyy.mochymusic.discord.DiscordLogin
 import com.mochyy.mochymusic.discord.NativePresenceMapper
-import com.mochyy.mochymusic.discord.PresenceActivity
 import com.mochyy.mochymusic.discord.NowPlaying
 import com.mochyy.mochymusic.discord.PresenceConnection
 import com.mochyy.mochymusic.discord.PresenceImage
@@ -176,18 +172,8 @@ fun DiscordScreen(
             )
             Spacer(Modifier.height(12.dp))
             DiscordNoticeCard("Profile linking uses Discord's official authorization page; no password or token is entered in VOID Music. For verified VOID accounts, only profile display details are saved privately on this device; unlink to remove them. No OAuth tokens are saved. Unsupported animated artwork uses a public still image or the VOID logo.")
-            if (nativeIncluded) DiscordNoticeCard("Native activity images: music and artist covers are supported when public artwork sharing is enabled. Canvas and rotating options use still images. Custom phone pictures and playback badges cannot be published by this build. The preview shows the requested native assets, not guaranteed Discord rendering.")
-            CustomizeSection(
-                settings = settings,
-                edit = viewModel::edit,
-                onPickCustom = { large, picked ->
-                    scope.launch {
-                        if (!viewModel.pickCustomPicture(large, picked)) {
-                            Toast.makeText(context, context.getString(R.string.discord_custom_failed), Toast.LENGTH_LONG).show()
-                        }
-                    }
-                },
-            )
+            if (nativeIncluded) DiscordNoticeCard("Only public still artwork and the VOID Music logo are available for native activity. Animated covers, rotating images, playback badges and phone-picture uploads are unavailable. Previously selected unsupported images fall back to a supported option; saved pictures are kept on this device.")
+            CustomizeSection(settings = settings, edit = viewModel::edit)
         }
     }
 }
@@ -266,18 +252,9 @@ private fun LoginNote(text: String, modifier: Modifier = Modifier) {
 private fun CustomizeSection(
     settings: PresenceSettings,
     edit: (PresenceSettings.() -> PresenceSettings) -> Unit,
-    // a picture picked for the big (true) or small slot's "your own picture"
-    onPickCustom: (large: Boolean, picked: android.net.Uri) -> Unit,
 ) {
     val context = LocalContext.current
     val gap = Modifier.height(12.dp)
-    val pickSmall = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { picked ->
-        if (picked != null) onPickCustom(false, picked)
-    }
-    val pickLarge = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { picked ->
-        if (picked != null) onPickCustom(true, picked)
-    }
-    val imagesOnly = PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
 
     DiscordSectionTitle(stringResource(R.string.discord_section_customize))
     DiscordPlaceholderCard()
@@ -337,33 +314,14 @@ private fun CustomizeSection(
         title = stringResource(R.string.discord_small_image_source),
         selected = settings.smallImage,
         options = PresenceImage.ForSmall,
-        // "your own picture" with none picked yet opens the picker first, and only switches once one is chosen
-        onSelect = { image ->
-            if (image == PresenceImage.CUSTOM && settings.smallCustomImage.isBlank()) pickSmall.launch(imagesOnly)
-            else edit { copy(smallImage = image) }
-        },
-        spin = settings.spin,
-        onSpinChange = { spin -> edit { copy(spinSeconds = spin.secondsPerTurn, spinFps = spin.fps) } },
-        customPicture = settings.smallCustomImage,
-        onPickCustom = { pickSmall.launch(imagesOnly) },
-        canvasFps = settings.canvasFps,
-        canvasSize = settings.canvasSize,
-        onCanvasChange = { fps, size -> edit { copy(canvasFps = fps, canvasSize = size) } },
+        onSelect = { image -> edit { copy(smallImage = image) } },
     )
     Spacer(gap)
     DiscordImageSourceCard(
         title = stringResource(R.string.discord_big_image_source),
         selected = settings.largeImage,
         options = PresenceImage.ForLarge,
-        onSelect = { image ->
-            if (image == PresenceImage.CUSTOM && settings.largeCustomImage.isBlank()) pickLarge.launch(imagesOnly)
-            else edit { copy(largeImage = image) }
-        },
-        customPicture = settings.largeCustomImage,
-        onPickCustom = { pickLarge.launch(imagesOnly) },
-        canvasFps = settings.canvasFps,
-        canvasSize = settings.canvasSize,
-        onCanvasChange = { fps, size -> edit { copy(canvasFps = fps, canvasSize = size) } },
+        onSelect = { image -> edit { copy(largeImage = image) } },
     )
 
     DiscordSectionTitle(stringResource(R.string.discord_section_buttons))

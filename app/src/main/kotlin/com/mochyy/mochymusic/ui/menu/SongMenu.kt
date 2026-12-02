@@ -90,7 +90,6 @@ import com.mochyy.mochymusic.ui.component.SheetHeaderGap
 import com.mochyy.mochymusic.ui.component.SheetHeader
 import com.mochyy.mochymusic.ui.component.SheetHeaderButton
 import com.mochyy.mochymusic.ui.component.SongListItem
-import com.mochyy.mochymusic.ui.menu.songedit.SongEditSheet
 import com.mochyy.mochymusic.utils.listItemShape
 import com.mochyy.mochymusic.ui.utils.ShowMediaInfo
 import com.mochyy.mochymusic.viewmodels.CachePlaylistViewModel
@@ -149,15 +148,6 @@ fun SongMenu(
             }
             value = sorted
         }
-    }
-
-    var showEditDialog by rememberSaveable {
-        mutableStateOf(false)
-    }
-
-    // the full song edit sheet: cover, name, lyrics, offset, speed, eq, artists, album and its video
-    if (showEditDialog) {
-        SongEditSheet(metadata = song.toMediaMetadata(), onDismiss = { showEditDialog = false })
     }
 
     var showChoosePlaylistDialog by rememberSaveable {
@@ -400,16 +390,6 @@ fun SongMenu(
         item {
             Material3MenuGroup(
                 items = listOf(
-                    Material3MenuItemData(
-                        title = { Text(text = stringResource(R.string.edit)) },
-                        icon = {
-                            Icon(
-                                painter = painterResource(R.drawable.edit),
-                                contentDescription = null,
-                            )
-                        },
-                        onClick = { showEditDialog = true }
-                    ),
                     Material3MenuItemData(
                         title = { Text(text = stringResource(R.string.play)) },
                         icon = {

@@ -104,6 +104,7 @@ fun PlayerProgressSlider(
         com.mochyy.mochymusic.constants.PlayerEndTimestamp.END_TIME,
     )
     val progressFlow = playerConnection.uiState.progressState
+    val trackInfo by playerConnection.uiState.trackInfo.collectAsState()
     // only the bar and the time texts read the position, so a tick redraws them and not the whole slider
     val progress = remember { mutableStateOf(progressFlow.value) }
     var sliderPosition by remember { mutableStateOf<Long?>(null) }
@@ -117,7 +118,13 @@ fun PlayerProgressSlider(
         val start = Snapshot.withoutReadObservation { sliderPosition ?: pendingSeek ?: progress.value.position }
         SliderState(valueRange = 0f..rangeEnd).also { it.value = start.toFloat() }
     }
-    LaunchedEffect(active, sliderState) {
+    LaunchedEffect(playerConnection, trackInfo.mediaId) {
+        // Never carry a seek/scrub from the previous track into a new song.
+        sliderPosition = null
+        pendingSeek = null
+        sliderState.value = progressFlow.value.position.toFloat()
+    }
+    LaunchedEffect(active, sliderState, progressFlow) {
         if (!active) return@LaunchedEffect
         progressFlow.collect { latest ->
             progress.value = latest
@@ -126,10 +133,11 @@ fun PlayerProgressSlider(
         }
     }
     // a seek the player never confirms (a failed stream, a song change) stops holding the bar after a moment
-    LaunchedEffect(pendingSeek) {
+    LaunchedEffect(pendingSeek, sliderState) {
         if (pendingSeek == null) return@LaunchedEffect
         delay(SeekGiveUpMs)
         pendingSeek = null
+        if (sliderPosition == null) sliderState.value = progress.value.position.toFloat()
     }
     sliderState.onValueChange = { raw ->
         val position = raw.toLong()
