@@ -12,11 +12,8 @@ internal class GuardianReleasePolicyClient(
 ) {
     data class Verified(val payload: ByteArray, val signature: ByteArray,
         val serverEpoch: Long, val requestStartMs: Long, val decision: String) {
-        fun trustedNow(): Long {
-            val elapsed = SystemClock.elapsedRealtime() - requestStartMs
-            require(elapsed in 0L..120_000L) { "Release policy check expired; refresh first" }
-            return Math.addExact(serverEpoch, (elapsed + 999L) / 1000L)
-        }
+        fun trustedNow(): Long =
+            ReleaseCheckClock.trustedNow(serverEpoch, requestStartMs, SystemClock.elapsedRealtime())
     }
 
     private fun decode(text: String, max: Int): ByteArray {

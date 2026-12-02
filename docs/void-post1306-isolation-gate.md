@@ -14,3 +14,9 @@ Current protected Android builds deliberately allow only the verified owner of t
 ## Current patch
 
 Automatic sync now captures a generation ticket before queued startup and authorization work, rejects stale consent before preparing or publishing a baseline, and clears explicit opt-out consent under the same lock as baseline publication. A Clerk-enabled JVM regression covers stale enable/resume, disabling in-flight preparation, explicit re-enable, duplicate enable, and clearing consent. The coordinator was compiled and exercised with local Kotlin/JVM and minimal API-type stubs (six scenarios passed); Android runtime integration and the Gradle test source set still require the consolidated compilation. No claim of full account isolation or completed public privacy review.
+
+## Subsequent source hardening
+
+- Revalidate pending namespace selections against the persisted verified legacy owner and the entire derived layout, not account ID alone. A first claim must be persisted before opening data. Invalid IDs are also rejected by direct construction and copy. This is a pure contract, not active account switching.
+- Recompute trusted monotonic release time after APK archive verification and at the installer boundary. Expired policy checks fail closed; revalidate the persisted release floor after hashing. System installation remains user-approved and the stable update flag remains disabled.
+- Local Kotlin/JVM smoke harness: 11 scenarios passed for the exact namespace and clock source blobs; Android integration and committed JUnit tests are pending the consolidated compilation. No new APK or database mutation.

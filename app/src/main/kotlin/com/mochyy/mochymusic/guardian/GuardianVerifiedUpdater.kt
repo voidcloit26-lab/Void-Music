@@ -136,11 +136,11 @@ internal class GuardianVerifiedUpdater(
     /** Revalidate immediately before launching the system installer.
      * Android still requires the user's approval; no silent installation.
      */
-    suspend fun install(payload: ByteArray, signature: ByteArray, trustedNow: Long,
+    suspend fun install(payload: ByteArray, signature: ByteArray, trustedNow: () -> Long,
                         previous: SignedGuardianPolicy.Release?, isCurrent: () -> Boolean): Boolean {
-        val uri = withContext(Dispatchers.IO) {
+        val (uri, expiry) = withContext(Dispatchers.IO) {
             check(isCurrent()) { "Update session changed" }
-            val release = policy(payload, signature, trustedNow, previous)
+            val release = policy(payload, signature, trustedNow(), previous)
             val file = target(release)
             val job = currentCoroutineContext()
             file.inputStream().use { input ->
@@ -154,11 +154,18 @@ internal class GuardianVerifiedUpdater(
             }
             verifyArchive(file, release)
             check(isCurrent()) { "Update session changed" }
-            FileProvider.getUriForFile(app, app.packageName + ".GuardianUpdateProvider", file)
+            // Archive hashing and signature inspection can consume the remaining
+            // policy window. Recheck trusted time and the durable release floor.
+            check(policy(payload, signature, trustedNow(), previous) == release)
+            FileProvider.getUriForFile(app, app.packageName + ".GuardianUpdateProvider", file) to release.expiresAt
         }
         return withContext(Dispatchers.Main) {
             check(isCurrent()) { "Update session changed" }
             if (Build.VERSION.SDK_INT >= 26 && !app.packageManager.canRequestPackageInstalls()) return@withContext false
+            // No network or disk work here. Reject a stale policy even if dispatch
+            // to the main thread was delayed after the archive was verified.
+            ReleaseCheckClock.requireUnexpired(expiry, trustedNow())
+            check(isCurrent()) { "Update session changed" }
             app.startActivity(Intent(Intent.ACTION_VIEW).apply {
                 setDataAndType(uri, "application/vnd.android.package-archive")
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)

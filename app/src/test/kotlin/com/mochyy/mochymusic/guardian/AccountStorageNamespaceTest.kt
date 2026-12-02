@@ -44,8 +44,29 @@ class AccountStorageNamespaceTest {
 
     @Test fun selectionDoesNotAuthorizeDifferentAccount() {
         val selected = AccountStorageNamespace.select(second, owner)
-        assertTrue(AccountStorageNamespace.matchesAuthenticatedSelection(selected, second))
-        assertFalse(AccountStorageNamespace.matchesAuthenticatedSelection(selected, owner))
-        assertFalse(AccountStorageNamespace.matchesAuthenticatedSelection(selected, "../escape"))
+        assertTrue(AccountStorageNamespace.matchesAuthenticatedSelection(selected, second, owner))
+        assertFalse(AccountStorageNamespace.matchesAuthenticatedSelection(selected, owner, owner))
+        assertFalse(AccountStorageNamespace.matchesAuthenticatedSelection(selected, "../escape", owner))
+    }
+    @Test fun persistedOwnerAndEntireLayoutMustMatch() {
+        val selected = AccountStorageNamespace.select(second, owner)
+        assertFalse(AccountStorageNamespace.matchesAuthenticatedSelection(selected.copy(legacy = true), second, owner))
+        assertFalse(AccountStorageNamespace.matchesAuthenticatedSelection(selected, second, null))
+        assertFalse(AccountStorageNamespace.matchesAuthenticatedSelection(selected, second, "corrupt"))
+        assertFalse(AccountStorageNamespace.matchesAuthenticatedSelection(selected, second, second))
+        assertFalse(AccountStorageNamespace.matchesAuthenticatedSelection(
+            AccountStorageNamespace.select(owner, owner).copy(legacy = false), owner, owner))
+    }
+
+    @Test fun firstClaimMustBePersistedBeforeUse() {
+        val selected = AccountStorageNamespace.select(owner, null, true)
+        assertFalse(AccountStorageNamespace.matchesAuthenticatedSelection(selected, owner, null))
+        assertTrue(AccountStorageNamespace.matchesAuthenticatedSelection(selected, owner, owner))
+    }
+
+    @Test fun directConstructionAndCopyValidateAccount() {
+        val selected = AccountStorageNamespace.select(second, owner)
+        assertTrue(runCatching { selected.copy(account = "../escape") }.isFailure)
+        assertTrue(runCatching { AccountStorageNamespace.Layout("../escape", false) }.isFailure)
     }
 }

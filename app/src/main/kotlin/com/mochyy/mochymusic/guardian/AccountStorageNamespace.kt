@@ -10,6 +10,7 @@ internal object AccountStorageNamespace {
     private val id = Regex("[a-f0-9]{32}")
 
     data class Layout internal constructor(val account: String, val legacy: Boolean) {
+        init { require(id.matches(account)) }
         val databaseName: String get() = if (legacy) "mochy.db" else "void_${account}.db"
         val settingsName: String get() = if (legacy) "settings" else "void_${account}_settings"
         val filesRoot: String? get() = if (legacy) null else "void_accounts/$account"
@@ -32,8 +33,9 @@ internal object AccountStorageNamespace {
         return Layout(verifiedAccount, legacyOwner == verifiedAccount)
     }
 
-    /** A pending selection is not authorization. After a restart, actual proof
-     * must identify the account selected before opening its library or credentials. */
-    fun matchesAuthenticatedSelection(layout: Layout, verifiedAccount: String): Boolean =
-        id.matches(verifiedAccount) && layout.account == verifiedAccount
+    /** A pending selection is not authorization. Recompute the entire layout from
+     * the verified account and persisted owner, including the legacy flag. A first
+     * claim must be persisted and read back before any library is opened. */
+    fun matchesAuthenticatedSelection(layout: Layout, verifiedAccount: String, legacyOwner: String?): Boolean =
+        legacyOwner != null && runCatching { select(verifiedAccount, legacyOwner) == layout }.getOrDefault(false)
 }

@@ -120,6 +120,6 @@ internal object GuardianStableUpdate {
         check(finalRelease == release)
         val current = ClerkQaBridge.currentSession()
         check(current.subject == initial.subject && current.sessionId == initial.sessionId)
-        return updater.install(after.payload, after.signature, after.trustedNow(), null, isCurrent)
+        return updater.install(after.payload, after.signature, after::trustedNow, null, isCurrent)
     }
 }
