@@ -11,6 +11,7 @@ from cryptography.hazmat.primitives.asymmetric import ec
 
 PACKAGE = "online.voidbot.music"
 MAX_TTL = 7 * 24 * 60 * 60
+MAX_EPOCH = 253402300799
 MAX_APK_BYTES = 500 * 1024 * 1024
 
 @dataclass(frozen=True)
@@ -28,7 +29,7 @@ class ReleasePolicy:
     channel: str = "stable"
 
     def validate(self, now):
-        if type(now) is not int or now <= 0:
+        if type(now) is not int or not 1 <= now <= MAX_EPOCH:
             raise ValueError("invalid verification time")
         if any(type(value) is not str for value in (self.version_name, self.apk_sha256,
                 self.signer_sha256, self.package, self.channel)):
@@ -50,7 +51,8 @@ class ReleasePolicy:
         if not 0 < self.apk_bytes <= MAX_APK_BYTES:
             raise ValueError("invalid APK size")
         if not (0 < self.issued_at <= now + 300 and
-                now < self.expires_at <= self.issued_at + MAX_TTL):
+                now < self.expires_at <= min(MAX_EPOCH, self.issued_at + MAX_TTL) and
+                self.issued_at < self.expires_at):
             raise ValueError("expired or invalid policy lifetime")
         return self
 

@@ -77,6 +77,21 @@ class ReleasePolicyTests(unittest.TestCase):
             with self.subTest(now=now), self.assertRaises(ValueError):
                 self.policy.validate(now)
 
+    def test_epoch_bounds_match_android(self):
+        from guardian.release_policy import MAX_EPOCH
+        for issued, expires, now in (
+            (MAX_EPOCH + 1, MAX_EPOCH + 2, MAX_EPOCH),
+            (MAX_EPOCH - 1, MAX_EPOCH + 1, MAX_EPOCH - 1),
+            (self.now + 300, self.now + 1, self.now),
+            (self.now + 1, self.now + 1, self.now),
+        ):
+            with self.subTest(issued=issued, expires=expires, now=now), self.assertRaises(ValueError):
+                replace(self.policy, issued_at=issued, expires_at=expires).validate(now)
+        with self.assertRaises(ValueError):
+            self.policy.validate(MAX_EPOCH + 1)
+        self.assertEqual(replace(self.policy, issued_at=MAX_EPOCH - 2, expires_at=MAX_EPOCH)
+                         .validate(MAX_EPOCH - 1).expires_at, MAX_EPOCH)
+
     def test_invalid_prior_policy_state(self):
         for prior in ({}, "stale", 3):
             with self.subTest(prior=prior), self.assertRaises(ValueError):

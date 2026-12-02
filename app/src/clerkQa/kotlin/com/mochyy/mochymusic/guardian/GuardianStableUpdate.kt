@@ -11,6 +11,7 @@ import android.util.Base64
 import com.mochyy.mochymusic.BuildConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.Mutex
 import java.security.KeyFactory
 import java.security.MessageDigest
 import java.security.spec.X509EncodedKeySpec
@@ -20,6 +21,8 @@ import java.security.spec.X509EncodedKeySpec
  */
 internal object GuardianStableUpdate {
     val enabled: Boolean get() = BuildConfig.VOID_STABLE_UPDATE_ENABLED
+    // Process-wide: multiple account screens must not download or launch competing installers.
+    private val installationLock = Mutex()
 
     data class Check(val release: SignedGuardianPolicy.Release, val installed: Long) {
         val decision: String get() = release.decision(installed)
@@ -68,6 +71,15 @@ internal object GuardianStableUpdate {
     }
 
     suspend fun downloadAndInstall(context: Context, client: GuardianAccountClient, expected: Check): Boolean {
+        check(installationLock.tryLock()) { "An update is already in progress" }
+        try {
+            return downloadAndInstallOnce(context, client, expected)
+        } finally {
+            installationLock.unlock()
+        }
+    }
+
+    private suspend fun downloadAndInstallOnce(context: Context, client: GuardianAccountClient, expected: Check): Boolean {
         check(enabled && expected.decision in setOf("available", "required"))
         val app = context.applicationContext
         val initial = ClerkQaBridge.currentSession()
