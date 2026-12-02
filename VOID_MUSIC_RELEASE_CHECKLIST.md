@@ -20,7 +20,7 @@ Build source `3b91e8528de1458f602ef117223abe50a27aa97b`; signed builder revision
 - [x] Build 1306: run V5/V6 cleanup and archival fixtures against disposable PostgreSQL; require preserved history, bounded batches, retention, replay rejection and restricted roles
 - [ ] Confirm authenticated history reads from both archive-aware staging services; verify scheduled maintenance previews before any cleanup activation. Automatic deletion remains disabled.
 - [ ] Confirm playlist, favourites, history, downloads, seek, queue, background playback, provider error handling and Discord presence on device
-- [ ] Test a second account against an existing library; until all storage consumers are isolated, continue to deny cross-account library access
+- [ ] Verify a different account cannot register on a claimed installation or open the existing owner's library; original-account recovery and re-login must remain available
 - [ ] Test modified/re-signed clients, unauthorized API access, replay, expired credentials and account-bound proofs against staging only
 - [ ] Verify regional catalogs, provider terms, content rights and third-party SDK permissions; don't enable payment or public distribution while unresolved
 
@@ -29,7 +29,7 @@ Build source `3b91e8528de1458f602ef117223abe50a27aa97b`; signed builder revision
 - [ ] Confirm legal and licensing review, including GPL corresponding source, build instructions, attribution, notices and native SDK redistribution compatibility
 - [ ] Confirm actual data retention and privacy practices before finalizing user notices
 - [ ] Complete remote device attestation design and tests if required by the service threat model; local signer checks alone do not prove an unmodified client
-- [ ] Complete safe account isolation and migration before enabling account switching
+- [x] Release scope: one registered account per installation/device, with no account-switching feature. The maintainer explicitly excluded secondary local accounts on 2026-12-02.
 - [ ] Specify and independently review the payment provider/network, reconciliation, expiry and refund process; keep payment disabled until authorized and tested
 - [ ] Obtain explicit production release approval after physical-device QA
 - [ ] Package only the verified final APK, checksum, installation instructions and required license/source materials; exclude internal reports, mapping files, secrets, signing keys and unauthorized SDK files
@@ -37,3 +37,7 @@ Build source `3b91e8528de1458f602ef117223abe50a27aa97b`; signed builder revision
 The consolidated workflow expects 236 Guardian, 313 Android and 60 security tests, plus migration, lint, vulnerability and artifact checks. These counts were satisfied by build 1306; subsequent source changes require a new consolidated QA run. Do not treat the verified APK as containing post-1306 changes. Use only the consolidated signed QA workflow when ready; do not spend credits on redundant report-only builds.
 
 Do not label a staging APK as final or publish it to users merely because compilation succeeds. A failed or unexecuted gate is not a pass.
+
+## Current scope — approved December 2, 2026
+
+Single-account operation is the release requirement. Secondary enrollment and multi-account storage routing are excluded, not pending release prerequisites. Keep the original owner marker, device proof, recovery, signed lease and fail-closed authorization. The next private candidate must pass the post-1306 report gate (at least 345 Android tests, 36 mandatory methods), 241 Guardian, 60 security, 8 scheduler and 8 report-fixture tests plus the existing migration, lint, signing and artifact gates. These counts are requirements, not executed results. Private candidate is not public release clearance.

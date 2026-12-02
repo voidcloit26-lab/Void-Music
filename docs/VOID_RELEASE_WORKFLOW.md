@@ -194,3 +194,7 @@ Latest source checkpoint before this checklist update: 8078b4831b08872f602d99240
 
 ## Current handoff
 Verified V4: ba1869b0cd92d31a38c3b7fda17931f26a82486e on qa/void-v4-verified-20261129; original V4 branch and builder remain unchanged. Candidate branch feat/void-v4-release-candidate-20261129 contains later update, vault, namespace and production-client configuration source. Latest implementation checkpoint 5e144082bc23690081b213a3060ac53c10375356. No live migration, production deployment, final APK or device acceptance yet. Full multi-account integration remains open; single-owner gate retained.
+
+## Superseding release scope — December 2, 2026
+
+The maintainer approved one account per device. All earlier tasks for secondary enrollment, namespace routing, process-switching and two-account switching are removed from current release scope. They are not a reason to delay the single-owner private QA candidate. Preserve the single-owner guard and test denial of mismatched accounts, same-owner re-login, recovery and upgrade without data loss. Historical checklists above are retained as history. Current required Android count is at least 345, including 36 mandatory methods. No production migration, cleanup apply, payment or public distribution without verification and approval.

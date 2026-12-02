@@ -27,5 +27,14 @@ class LocalLibraryBindingTest {
         assertFalse(LocalLibraryBinding.canUse(LocalLibraryBinding.Status.UNAVAILABLE, false))
         assertFalse(LocalLibraryBinding.canUse(LocalLibraryBinding.Status.UNAVAILABLE, true))
         assertTrue(runCatching { LocalLibraryBinding.status(owner, "invalid") }.isFailure)
+        assertTrue(LocalLibraryBinding.canRegisterNew(null))
+        for (stored in listOf(owner, other, "", "damaged")) assertFalse(LocalLibraryBinding.canRegisterNew(stored))
+        for (action in listOf("register", "register_owner", "register_with_code")) {
+            assertFalse(LocalLibraryBinding.permitsRequest(action) { false })
+            assertTrue(LocalLibraryBinding.permitsRequest(action) { true })
+        }
+        for (action in listOf("recover", "redeem_activation", "status", "lease", "identity_role", "cloud_read")) {
+            assertTrue(LocalLibraryBinding.permitsRequest(action) { error("Must not check registration for existing account operations") })
+        }
     }
 }

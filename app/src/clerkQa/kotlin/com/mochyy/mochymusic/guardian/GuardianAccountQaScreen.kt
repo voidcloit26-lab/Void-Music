@@ -118,7 +118,7 @@ internal fun GuardianAccountQaScreen(client: GuardianAccountClient, lease: Guard
                         GuardianV2Runtime.clear(context.applicationContext)
                 }
                 error = when (e.status) {
-                    401 -> "Your session or verified email could not be confirmed. Refresh first; switch accounts only if the problem persists. (G401)"
+                    401 -> "Your session or verified email could not be confirmed. Refresh first; sign back in to your original account if the problem persists. (G401)"
                     403 -> "Access was not verified. Check the account or recovery code."
                     400 -> "Account request is incompatible. Refresh or contact VOID support."
                     409 -> "The account state changed. Refresh before retrying."
@@ -198,13 +198,14 @@ internal fun GuardianAccountQaScreen(client: GuardianAccountClient, lease: Guard
         recognizedOwner = identity.optString("role") == "owner"
         onboarding = identity.optString("onboarding")
         activationAvailable = identity.optBoolean("activation_available", true)
-        if (onboarding == "owner_setup" && recognizedOwner) {
+        if (onboarding == "owner_setup" && recognizedOwner &&
+            (!GuardianGate.v2Enforced || GuardianLocalLibraryOwner.canRegisterNew(context))) {
             // Server-recognized, verified owner only. Do not bypass recovery or local library consent.
             val created = client.request("register_owner", emptyMap())
             newRecovery = created.getString("recovery")
             onboarding = "linked"
             refresh()
-        } else if (onboarding in setOf("activation_required", "recovery_required", "device_conflict", "configuration_required")) {
+        } else if (onboarding in setOf("activation_required", "recovery_required", "device_conflict", "configuration_required", "owner_setup")) {
             result = null
             lease.clear()
             leaseVerified = false
@@ -530,7 +531,10 @@ internal fun GuardianAccountQaScreen(client: GuardianAccountClient, lease: Guard
             } else if (onboarding == "device_conflict") {
                 Text("This device is registered to a different account. Sign in to the original account or contact VOID support.")
             } else {
-                if (recognizedOwner && onboarding != "recovery_required") {
+                val newAccountAllowed = !GuardianGate.v2Enforced || GuardianLocalLibraryOwner.canRegisterNew(context)
+                if (!newAccountAllowed && onboarding != "recovery_required" && onboarding.isNotEmpty()) {
+                    Text("This installation already belongs to an account. Sign in to the original account or contact VOID support. Existing music and activation codes are preserved.")
+                } else if (recognizedOwner && onboarding != "recovery_required") {
                     Text("Your verified owner account includes lifetime access. No activation key is required.")
                     Button(onClick = {
                         run {

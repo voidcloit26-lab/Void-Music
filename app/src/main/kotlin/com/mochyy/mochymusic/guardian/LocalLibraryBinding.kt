@@ -16,4 +16,9 @@ internal object LocalLibraryBinding {
     }
     fun canUse(status: Status, confirmed: Boolean): Boolean =
         status == Status.MATCH || (status == Status.UNCLAIMED && confirmed)
+
+    fun canRegisterNew(stored: String?): Boolean = stored == null
+
+    fun permitsRequest(action: String, canRegister: () -> Boolean): Boolean =
+        action !in setOf("register", "register_owner", "register_with_code") || canRegister()
 }

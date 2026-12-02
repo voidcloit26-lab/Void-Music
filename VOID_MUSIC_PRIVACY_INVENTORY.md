@@ -31,3 +31,7 @@ The development branch now records a 32-character internal owner account ID and 
 ## Protected third-party backup separation (development only)
 
 Legacy Dropbox, OneDrive and WebDAV credentials and pending OAuth records are retained locally, but the protected build will no longer open them or offer provider sign-in/listing/upload/restore. It cancels the old scheduled backup work when invoked. This is not credential deletion, remote token revocation or a promise that historic provider-side data is erased. Separate opt-in VOID Account synchronization is unaffected. Review retention and explicit owner-authorized erasure before public distribution.
+
+## Approved single-account scope — 2026-12-02
+
+Secondary enrollment is excluded. The development-only extra hashed subject identity record described above is no longer written or read by the application runtime; no migration or deletion of an existing record is performed. The original internal-account ownership marker remains necessary. New account registration is denied on a claimed or unreadable installation. Original-account recovery, renewals and remote account operations retain their existing authorization requirements. No multi-account release work is required.

@@ -189,11 +189,13 @@ internal fun ClerkGuardianQaHost(origin: String, gateEntry: Boolean = false) {
         val sid = activeSession?.id
         if (subject != null && sid != null) {
             key(subject, sid) {
-                val client = remember(origin, subject, sid) {
-                    GuardianAccountClient(origin, session = { ClerkQaBridge.currentSession() },
-                        expectedSubject = subject, expectedSessionId = sid)
-                }
                 val context = LocalContext.current
+                val appContext = context.applicationContext
+                val client = remember(origin, subject, sid, appContext) {
+                    GuardianAccountClient(origin, session = { ClerkQaBridge.currentSession() },
+                        expectedSubject = subject, expectedSessionId = sid,
+                        canRegisterNew = { !GuardianGate.v2Enforced || GuardianLocalLibraryOwner.canRegisterNew(appContext) })
+                }
                 // The returning-user path runs before the account screen can
                 // allocate network challenges or render membership status.
                 var checkedSavedAccess by remember(client, gateEntry) {

@@ -23,6 +23,7 @@ internal class GuardianAccountClient(
     private val expectedSessionId: String? = null,
     // Optional only for future verified account selection; current callers use the legacy key.
     private val deviceScope: AccountDeviceIdentity? = null,
+    private val canRegisterNew: (() -> Boolean)? = null,
 ) {
     // Never log or persist instances of Session or responses containing recovery codes.
     class Session(val token: String, val subject: String, val sessionId: String)
@@ -54,6 +55,7 @@ internal class GuardianAccountClient(
                 require(auth.token.length in 1..8192 && Regex("[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+").matches(auth.token))
                 require(Regex("user_[A-Za-z0-9]{1,120}").matches(auth.subject))
                 require(Regex("sess_[A-Za-z0-9]{1,120}").matches(auth.sessionId))
+                check(LocalLibraryBinding.permitsRequest(action) { canRegisterNew?.invoke() != false }) { "This installation already belongs to an account" }
                 deviceScope?.requireAction(action)
                 val key = DeviceEntitlement.encodedPublicKey(deviceScope)
                 val canonical = AccountProofV2.canonicalBody(action, snapshot)
@@ -73,6 +75,7 @@ internal class GuardianAccountClient(
                 // No automatic retry of a mutation: a lost response may have
                 // committed the operation. Refresh state before retrying.
                 currentCoroutineContext().ensureActive()
+                check(LocalLibraryBinding.permitsRequest(action) { canRegisterNew?.invoke() != false }) { "This installation already belongs to an account" }
                 val response = post("/v2/execute", refreshed.token, execution)
                 currentCoroutineContext().ensureActive()
                 val after = checkedSession()
