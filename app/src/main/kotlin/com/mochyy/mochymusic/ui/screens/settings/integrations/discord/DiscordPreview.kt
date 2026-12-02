@@ -239,7 +239,19 @@ internal fun DiscordActivityPreview(
             value = System.currentTimeMillis()
         }
     }
-    val activity = remember(track, settings, now) { PresenceActivity.build(track, settings, now) }
+    val activity = remember(track, settings, now) {
+        val requested = PresenceActivity.build(track, settings, now)
+        if (com.mochyy.mochymusic.discord.NativePresenceBridge.included) {
+            val native = com.mochyy.mochymusic.discord.NativePresenceMapper.mapTrack(track, settings, now)
+            requested.copy(
+                largeImage = PresencePicture.Web(native.largeAsset),
+                smallImage = native.smallAsset?.let { PresencePicture.Web(it) },
+                largeText = native.largeText,
+                smallText = native.smallText,
+                buttons = native.buttons,
+            )
+        } else requested
+    }
 
     Column(
         modifier =

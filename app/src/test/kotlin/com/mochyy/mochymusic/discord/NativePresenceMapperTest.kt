@@ -65,6 +65,25 @@ class NativePresenceMapperTest {
         assertEquals(NativePresenceMapper.Logo, NativePresenceMapper.map(track.copy(largeImage = PresencePicture.Local("content://media/1")), true).largeAsset)
     }
 
+    @Test fun nativeTrackFallbackUsesOnlySafePublicCovers() {
+        val song = NowPlaying.sample(1700000000000L).copy(
+            mediaId = "abcdefghijk", isYouTube = true,
+            artworkUrl = "https://i.ytimg.com/vi/abcdefghijk/hqdefault.jpg?token=private"
+        )
+        val fallback = "https://i.ytimg.com/vi/abcdefghijk/hqdefault.jpg"
+        assertEquals(fallback, NativePresenceMapper.safeTrackCover(song))
+        assertNull(NativePresenceMapper.safeTrackCover(song.copy(isYouTube = false)))
+        assertNull(NativePresenceMapper.safeTrackCover(song.copy(mediaId = "../bad")))
+        assertEquals(cover, NativePresenceMapper.safeTrackCover(song.copy(artworkUrl = cover)))
+        val settings = PresenceSettings(sharePublicArtwork = true)
+        assertEquals(fallback, NativePresenceMapper.mapTrack(song, settings, 1700000000000L).largeAsset)
+        assertEquals(fallback, NativePresenceMapper.mapTrack(song, settings.copy(largeImage = PresenceImage.SPOTIFY_CANVAS), 1700000000000L).largeAsset)
+        assertEquals(fallback, NativePresenceMapper.mapTrack(song, settings.copy(largeImage = PresenceImage.APPLE_COVER), 1700000000000L).largeAsset)
+        assertEquals(NativePresenceMapper.Logo, NativePresenceMapper.mapTrack(song, settings.copy(sharePublicArtwork = false), 1700000000000L).largeAsset)
+        assertEquals(NativePresenceMapper.Logo, NativePresenceMapper.mapTrack(song, settings.copy(largeImage = PresenceImage.CUSTOM, largeCustomImage = "file:///private/photo.jpg"), 1700000000000L).largeAsset)
+        assertFalse(NativePresenceMapper.publicArtwork("https://i.ytimg.com/" + "a".repeat(300)))
+    }
+
     @Test fun pausedAndInvalidTimestampsDoNotRun() {
         val paused = NativePresenceMapper.map(track.copy(startMs = null, endMs = null), true)
         assertNull(paused.startMs)

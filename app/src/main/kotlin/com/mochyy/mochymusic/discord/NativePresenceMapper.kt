@@ -55,6 +55,35 @@ internal object NativePresenceMapper {
         )
     }
 
+    /** Use exactly the same native selection for publishing and the in-app preview. */
+    fun mapTrack(track: NowPlaying, settings: PresenceSettings, nowMs: Long): NativePresencePayload {
+        val activity = PresenceActivity.build(track, settings, nowMs)
+        fun select(source: PresenceImage, picture: PresencePicture?): PresencePicture? {
+            if (!settings.sharePublicArtwork) return picture
+            if (source !in setOf(PresenceImage.ARTWORK, PresenceImage.ARTIST,
+                    PresenceImage.SPINNING_ARTWORK, PresenceImage.SPINNING_ARTIST,
+                    PresenceImage.SPOTIFY_CANVAS, PresenceImage.APPLE_COVER, PresenceImage.CANVAS_OR_APPLE)) return picture
+            // A missing artist image or an unsupported resized/credential-bearing URL
+            // must not hide a usable public track cover. Never forward private URLs.
+            if (picture != PresencePicture.Logo && asset(picture, true) != null) return picture
+            return safeTrackCover(track)?.let { PresencePicture.Web(it) } ?: picture
+        }
+        return map(activity.copy(
+            largeImage = select(settings.largeImage, activity.largeImage),
+            smallImage = select(settings.smallImage, activity.smallImage),
+        ), settings.sharePublicArtwork)
+    }
+
+    internal fun safeTrackCover(track: NowPlaying): String? {
+        track.artworkUrl?.takeIf(::publicArtwork)?.let { return it }
+        // Construct only a standard public thumbnail from an exact YouTube video ID;
+        // do not strip query credentials from an arbitrary supplied URL.
+        if (track.isYouTube && Regex("[A-Za-z0-9_-]{11}").matches(track.mediaId)) {
+            return "https://i.ytimg.com/vi/${track.mediaId}/hqdefault.jpg"
+        }
+        return null
+    }
+
     private fun asset(picture: PresencePicture?, consent: Boolean): String? = when (picture) {
         PresencePicture.Logo -> Logo
         is PresencePicture.Web -> picture.url.takeIf { consent && publicArtwork(it) }
@@ -74,6 +103,7 @@ internal object NativePresenceMapper {
     }
 
     internal fun publicArtwork(raw: String): Boolean {
+        if (raw.length > 300 || raw.any { it.code > 127 }) return false
         val uri = https(raw) ?: return false
         return uri.rawQuery == null && uri.path.isNotBlank() &&
             (uri.host in ArtHosts || AppleHost.matches(uri.host))

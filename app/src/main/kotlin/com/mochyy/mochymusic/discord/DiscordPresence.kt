@@ -111,10 +111,7 @@ class DiscordPresence @Inject constructor(
                     delay(1_000L)
                     continue
                 }
-                val payload = NativePresenceMapper.map(
-                    PresenceActivity.build(track, config, System.currentTimeMillis()),
-                    config.sharePublicArtwork,
-                )
+                val payload = NativePresenceMapper.mapTrack(track, config, System.currentTimeMillis())
                 val status = runCatching { NativePresenceBridge.tick() }.getOrDefault(3)
                 retry.observe(now, status)
                 if (retry.due(now, !equivalent(sent, payload))) {

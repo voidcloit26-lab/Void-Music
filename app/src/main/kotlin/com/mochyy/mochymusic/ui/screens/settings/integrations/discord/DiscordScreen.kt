@@ -126,14 +126,16 @@ fun DiscordScreen(
             if (nativeIncluded) {
                 val actualTrack = playing
                 val payload = actualTrack?.let {
-                    NativePresenceMapper.map(PresenceActivity.build(it, settings, System.currentTimeMillis()), settings.sharePublicArtwork)
+                    NativePresenceMapper.mapTrack(it, settings, System.currentTimeMillis())
                 }
                 Spacer(Modifier.height(12.dp))
                 DiscordNoticeCard(when {
                     !settings.enabled -> "Enable activity sharing to publish your listening activity."
                     !settings.sharePublicArtwork -> "Public artwork is off. Enable Share public artwork to send album covers; otherwise the VOID Music logo is requested."
                     payload == null -> "Play a song to check its artwork."
+                    settings.largeImage == PresenceImage.CUSTOM -> "Your chosen phone picture stays local. Native Discord presence cannot publish that file; the VOID Music logo is requested."
                     payload.largeAsset == NativePresenceMapper.Logo -> "No supported public cover for the selected image. The VOID Music logo is requested instead."
+                    settings.largeImage.isCanvas || settings.largeImage.isRotating -> "Static public artwork is requested. Animated covers are not supported by this build."
                     else -> "Public cover selected for Discord. Discord controls whether the image appears on profiles."
                 })
                 DiscordNoticeCard("Custom activity buttons may be hidden on your own profile. Ask another Discord user to check your activity.")
@@ -174,6 +176,7 @@ fun DiscordScreen(
             )
             Spacer(Modifier.height(12.dp))
             DiscordNoticeCard("Profile linking uses Discord's official authorization page; no password or token is entered in VOID Music. For verified VOID accounts, only profile display details are saved privately on this device; unlink to remove them. No OAuth tokens are saved. Unsupported animated artwork uses a public still image or the VOID logo.")
+            if (nativeIncluded) DiscordNoticeCard("Native activity images: music and artist covers are supported when public artwork sharing is enabled. Canvas and rotating options use still images. Custom phone pictures and playback badges cannot be published by this build. The preview shows the requested native assets, not guaranteed Discord rendering.")
             CustomizeSection(
                 settings = settings,
                 edit = viewModel::edit,
