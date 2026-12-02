@@ -41,3 +41,12 @@ Do not label a staging APK as final or publish it to users merely because compil
 ## Current scope — approved December 2, 2026
 
 Single-account operation is the release requirement. Secondary enrollment and multi-account storage routing are excluded, not pending release prerequisites. Keep the original owner marker, device proof, recovery, signed lease and fail-closed authorization. The next private candidate must pass the post-1306 report gate (at least 345 Android tests, 36 mandatory methods), 241 Guardian, 60 security, 8 scheduler and 8 report-fixture tests plus the existing migration, lint, signing and artifact gates. These counts are requirements, not executed results. Private candidate is not public release clearance.
+
+## Current pre-test release decision — December 2, 2026
+- [x] Private 1307 candidate source 2c1b4fd29d04920c529b5224ccc82d975d3c5813 and builder 839bb6be5a033e71b4e2be7824352b3aaff62dcf frozen; 677 reported QA executions (possible overlap); APK independently rechecked in docs/VOID_1307_DEVICE_ACCEPTANCE.md.
+- [x] Review-only maintenance implementation, isolated destructive fixtures/rollback/replay/retention and reader tests, separate scheduler candidate and guarded activation runbook prepared. See docs/VOID_MAINTENANCE_APPLY_REVIEW.md.
+- [x] Pre-test draft disclosures, provider/SDK review and public packaging requirements prepared; not legal clearance.
+- [ ] Actual physical device and authenticated acceptance, independent overlapping database sessions, scheduled preview, both runtime archive flags and explicit staging apply approval. Keep apply disabled until these gates pass.
+- [ ] Verify all privacy request workflows and real retention, operator/contact, rights, notices and lawful SDK use. Keep payment and public distribution disabled.
+- [ ] If public production distribution is requested, provision distinct production Guardian/account/business and Clerk configuration, release keys/registry and authorized distribution variant; stable and production flags are false in 1307. A production-configured candidate would require a separately approved consolidated build and fresh acceptance, not a relabel of 1307. Do not initiate that build before the current private testing and clearance decisions. If private-only remains the goal, production release is out of scope.
+- [ ] Review later finalization source changes versus frozen APK; do not claim they were shipped. Consolidate necessary fixes only after acceptance results.
