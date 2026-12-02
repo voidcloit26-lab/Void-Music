@@ -69,6 +69,7 @@ class CloudBackupManager @Inject constructor(
 
     /** every backup in the cloud, from any phone, newest first */
     suspend fun backups(): Result<List<CloudBackupFile>> = runCatching {
+        if (com.mochyy.mochymusic.BuildConfig.VOID_GUARDIAN_V2_ENFORCED) throw CloudException(CloudProblem.Denied)
         val account = accounts.current() ?: throw CloudException(CloudProblem.SignedOut)
         cloudFor(account).list().sortedByDescending { it.modifiedAt }
     }
@@ -104,6 +105,7 @@ class CloudBackupManager @Inject constructor(
 
     /** checks a webdav server and saves it as the backup cloud; null when it worked, otherwise what went wrong */
     suspend fun connectWebDav(address: String, username: String, password: String): CloudProblem? {
+        if (com.mochyy.mochymusic.BuildConfig.VOID_GUARDIAN_V2_ENFORCED) return CloudProblem.Denied
         val url = WebDavCloud.addressOf(address) ?: return CloudProblem.BadAddress
         try {
             WebDavCloud.connect(url, username, password)
@@ -120,6 +122,8 @@ class CloudBackupManager @Inject constructor(
 
     /** signs out of the backup cloud here; the backups already up there stay */
     suspend fun disconnect() {
+        // Do not revoke or delete the installation's old provider credentials.
+        if (com.mochyy.mochymusic.BuildConfig.VOID_GUARDIAN_V2_ENFORCED) return
         forgetOldLogin()
         accounts.save(null)
     }

@@ -82,27 +82,40 @@ class CloudAccountStore @Inject constructor(
     val account: StateFlow<CloudAccount?> = _account.asStateFlow()
 
     init {
-        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
-            val found = read()
-            _account.value = found
-            syncGuard(found)
+        if (com.mochyy.mochymusic.BuildConfig.VOID_GUARDIAN_V2_ENFORCED) {
+            // Legacy provider credentials belong to the old installation, not a
+            // verified Guardian account. Leave the file intact and unopened.
             loaded.complete(Unit)
+        } else {
+            CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+                val found = read()
+                _account.value = found
+                syncGuard(found)
+                loaded.complete(Unit)
+            }
         }
     }
 
     suspend fun current(): CloudAccount? {
+        if (com.mochyy.mochymusic.BuildConfig.VOID_GUARDIAN_V2_ENFORCED) return null
         loaded.await()
         return _account.value
     }
 
     suspend fun save(account: CloudAccount?) = withContext(Dispatchers.IO) {
+        requireLegacyAccess()
         loaded.await()
         writing.withLock { write(account) }
     }
 
     suspend fun update(change: (CloudAccount) -> CloudAccount) = withContext(Dispatchers.IO) {
+        requireLegacyAccess()
         loaded.await()
         writing.withLock { _account.value?.let { write(change(it)) } }
+    }
+
+    private fun requireLegacyAccess() {
+        if (com.mochyy.mochymusic.BuildConfig.VOID_GUARDIAN_V2_ENFORCED) throw CloudException(CloudProblem.Denied)
     }
 
     private fun read(): CloudAccount? = runCatching {

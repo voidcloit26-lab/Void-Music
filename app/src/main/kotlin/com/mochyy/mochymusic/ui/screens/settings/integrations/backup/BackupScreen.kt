@@ -57,6 +57,16 @@ fun BackupScreen(
     navController: NavController,
     viewModel: CloudBackupViewModel = hiltViewModel(),
 ) {
+    if (com.mochyy.mochymusic.BuildConfig.VOID_GUARDIAN_V2_ENFORCED) {
+        SubSettingsScaffold(
+            title = stringResource(R.string.integration_backup_name),
+            onBack = { navController.navigateUp() },
+            backLabel = stringResource(R.string.integrations),
+        ) {
+            IntegrationPageSubtitle("Use VOID Account for protected library backups. Previous third-party backup credentials and files are preserved but unavailable in this build.")
+        }
+        return
+    }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val overlay = LocalZoomOutOverlayState.current

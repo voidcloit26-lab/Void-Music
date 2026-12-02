@@ -27,3 +27,7 @@ Review actual payload schemas and retention/erasure workflows; confirm operator 
 ## Additional local source change (not shipped)
 
 The development branch now records a 32-character internal owner account ID and a domain-separated SHA-256 digest of the verified Clerk subject in an app-private no-backup identity record. This is pseudonymous account-related data, not anonymous data. It excludes tokens, passwords and recovery codes; it is retained locally across sign-out to prevent ambiguous enrollment routing. New enrollment still requires verified owner evidence in the current process. Public privacy wording and erasure handling must account for this record before multi-account release. No new server payload or live data collection was activated by the source change.
+
+## Protected third-party backup separation (development only)
+
+Legacy Dropbox, OneDrive and WebDAV credentials and pending OAuth records are retained locally, but the protected build will no longer open them or offer provider sign-in/listing/upload/restore. It cancels the old scheduled backup work when invoked. This is not credential deletion, remote token revocation or a promise that historic provider-side data is erased. Separate opt-in VOID Account synchronization is unaffected. Review retention and explicit owner-authorized erasure before public distribution.

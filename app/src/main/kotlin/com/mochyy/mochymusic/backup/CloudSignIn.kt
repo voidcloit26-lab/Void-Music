@@ -42,10 +42,12 @@ class CloudSignIn @Inject constructor(
     private val _login = MutableStateFlow<CloudLogin>(CloudLogin.Idle)
     val login: StateFlow<CloudLogin> = _login.asStateFlow()
 
-    fun isConfigured(kind: CloudKind): Boolean = OAuthApp.of(kind)?.isConfigured == true
+    fun isConfigured(kind: CloudKind): Boolean =
+        !com.mochyy.mochymusic.BuildConfig.VOID_GUARDIAN_V2_ENFORCED && OAuthApp.of(kind)?.isConfigured == true
 
     /** the page to send the user to; the check value and verifier go to disk first, since android may close mochy while the browser is in front */
     suspend fun loginUri(kind: CloudKind): Uri {
+        if (com.mochyy.mochymusic.BuildConfig.VOID_GUARDIAN_V2_ENFORCED) throw CloudException(CloudProblem.Denied)
         val app = requireNotNull(OAuthApp.of(kind)) { "$kind doesn't sign in through the browser" }
         val state = Pkce.randomCode(24)
         val verifier = Pkce.randomCode(64)
@@ -58,6 +60,7 @@ class CloudSignIn @Inject constructor(
 
     /** for the login activity, which closes straight away while this carries on */
     fun handleRedirect(redirect: Uri) {
+        if (com.mochyy.mochymusic.BuildConfig.VOID_GUARDIAN_V2_ENFORCED) return
         scope.launch { finish(redirect) }
     }
 
@@ -71,6 +74,7 @@ class CloudSignIn @Inject constructor(
     }
 
     private suspend fun finish(redirect: Uri) {
+        if (com.mochyy.mochymusic.BuildConfig.VOID_GUARDIAN_V2_ENFORCED) return
         val pending = runCatching { JSONObject(pendingFile.readText()) }.getOrNull()
         pendingFile.delete()
         val app = pending?.optString("kind")?.let { name -> OAuthApp.entries.find { it.kind.name == name } }

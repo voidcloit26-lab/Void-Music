@@ -22,6 +22,12 @@ import java.util.concurrent.TimeUnit
 /** the automatic backup; workmanager runs it on the chosen schedule once there's a network, even with mochy closed */
 class CloudBackupWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
+        // An upgraded installation may still have an old scheduled backup.
+        // Stop it before reading the legacy preferences or constructing Hilt storage.
+        if (com.mochyy.mochymusic.BuildConfig.VOID_GUARDIAN_V2_ENFORCED) {
+            CloudBackupSchedule.apply(applicationContext, false, CloudBackupSchedule.DefaultEveryMinutes)
+            return Result.success()
+        }
         val prefs = applicationContext.dataStore.data.first()
         val on = prefs[CloudBackupAutoKey] ?: false
         val everyMinutes = prefs[CloudBackupEveryMinutesKey] ?: CloudBackupSchedule.DefaultEveryMinutes
@@ -58,7 +64,7 @@ object CloudBackupSchedule {
     /** on starts or moves the schedule (the next run keeps its place where it can), off stops it */
     fun apply(context: Context, on: Boolean, everyMinutes: Int) {
         val work = WorkManager.getInstance(context)
-        if (!on) {
+        if (!on || com.mochyy.mochymusic.BuildConfig.VOID_GUARDIAN_V2_ENFORCED) {
             work.cancelUniqueWork(WorkName)
             return
         }

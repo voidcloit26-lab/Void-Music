@@ -56,8 +56,8 @@ class CloudBackupViewModel @Inject constructor(
     val backups: StateFlow<CloudBackupList> = _backups.asStateFlow()
 
     init {
-        // the switch, the slider and the account all decide the schedule; a drag along the slider settles first
-        viewModelScope.launch {
+        // The protected app uses VOID Account backups, not the legacy schedule.
+        if (!com.mochyy.mochymusic.BuildConfig.VOID_GUARDIAN_V2_ENFORCED) viewModelScope.launch {
             combine(context.dataStore.data, account) { prefs, account ->
                 val on = (prefs[CloudBackupAutoKey] ?: false) && account != null
                 on to (prefs[CloudBackupEveryMinutesKey] ?: CloudBackupSchedule.DefaultEveryMinutes)
@@ -70,7 +70,9 @@ class CloudBackupViewModel @Inject constructor(
         }
     }
 
-    fun isConfigured(kind: CloudKind): Boolean = kind == CloudKind.WebDav || signIn.isConfigured(kind)
+    fun isConfigured(kind: CloudKind): Boolean =
+        !com.mochyy.mochymusic.BuildConfig.VOID_GUARDIAN_V2_ENFORCED &&
+            (kind == CloudKind.WebDav || signIn.isConfigured(kind))
 
     suspend fun loginUri(kind: CloudKind): Uri = signIn.loginUri(kind)
 
