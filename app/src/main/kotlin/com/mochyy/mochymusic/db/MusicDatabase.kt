@@ -157,35 +157,37 @@ abstract class InternalDatabase : RoomDatabase() {
         const val DB_NAME = "mochy.db"
 
         fun newInstance(context: Context): MusicDatabase =
-            MusicDatabase(
-                delegate =
-                Room
-                    .databaseBuilder(context, InternalDatabase::class.java, DB_NAME)
-                    .addMigrations(*AllMigrations)
-                    .apply {
-                        // Protected libraries must never be erased on a missing migration.
-                        if (!com.mochyy.mochymusic.BuildConfig.VOID_GUARDIAN_V2_ENFORCED) {
-                            fallbackToDestructiveMigration(dropAllTables = true)
+            MusicDatabase(open(context, com.mochyy.mochymusic.guardian.AccountDatabasePlan.existing(
+                DB_NAME, com.mochyy.mochymusic.BuildConfig.VOID_GUARDIAN_V2_ENFORCED, standalone = true)))
+
+        /** One construction path for the Hilt and standalone libraries. A verified
+         * account plan is available for future account-scoped lifecycle integration;
+         * callers must never open a secondary library before authorization. */
+        internal fun open(context: Context, plan: com.mochyy.mochymusic.guardian.AccountDatabasePlan): InternalDatabase =
+            Room.databaseBuilder(context, InternalDatabase::class.java, plan.name)
+                .addMigrations(*AllMigrations)
+                .apply {
+                    if (plan.allowDestructiveMigration && !com.mochyy.mochymusic.BuildConfig.VOID_GUARDIAN_V2_ENFORCED) {
+                        fallbackToDestructiveMigration(dropAllTables = true)
+                    }
+                }
+                .setJournalMode(RoomDatabase.JournalMode.WRITE_AHEAD_LOGGING)
+                .setTransactionExecutor(java.util.concurrent.Executors.newFixedThreadPool(plan.threads))
+                .setQueryExecutor(java.util.concurrent.Executors.newFixedThreadPool(plan.threads))
+                .addCallback(object : RoomDatabase.Callback() {
+                    override fun onOpen(db: SupportSQLiteDatabase) {
+                        super.onOpen(db)
+                        try {
+                            db.query("PRAGMA busy_timeout = 60000").close()
+                            db.query("PRAGMA cache_size = -${plan.cacheSizeKiB}").close()
+                            db.query("PRAGMA wal_autocheckpoint = 1000").close()
+                            db.query("PRAGMA synchronous = NORMAL").close()
+                        } catch (e: Exception) {
+                            Timber.tag("MusicDatabase").e(e, "Failed to set PRAGMA settings")
                         }
                     }
-                    .setJournalMode(RoomDatabase.JournalMode.WRITE_AHEAD_LOGGING)
-                    .setTransactionExecutor(java.util.concurrent.Executors.newFixedThreadPool(4))
-                    .setQueryExecutor(java.util.concurrent.Executors.newFixedThreadPool(4))
-                    .addCallback(object : RoomDatabase.Callback() {
-                        override fun onOpen(db: SupportSQLiteDatabase) {
-                            super.onOpen(db)
-                            try {
-                                db.query("PRAGMA busy_timeout = 60000").close()
-                                db.query("PRAGMA cache_size = -16000").close()
-                                db.query("PRAGMA wal_autocheckpoint = 1000").close()
-                                db.query("PRAGMA synchronous = NORMAL").close()
-                            } catch (e: Exception) {
-                                Timber.tag("MusicDatabase").e(e, "Failed to set PRAGMA settings")
-                            }
-                        }
-                    })
-                    .build(),
-            )
+                })
+                .build()
     }
 }
 

@@ -6,7 +6,6 @@ import androidx.media3.database.StandaloneDatabaseProvider
 import androidx.media3.datasource.cache.LeastRecentlyUsedCacheEvictor
 import androidx.media3.datasource.cache.NoOpCacheEvictor
 import androidx.media3.datasource.cache.SimpleCache
-import androidx.room.Room
 import com.mochyy.mochymusic.constants.MaxSongCacheSizeKey
 import com.mochyy.mochymusic.db.InternalDatabase
 import com.mochyy.mochymusic.db.MusicDatabase
@@ -44,39 +43,12 @@ object AppModule {
     @Provides
     fun provideInternalDatabase(
         @ApplicationContext context: Context,
-    ): InternalDatabase = Room
-        // on a tv each profile has its own library; everywhere else this is the one database
-        .databaseBuilder(context, InternalDatabase::class.java,
-            // The protected phone library has one verified owner. Never let legacy
-            // TV profile preferences select an unrelated database for that owner.
-            if (com.mochyy.mochymusic.BuildConfig.VOID_GUARDIAN_V2_ENFORCED) InternalDatabase.DB_NAME
-            else com.mochyy.mochymusic.link.tv.TvProfiles.databaseName(context))
-        // The one list in MusicDatabase.kt. This copy used to be its own, stopped at 35 -> 36, and
-        // every later version reached the phone as "no migration path" -> all tables dropped.
-        .addMigrations(*com.mochyy.mochymusic.db.AllMigrations)
-        .apply {
-            // Protected libraries must never be erased on a missing migration.
-            if (!com.mochyy.mochymusic.BuildConfig.VOID_GUARDIAN_V2_ENFORCED) {
-                fallbackToDestructiveMigration(dropAllTables = true)
-            }
-        }
-        .setJournalMode(androidx.room.RoomDatabase.JournalMode.WRITE_AHEAD_LOGGING)
-        .setTransactionExecutor(java.util.concurrent.Executors.newFixedThreadPool(2))
-        .setQueryExecutor(java.util.concurrent.Executors.newFixedThreadPool(2))
-        .addCallback(object : androidx.room.RoomDatabase.Callback() {
-            override fun onOpen(db: androidx.sqlite.db.SupportSQLiteDatabase) {
-                super.onOpen(db)
-                try {
-                    db.query("PRAGMA busy_timeout = 60000").close()
-                    db.query("PRAGMA cache_size = -4000").close()
-                    db.query("PRAGMA wal_autocheckpoint = 1000").close()
-                    db.query("PRAGMA synchronous = NORMAL").close()
-                } catch (e: Exception) {
-                    timber.log.Timber.tag("MusicDatabase").e(e, "Failed to set PRAGMA settings")
-                }
-            }
-        })
-        .build()
+    ): InternalDatabase {
+        val protected = com.mochyy.mochymusic.BuildConfig.VOID_GUARDIAN_V2_ENFORCED
+        val name = if (protected) InternalDatabase.DB_NAME else com.mochyy.mochymusic.link.tv.TvProfiles.databaseName(context)
+        return InternalDatabase.open(context, com.mochyy.mochymusic.guardian.AccountDatabasePlan.existing(
+            name, protected, standalone = false))
+    }
 
     @Singleton
     @Provides
