@@ -46,11 +46,12 @@ class StorageMover @Inject constructor(
 
     fun move(kind: StoredKind, to: StoragePlace) {
         if (_step.value is MoveStep.Working) return
+        val protectedBuild = GuardianGate.v2Enforced
+        val ticket = GuardianGate.authorizedWorkTicket(context)
+        val stillCurrent = { !protectedBuild || (ticket != null && GuardianGate.authorizedWorkTicket(context) === ticket) }
+        if (!stillCurrent()) return
         _step.value = MoveStep.Working(kind, 0f)
         scope.launch {
-            val protectedBuild = GuardianGate.v2Enforced
-            val account = if (protectedBuild) GuardianGate.authorizedAccount(context) else null
-            val stillCurrent = { !protectedBuild || (account != null && GuardianGate.authorizedAccount(context) == account) }
             val from = StoragePlaces.dir(context, kind)
             runCatching {
                 check(stillCurrent())
@@ -125,6 +126,7 @@ class StorageMover @Inject constructor(
                 file.inputStream().use { input ->
                     out.outputStream().use { output ->
                         while (true) {
+                            check(stillCurrent())
                             val read = input.read(buffer)
                             if (read < 0) break
                             output.write(buffer, 0, read)
@@ -159,7 +161,9 @@ class StorageMover @Inject constructor(
             moved = true
         } finally {
             // after a move they stay paused until the restart, or they'd write into the folder that's about to go
-            if (!moved && !wasPaused) withContext(Dispatchers.Main) { manager.resumeDownloads() }
+            if (!moved && !wasPaused) withContext(Dispatchers.Main) {
+                if (stillCurrent()) manager.resumeDownloads()
+            }
         }
     }
 

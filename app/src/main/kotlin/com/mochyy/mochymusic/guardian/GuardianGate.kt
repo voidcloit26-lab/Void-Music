@@ -71,6 +71,9 @@ object GuardianGate {
     internal fun authorizedAccount(context: Context): String? =
         if (v2Enforced) GuardianV2Runtime.authorizedAccount(context.applicationContext) else null
 
+    internal fun authorizedWorkTicket(context: Context): Any? =
+        if (v2Enforced) GuardianV2Runtime.authorizedWorkTicket(context.applicationContext) else null
+
     internal fun client(context: Context): GuardianClient? = if (v2Enforced) null else runCatching {
         GuardianClient(context, BuildConfig.VOID_GUARDIAN_ORIGIN, BuildConfig.VOID_GUARDIAN_PUBLIC_KEY)
     }.getOrNull()

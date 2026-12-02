@@ -60,7 +60,7 @@ internal object TransferArchive {
     const val FilesPrefix = "files/"
 
     // media3's own database, it holds the list of downloads and the index of the download folder
-    const val MediaDatabaseName = "exoplayer_internal.db"
+    const val MediaDatabaseName = com.mochyy.mochymusic.guardian.AccountMediaPlan.LegacyIndexName
 
     // the app's own shared preferences worth keeping (audio lab, eq profiles, the home algorithm, hidden songs, source picks, ui scale),
     // by the name they travel under in the zip and the file name on this phone, so a renamed file still lands in the right place

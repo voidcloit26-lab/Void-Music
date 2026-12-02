@@ -1,0 +1,29 @@
+package com.mochyy.mochymusic.guardian
+
+import org.junit.Test
+
+class AccountMediaPlanTest {
+    @Test fun namespaceAndSessionTickets() {
+        val a = "a".repeat(32); val b = "b".repeat(32); val c = "c".repeat(32)
+        val first = AccountStorageNamespace.select(a,a)
+        val second = AccountStorageNamespace.select(b,a)
+        val legacy = AccountMediaPlan.verified(first,a,a)
+        val secondary = AccountMediaPlan.verified(second,b,a)
+        check(legacy.downloads == "download" && legacy.streamingCache == "exoplayer" && legacy.indexName == "exoplayer_internal.db" && legacy.allowExternal)
+        check(legacy.queue == "persistent_queue.data" && legacy.manualQueue == "persistent_manual_queue.data" && legacy.automix == "persistent_automix.data" && legacy.playerState == "persistent_player_state.data")
+        check(listOf(secondary.downloads,secondary.streamingCache,secondary.artwork,secondary.queue,secondary.automix,secondary.manualQueue,secondary.playerState).all { it.startsWith("void_accounts/$b/") } && !secondary.allowExternal)
+        check(secondary.indexName == "void_${b}_media.db" && secondary.indexName != AccountMediaPlan.verified(AccountStorageNamespace.select(c,a),c,a).indexName)
+        check(runCatching { AccountMediaPlan.verified(second,b,b) }.isFailure)
+        check(runCatching { AccountMediaPlan.verified(second,b,null) }.isFailure)
+        check(runCatching { AccountMediaPlan.verified(second.copy(legacy=true),b,a) }.isFailure)
+        val e = AuthorizedWorkEpoch<String>()
+        check(e.current()==null)
+        e.publish("a/session1"); val ticket = e.current()
+        e.publish("a/session1"); check(ticket != null && e.current() === ticket)
+        e.publish("a/session2"); check(e.current() !== ticket)
+        val next = e.current()
+        e.revoke(); check(e.current() == null)
+        e.publish("a/session2"); check(e.current() !== next)
+        val prev=e.current(); e.publish("b/session3"); check(e.current() !== prev)
+    }
+}

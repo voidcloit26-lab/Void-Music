@@ -28,6 +28,7 @@ internal object GuardianV2Runtime {
     private val mutex = Mutex()
     private val stateLock = Any()
     private var generation = 0L
+    private val workEpoch = AuthorizedWorkEpoch<Binding>()
     private val flags = Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING
     private val origin = com.mochyy.mochymusic.BuildConfig.VOID_V2_ACCOUNT_ORIGIN
     private val publicKey = com.mochyy.mochymusic.BuildConfig.VOID_V2_LEASE_PUBLIC_KEY
@@ -62,6 +63,7 @@ internal object GuardianV2Runtime {
                 if (!current(candidate) || GuardianLocalLibraryOwner.status(context, account) != LocalLibraryBinding.Status.MATCH)
                     return@synchronized null
                 binding = candidate
+                workEpoch.publish(candidate)
                 candidate
             } ?: return@withContext false
             GuardianGate.changed()
@@ -80,9 +82,14 @@ internal object GuardianV2Runtime {
         if (allowed(context)) binding?.account else null
     }
 
+    fun authorizedWorkTicket(context: Context): Any? = synchronized(stateLock) {
+        if (allowed(context)) workEpoch.current() else null
+    }
+
     private fun revokeLocked(context: Context) {
         generation++
         binding = null
+        workEpoch.revoke()
         runCatching { cache(context).clear() }
     }
 
@@ -164,6 +171,7 @@ internal object GuardianV2Runtime {
                             lease.clear(); return@synchronized false
                         }
                         binding=b
+                        workEpoch.publish(b)
                         true
                     }
                     if(saved) {

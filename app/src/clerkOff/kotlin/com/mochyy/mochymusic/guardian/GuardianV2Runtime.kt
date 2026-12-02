@@ -6,6 +6,7 @@ import android.content.Context
 internal object GuardianV2Runtime {
     fun allowed(context:Context):Boolean=false
     fun authorizedAccount(context:Context):String?=null
+    fun authorizedWorkTicket(context:Context):Any?=null
     suspend fun refresh(context:Context):Boolean=false
     fun clearIfLocked(context:Context):Boolean { GuardianGate.changed(); return true }
 }

@@ -817,9 +817,15 @@ class MusicService :
     // Unlike guardianBlocked (early onCreate exit), this flag applies to a
     // fully initialized service; onDestroy must still release every resource.
     @Volatile private var guardianPlaybackLocked = false
+    @Volatile private var guardianWorkTicket: Any? = null
+    private val queueWriteLock = Any()
 
-    internal fun guardianCanPlay(): Boolean = !guardianPlaybackLocked && !guardianBlocked &&
-        com.mochyy.mochymusic.guardian.GuardianGate.isAllowed(this)
+    internal fun guardianCanPlay(): Boolean {
+        if (guardianPlaybackLocked || guardianBlocked) return false
+        val gate = com.mochyy.mochymusic.guardian.GuardianGate
+        return if (gate.v2Enforced) guardianWorkTicket?.let { gate.authorizedWorkTicket(this) === it } == true
+        else gate.isAllowed(this)
+    }
 
     private fun lockGuardianPlayback() {
         if (guardianPlaybackLocked || guardianBlocked) return
@@ -846,7 +852,9 @@ class MusicService :
 
     override fun onCreate() {
         super.onCreate()
-        guardianBlocked = !com.mochyy.mochymusic.guardian.GuardianGate.isAllowed(this)
+        val guardian = com.mochyy.mochymusic.guardian.GuardianGate
+        guardianWorkTicket = guardian.authorizedWorkTicket(this)
+        guardianBlocked = if (guardian.v2Enforced) guardianWorkTicket == null else !guardian.isAllowed(this)
         if (guardianBlocked) {
             stopSelf()
             return
@@ -1363,9 +1371,9 @@ class MusicService :
 
         if (dataStore.get(PersistentQueueKey, true)) {
             val queueFile = filesDir.resolve(PERSISTENT_QUEUE_FILE)
-            if (queueFile.exists()) {
+            if (queueFileExists(queueFile) && guardianCanPlay()) {
                 runCatching {
-                    queueFile.inputStream().use { fis ->
+                    openQueueFile(queueFile).use { fis ->
                         ObjectInputStream(fis).use { oos ->
                             oos.readObject() as PersistQueue
                         }
@@ -1395,9 +1403,9 @@ class MusicService :
             }
 
             val automixFile = filesDir.resolve(PERSISTENT_AUTOMIX_FILE)
-            if (automixFile.exists()) {
+            if (queueFileExists(automixFile) && guardianCanPlay()) {
                 runCatching {
-                    automixFile.inputStream().use { fis ->
+                    openQueueFile(automixFile).use { fis ->
                         ObjectInputStream(fis).use { oos ->
                             oos.readObject() as PersistQueue
                         }
@@ -1416,9 +1424,9 @@ class MusicService :
             }
 
             val playerStateFile = filesDir.resolve(PERSISTENT_PLAYER_STATE_FILE)
-            if (playerStateFile.exists()) {
+            if (queueFileExists(playerStateFile) && guardianCanPlay()) {
                 runCatching {
-                    playerStateFile.inputStream().use { fis ->
+                    openQueueFile(playerStateFile).use { fis ->
                         ObjectInputStream(fis).use { oos ->
                             oos.readObject() as PersistPlayerState
                         }
@@ -1427,6 +1435,7 @@ class MusicService :
 
                     scope.launch {
                         delay(1000)
+                        if (!guardianCanPlay()) return@launch
 
                         // older saves held the player's live volume (0 if it was muted or fading
                         // when saved): only a real one is taken, and the slider's own saved value
@@ -1793,13 +1802,20 @@ class MusicService :
         if (castConnectionHandler?.isCasting?.value != true) player.play()
     }
 
+    private fun queueFileExists(file: java.io.File): Boolean = file.exists() ||
+        (com.mochyy.mochymusic.guardian.GuardianGate.v2Enforced && java.io.File(file.path + ".bak").exists())
+
+    private fun openQueueFile(file: java.io.File): java.io.InputStream =
+        if (com.mochyy.mochymusic.guardian.GuardianGate.v2Enforced) android.util.AtomicFile(file).openRead()
+        else file.inputStream()
+
     /** Marks the songs the user had queued by hand when the queue was saved, so a restart doesn't turn them into ordinary ones. */
     private fun Queue.withRestoredManualSongs(): Queue {
         if (this !is ListQueue) return this
         val manual = runCatching {
             val file = filesDir.resolve(PERSISTENT_MANUAL_QUEUE_FILE)
-            if (!file.exists()) return@runCatching emptySet<Int>()
-            file.inputStream().use { fis ->
+            if (!guardianCanPlay() || !queueFileExists(file)) return@runCatching emptySet<Int>()
+            openQueueFile(file).use { fis ->
                 ObjectInputStream(fis).use { ois -> (ois.readObject() as IntArray).toSet() }
             }
         }.getOrDefault(emptySet())
@@ -1813,6 +1829,8 @@ class MusicService :
     }
 
     private fun clearPersistedQueueFiles() {
+        // A protected read failure must not erase the owner's existing queue.
+        if (com.mochyy.mochymusic.guardian.GuardianGate.v2Enforced) return
         runCatching { filesDir.resolve(PERSISTENT_QUEUE_FILE).delete() }
         runCatching { filesDir.resolve(PERSISTENT_AUTOMIX_FILE).delete() }
         runCatching { filesDir.resolve(PERSISTENT_MANUAL_QUEUE_FILE).delete() }
@@ -4067,7 +4085,7 @@ class MusicService :
 
     /** Tells the Discord status what's playing; it ignores this when Discord isn't signed in or is off. */
     private fun publishPresence() {
-        if (guardianPlaybackLocked) { discordPresence.update(null); return }
+        if (!guardianCanPlay()) { discordPresence.update(null); return }
         val metadata = player.currentMetadata
         val state = player.playbackState
         if (metadata == null || state == Player.STATE_IDLE || state == Player.STATE_ENDED) {
@@ -4608,7 +4626,29 @@ class MusicService :
         return key
     }
 
+    private fun writeQueueFile(name: String, value: Any) = synchronized(queueWriteLock) {
+        if (!guardianCanPlay()) return@synchronized
+        val file = filesDir.resolve(name)
+        if (!com.mochyy.mochymusic.guardian.GuardianGate.v2Enforced) {
+            file.outputStream().use { stream -> ObjectOutputStream(stream).use { it.writeObject(value) } }
+        } else {
+            val atomic = android.util.AtomicFile(file)
+            val stream = atomic.startWrite()
+            try {
+                val output = ObjectOutputStream(stream)
+                output.writeObject(value)
+                output.flush()
+                check(guardianCanPlay()) { "Playback authorization changed" }
+                atomic.finishWrite(stream)
+            } catch (e: Exception) {
+                atomic.failWrite(stream)
+                throw e
+            }
+        }
+    }
+
     private fun saveQueueToDisk(onlyChanges: Boolean = false) {
+        if (!guardianCanPlay()) return
         if (player.mediaItemCount == 0) {
             Timber.tag(TAG).d("Skipping queue save - no media items")
             return
@@ -4664,11 +4704,7 @@ class MusicService :
 
             scope.launch(Dispatchers.IO) {
                 if (persistQueue != null) runCatching {
-                    filesDir.resolve(PERSISTENT_QUEUE_FILE).outputStream().use { fos ->
-                        ObjectOutputStream(fos).use { oos ->
-                            oos.writeObject(persistQueue)
-                        }
-                    }
+                    writeQueueFile(PERSISTENT_QUEUE_FILE, persistQueue)
                     Timber.tag(TAG).d("Queue saved successfully")
                 }.onFailure {
                     Timber.tag(TAG).e(it, "Failed to save queue")
@@ -4676,21 +4712,13 @@ class MusicService :
                 }
 
                 if (manualIndices != null) runCatching {
-                    filesDir.resolve(PERSISTENT_MANUAL_QUEUE_FILE).outputStream().use { fos ->
-                        ObjectOutputStream(fos).use { oos ->
-                            oos.writeObject(manualIndices)
-                        }
-                    }
+                    writeQueueFile(PERSISTENT_MANUAL_QUEUE_FILE, manualIndices)
                 }.onFailure {
                     Timber.tag(TAG).e(it, "Failed to save manual queue marks")
                 }
 
                 if (persistAutomix != null) runCatching {
-                    filesDir.resolve(PERSISTENT_AUTOMIX_FILE).outputStream().use { fos ->
-                        ObjectOutputStream(fos).use { oos ->
-                            oos.writeObject(persistAutomix)
-                        }
-                    }
+                    writeQueueFile(PERSISTENT_AUTOMIX_FILE, persistAutomix)
                     Timber.tag(TAG).d("Automix saved successfully")
                 }.onFailure {
                     Timber.tag(TAG).e(it, "Failed to save automix")
@@ -4698,11 +4726,7 @@ class MusicService :
                 }
 
                 runCatching {
-                    filesDir.resolve(PERSISTENT_PLAYER_STATE_FILE).outputStream().use { fos ->
-                        ObjectOutputStream(fos).use { oos ->
-                            oos.writeObject(persistPlayerState)
-                        }
-                    }
+                    writeQueueFile(PERSISTENT_PLAYER_STATE_FILE, persistPlayerState)
                     Timber.tag(TAG).d("Player state saved successfully")
                 }.onFailure {
                     Timber.tag(TAG).e(it, "Failed to save player state")
