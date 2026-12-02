@@ -28,6 +28,11 @@ class ReleasePolicy:
     channel: str = "stable"
 
     def validate(self, now):
+        if type(now) is not int or now <= 0:
+            raise ValueError("invalid verification time")
+        if any(type(value) is not str for value in (self.version_name, self.apk_sha256,
+                self.signer_sha256, self.package, self.channel)):
+            raise ValueError("invalid text policy field")
         ints = (self.sequence, self.latest, self.minimum, self.apk_bytes,
                 self.issued_at, self.expires_at)
         if any(type(n) is not int for n in ints):
@@ -75,10 +80,18 @@ def verify_policy(payload, signature, public_key, now, previous=None):
     if not isinstance(public_key, ec.EllipticCurvePublicKey) or not isinstance(public_key.curve, ec.SECP256R1):
         raise ValueError("wrong release verification key")
     public_key.verify(signature, payload, ec.ECDSA(hashes.SHA256()))
-    candidate = ReleasePolicy(**json.loads(payload.decode("ascii"))).validate(now)
+    try:
+        fields = json.loads(payload.decode("ascii"))
+    except (UnicodeError, ValueError, RecursionError) as exc:
+        raise ValueError("invalid policy encoding") from exc
+    if type(fields) is not dict or set(fields) != set(ReleasePolicy.__dataclass_fields__):
+        raise ValueError("invalid policy fields")
+    candidate = ReleasePolicy(**fields).validate(now)
     if candidate.canonical() != payload:
         raise ValueError("noncanonical policy")
     if previous is not None:
+        if not isinstance(previous, ReleasePolicy):
+            raise ValueError("invalid previous policy")
         if candidate.sequence < previous.sequence:
             raise ValueError("stale policy")
         if candidate.sequence == previous.sequence and candidate != previous:

@@ -52,5 +52,35 @@ class ReleasePolicyTests(unittest.TestCase):
             with self.subTest(policy=policy), self.assertRaises(ValueError):
                 self.verify(policy)
 
+    def test_invalid_text_field_types(self):
+        for field in ("version_name", "apk_sha256", "signer_sha256", "package", "channel"):
+            for value in (None, True, 74, [], {}):
+                with self.subTest(field=field, value=value), self.assertRaises(ValueError):
+                    self.verify(replace(self.policy, **{field: value}))
+
+    def test_signed_malformed_payloads_fail_closed(self):
+        import json
+        fields = json.loads(self.policy.canonical())
+        incomplete = dict(fields)
+        del incomplete["package"]
+        extra = dict(fields, unexpected=True)
+        for payload in (b"[]", b"null", b"{}", b'{"broken":', b"\xff",
+                        json.dumps(incomplete).encode("ascii"),
+                        json.dumps(extra).encode("ascii"),
+                        b'{"sequence":1,' + self.policy.canonical()[1:]):
+            sig = self.key.sign(payload, ec.ECDSA(hashes.SHA256()))
+            with self.subTest(payload=payload[:60]), self.assertRaises(ValueError):
+                verify_policy(payload, sig, self.key.public_key(), self.now)
+
+    def test_invalid_verification_time(self):
+        for now in (None, True, 0, -1, float(self.now), str(self.now)):
+            with self.subTest(now=now), self.assertRaises(ValueError):
+                self.policy.validate(now)
+
+    def test_invalid_prior_policy_state(self):
+        for prior in ({}, "stale", 3):
+            with self.subTest(prior=prior), self.assertRaises(ValueError):
+                self.verify(self.policy, prior)
+
 if __name__ == "__main__":
     unittest.main()
