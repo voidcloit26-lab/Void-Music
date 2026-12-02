@@ -1,20 +1,22 @@
 # VOID Music 1307 — acceptance handoff
 
-Prepared December 2, 2026. The maintainer reported starting the consolidated single-account private QA workflow. Its execution and results have not yet been independently observed. This handoff is documentation only and must not alter either frozen build branch.
+Prepared December 2, 2026. The consolidated private 1307 build is recorded as passing in VOID_1307_RELEASE_EVIDENCE.md. The source and builder branch pins were independently rechecked on December 2; physical-device acceptance remains pending. This handoff is documentation only and must not alter either frozen build branch.
 
 ## Candidate identity
 
-- Source: `e85a9f6d31284be7c79c098a4e9881b0f5671acc`.
-- Private builder: `0a96f777bb4adad4e19eadd333130eceeca7d18b`.
+- Source: `2c1b4fd29d04920c529b5224ccc82d975d3c5813`.
+- Private builder: `839bb6be5a033e71b4e2be7824352b3aaff62dcf`.
 - Branch: `qa/void-single-owner-1307-20261202`.
 - Package: `online.voidbot.music`; version code 79; version name 8.4.12 build#1307.
-- Expected permanent signer SHA-256: `775089dff319005af0bd78aa0e6ffe9bad1b264d55e8eec4f961d2bf94d43f84` (compare to verified baseline, not a claim about the unbuilt artifact).
+- Baseline permanent signer SHA-256 (recheck on device artifact): `775089dff319005af0bd78aa0e6ffe9bad1b264d55e8eec4f961d2bf94d43f84` (previous build evidence records signer verification).
 - One registered account per installation; multi-account switching is explicitly out of scope.
+
+- Recorded APK SHA-256: `a695b778673b34c59c00b42b3a78637070b9d0c84b75ac86cbdf777749a063b8`.
 
 ## Artifact acceptance — before installation
 
 1. Obtain the complete Codemagic artifacts ZIP and build outcome. Check archive integrity and expected files; never execute scripts received in an archive blindly.
-2. Match the exact source and builder revisions. Require 241 Guardian tests, 60 security tests, at least 345 distinct Android JUnit cases including all 36 mandatory methods, 8 scheduler tests and 8 report-validator tests. Require zero failures, errors or skips in mandatory suites. Counts are targets, not results, and suites may overlap.
+2. Match the exact source and builder revisions. Require 241 Guardian tests, 60 security tests, at least 345 distinct Android JUnit cases including all 36 mandatory methods, 8 scheduler tests and 8 report-validator tests. Require zero failures, errors or skips in mandatory suites. These are acceptance thresholds; the separate release evidence records the actual reported executions. Suites may overlap.
 3. Inspect disposable PostgreSQL migration/permission tests, dependency and branding reports, default and protected Kotlin compilation, release lint and native build results.
 4. Verify actual APK signature, permanent certificate, package/version, ARM64 compatibility and SHA-256; reject debug/test-only artifact contamination or unexpected publishing. Do not distribute the internal QA archive.
 5. If any gate fails, retain the existing APK, isolate the exact failure, and batch fixes before another paid build. Never change signing identity or weaken a check to obtain a green build.
@@ -54,8 +56,8 @@ Recovery, expiry and destructive backup tests must use disposable staging accoun
 
 The pinned public source repository contains GPL-3.0 LICENSE, attribution and README; private builder is private. This is not proof that recipients have complete corresponding source, reproducible build instructions, all dependency notices, or redistribution rights for the private Discord SDK. Confirm these before providing binaries to others. Verify provider/content permissions and actual privacy retention, erasure and contact practices; payment and public release stay disabled until reviewed.
 
-Render connector has no selected workspace; authenticated staging service health/history checks are blocked on explicit workspace selection and appropriate test credentials. No production changes or payment/cleanup activation were performed.
+Both authorized Render staging deployments were subsequently verified live. Authenticated history checks still require a disposable account, authorized owner session and confirmed archive-aware configuration. No production changes or payment/cleanup activation were performed.
 
 ## Release decision
 
-Do not call 1307 final until actual build evidence and the relevant device gates pass. Keep the signed 1306 baseline and frozen 1307 source/builder branches intact. This handoff does not authorize production release.
+Build evidence is recorded; do not call 1307 final until the remaining device, runtime and distribution gates pass. Keep the signed 1306 baseline and frozen 1307 source/builder branches intact. This handoff does not authorize production release.

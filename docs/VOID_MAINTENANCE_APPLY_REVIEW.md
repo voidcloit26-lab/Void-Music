@@ -1,0 +1,22 @@
+# VOID Music — scheduled apply review candidate (not deployed)
+December 2, 2026. The native Neon trigger inventory was independently re-read: exactly one enabled staging trigger, guardianpreview /preview, cron 0 3 * * *, next 2026-12-03 03:00 UTC, active and current function deployments completed. This is configuration evidence, not execution evidence. Both frozen qa/void-single-owner-1307-20261202 branches compare identical to the recorded source and builder pins.
+
+The adjacent SQL candidate is deliberately outside the migrations directory. It is not installed, invoked, granted, or scheduled. It assumes a separately reviewed restricted apply login and owner-created schema, fixed UTC occurrence, 30-minute freshness window, shared writer lock, explicit table locks, immutable function-definition fingerprints observed on PostgreSQL 17.12, exact before/after account/membership/claim-history comparison, fixed per-category cap 10, and a transactional occurrence ledger. These choices are conservative design defaults, not approved operational settings. Review that the existing collective policy includes previously claimed expired/cancelled codes as well as fully claimed codes; confirm this matches the intended retention policy before apply.
+
+## Required disposable PostgreSQL acceptance
+1. Reproduce exact migrations, grants, constraints, function hashes and claim view. Check role/session identity, read-only rejection, wrong database, wrong schedule time, future and stale occurrence. Test finite timestamps and timezone handling.
+2. Use eligible and ineligible fixtures, partially used collective codes, renewals, cancelled/expired cases, and boundaries at 24h. Assert exact rows/expiry/history, no membership/account/library changes, replay denial, and cap at 10 per category. Validate collective claim maximum of 100 and all dependencies/triggers. No actual customer data.
+3. Repeat the same scheduled occurrence and concurrently deliver two copies; only one ledger row and one bounded batch may commit. Retry after an induced failure after either maintenance call and after ledger insertion; no partial changes may persist. Verify lost-response retry, timeout, concurrent redemption and deadlock handling. Recheck freshness under lock.
+4. Deliberately change a reviewed function, introduce history mismatch, exceed snapshot bound, and use unauthorized roles. Require fail-closed behavior with no sensitive log output. Validate permissions of the actual login; never grant table or underlying-function access. Verify caller statement timeout and trusted native trigger authentication; occurrence input must come from the authenticated event, not arbitrary external HTTP.
+5. No scheduler deployment until authenticated account and owner-history evidence, the first preview run, rollback/recovery rehearsal, independent code review and explicit approval of the exact target are complete.
+
+No PostgreSQL runtime available in the local environment for this candidate; SQL compilation and concurrency tests remain unexecuted. No staging/production changes. The existing preview remains read-only. The candidate does not implement a native apply HTTP handler, and the current handler remains unchanged.
+
+## Distribution gate review
+Discord Social SDK Terms (effective March 17 2025), sections 1, 2 and 3: limited integrated redistribution subject to documentation and requirements; separate restrictions on SDK redistribution and sublicensing. Official documentation describes games. Written clarification for the exact non-game Android music-player usage and redistribution is required; neither a private build nor successful presence demonstrates permission. Where legal age to consent is not met, terms require parent/legal guardian agreement. Do not publish an SDK binary or bypass the requirements.
+- https://support-dev.discord.com/hc/en-us/articles/30225844245271-Discord-Social-SDK-Terms
+- https://discord.com/developers/docs/social-sdk/index.html
+
+GPLv3 corresponding source and compatibility still require review of the actual linked SDK and all build inputs; a public GitHub repository alone does not establish compliance. Obtain compatible permission or review an SDK-free distribution separately. Provider/content rights, operator/contact, retention and actual data-rights processes remain unverified. No payments or public distribution enabled.
+- https://www.gnu.org/licenses/gpl-faq.html
+- https://www.gnu.org/licenses/quick-guide-gplv3.html
