@@ -16,24 +16,69 @@ import com.mochyy.mochymusic.constants.OpenRouterApiKey
 import com.mochyy.mochymusic.constants.ProxyPasswordKey
 import com.mochyy.mochymusic.constants.TurnstileBypassTokenKey
 import com.mochyy.mochymusic.constants.VisitorDataKey
+import com.mochyy.mochymusic.guardian.SettingsSessionFence
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 
 // the settings store with its secrets sealed on disk and plain in memory, so every reader and writer in the app sees them as before
-class SecretPreferences(private val raw: DataStore<Preferences>) : DataStore<Preferences> {
-    override val data: Flow<Preferences> = raw.data.map(::unseal)
+class SecretPreferences(
+    private val raw: DataStore<Preferences>,
+    private val accessTicket: (() -> Any?)? = null,
+    authorizationChanges: Flow<Long>? = null,
+) : DataStore<Preferences> {
+    internal fun captureSession() = SettingsSessionFence(accessTicket)
+
+    private fun visible(stored: Preferences): Preferences =
+        captureSession().read(stored, ::unseal, ::redact)
+
+    // The ordinary UI cache may still hold the previous owner's view until
+    // the collector sees the gate revision; never return secrets while locked.
+    internal fun visibleCached(prefs: Preferences): Preferences =
+        if (accessTicket != null && accessTicket.invoke() == null) redact(prefs) else prefs
+
+    override val data: Flow<Preferences> = if (accessTicket == null) raw.data.map(::unseal)
+        else combine(raw.data, requireNotNull(authorizationChanges)) { stored, _ -> visible(stored) }
 
     override suspend fun updateData(transform: suspend (t: Preferences) -> Preferences): Preferences {
-        val stored = raw.updateData { stored -> seal(transform(unseal(stored)), stored) }
-        return unseal(stored)
+        if (accessTicket == null) {
+            val stored = raw.updateData { stored -> seal(transform(unseal(stored)), stored) }
+            return unseal(stored)
+        }
+        val fence = captureSession()
+        val stored = raw.updateData { before ->
+            if (!fence.unchanged()) throw CancellationException("Settings session changed")
+            val proposed = transform(fence.read(before, ::unseal, ::redact))
+            if (!fence.unchanged()) throw CancellationException("Settings session changed")
+            val result = if (fence.canReadSecrets) seal(proposed, before) else {
+                // Permit ordinary configuration changes before login, without
+                // exposing, replacing or erasing any original credential.
+                if (SecretKeys.any { proposed[it] != null }) throw CancellationException("Settings credentials are locked")
+                proposed.toMutablePreferences().apply {
+                    for (key in SecretKeys) before[key]?.let { this[key] = it }
+                }
+            }
+            if (!fence.unchanged()) throw CancellationException("Settings session changed")
+            result
+        }
+        return fence.read(stored, ::unseal, ::redact)
     }
 
     // upgrade plain or old enc1 secrets to the new random-key vault on boot
     suspend fun sealLeftovers() {
+        val fence = captureSession()
+        if (!fence.canReadSecrets || !fence.unchanged()) return
         val stored = raw.data.first()
         if (SecretKeys.none { key -> stored[key]?.let { SecretVault.needsUpgrade(it) } == true }) return
-        raw.updateData { seal(unseal(it), it) }
+        raw.updateData {
+            if (!fence.unchanged()) it
+            else {
+                val upgraded = seal(fence.read(it, ::unseal, ::redact), it)
+                if (fence.unchanged()) upgraded else it
+            }
+        }
     }
 
     companion object {
@@ -52,6 +97,10 @@ class SecretPreferences(private val raw: DataStore<Preferences>) : DataStore<Pre
             TurnstileBypassTokenKey,
             ProxyPasswordKey,
         )
+
+        private fun redact(stored: Preferences): Preferences = stored.toMutablePreferences().apply {
+            for (key in SecretKeys) remove(key)
+        }
 
         // open secrets for the app and keep SecretGuard updated so modules can't smuggle them out
         fun unseal(stored: Preferences): Preferences {

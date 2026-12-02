@@ -236,7 +236,7 @@ class App : Application(), SingletonImageLoader.Factory {
         }
 
         // before anything asks youtube, so the first requests already go through the proxy
-        AppProxy.apply(AppProxy.configFrom(settings))
+        AppProxy.apply(if (!GuardianGate.v2Enforced || GuardianGate.isAllowed(this)) AppProxy.configFrom(settings) else null)
 
         YouTube.useLoginForBrowse = settings[UseLoginForBrowse] ?: true
         YouTube.ipVersion = settings[IpVersionKey]?.toEnum(defaultValue = IpVersion.AUTO) ?: IpVersion.AUTO
@@ -387,13 +387,24 @@ class App : Application(), SingletonImageLoader.Factory {
         }
 
         applicationScope.launch(Dispatchers.IO) {
-            dataStore.data
-                .map { AppProxy.configFrom(it) }
-                .distinctUntilChanged()
-                .collect { config ->
-                    // a new way out gets a fresh guest session too, the old one may be what youtube flagged
-                    if (AppProxy.apply(config) && YouTube.cookie == null) BotDetectionMitigator.rotateGuestSession()
+            if (GuardianGate.v2Enforced) {
+                combine(dataStore.data, GuardianGate.changes) { settings, _ ->
+                    val ticket = GuardianGate.authorizedWorkTicket(this@App)
+                    ticket to if (ticket != null) AppProxy.configFrom(settings) else null
+                }.distinctUntilChanged().collect { (ticket, config) ->
+                    val active = ticket != null && GuardianGate.authorizedWorkTicket(this@App) === ticket
+                    if (AppProxy.apply(if (active) config else null) && active && YouTube.cookie == null &&
+                        GuardianGate.authorizedWorkTicket(this@App) === ticket) BotDetectionMitigator.rotateGuestSession()
                 }
+            } else {
+                dataStore.data
+                    .map { AppProxy.configFrom(it) }
+                    .distinctUntilChanged()
+                    .collect { config ->
+                        // a new way out gets a fresh guest session too, the old one may be what youtube flagged
+                        if (AppProxy.apply(config) && YouTube.cookie == null) BotDetectionMitigator.rotateGuestSession()
+                    }
+            }
         }
 
         applicationScope.launch(Dispatchers.IO) {

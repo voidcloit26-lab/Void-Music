@@ -53,5 +53,20 @@ class AccountMediaPlanTest {
         check(access.get(currentOwner) === resource && opened == 1)
         revokeOnOpen = true
         check(runCatching { access.get(currentOwner) }.isFailure && opened == 2)
+        var settingsTicket: Any? = null
+        var decryptions = 0
+        val read: (String) -> String = { decryptions++; "secret" }
+        val redact: (String) -> String = { "hidden" }
+        val locked = SettingsSessionFence { settingsTicket }
+        check(locked.read("sealed", read, redact) == "hidden" && decryptions == 0)
+        settingsTicket = Any()
+        check(!locked.unchanged())
+        val unlocked = SettingsSessionFence { settingsTicket }
+        check(unlocked.read("sealed", read, redact) == "secret" && decryptions == 1)
+        settingsTicket = Any()
+        check(unlocked.read("sealed", read, redact) == "hidden" && decryptions == 1)
+        val nextSettings = SettingsSessionFence { settingsTicket }
+        check(nextSettings.read("sealed", { settingsTicket = null; "secret" }, redact) == "hidden")
+        check(SettingsSessionFence(null).read("sealed", read, redact) == "secret")
     }
 }
