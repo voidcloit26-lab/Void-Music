@@ -223,7 +223,7 @@ internal object GuardianV2Runtime {
                 if (binding == b && allowed(app)) {
                     if (GuardianExtendedAutoSync.status.value == GuardianExtendedAutoSync.Status.DISABLED) {
                         try {
-                            GuardianExtendedAutoSync.resume(app, b.account, extendedCloud(app, b),
+                            GuardianExtendedAutoSync.resume(app, b.account, extendedCloud(app, b, ticket),
                                 { binding == b && allowed(app) }, ticket)
                         } catch (e: CancellationException) { throw e }
                         catch (_: Exception) { /* Optional backup must not interrupt playback. */ }
@@ -248,11 +248,11 @@ internal object GuardianV2Runtime {
         }
     }
 
-    private fun extendedCloud(app: Context, b: Binding): GuardianExtendedLibraryCloud {
+    private fun extendedCloud(app: Context, b: Binding, syncTicket: Long): GuardianExtendedLibraryCloud {
         val client = GuardianAccountClient(origin, { ClerkQaBridge.currentSession() }, b.subject, b.session)
         return GuardianExtendedLibraryCloud({ (app as com.mochyy.mochymusic.App).musicDatabase }, client,
             ownsLibrary = { id -> GuardianLocalLibraryOwner.status(app, id) == LocalLibraryBinding.Status.MATCH },
-            isCurrent = { binding == b && current(b) && allowed(app) })
+            isCurrent = { GuardianExtendedAutoSync.ticket() == syncTicket && binding == b && current(b) && allowed(app) })
     }
 
     suspend fun enableExtendedSync(context: Context, account: String,
@@ -261,7 +261,7 @@ internal object GuardianV2Runtime {
         val b = binding ?: return false
         if (b.account != account || !allowed(app)) return false
         val ticket = GuardianExtendedAutoSync.ticket()
-        return GuardianExtendedAutoSync.enable(app, account, extendedCloud(app, b), approved,
+        return GuardianExtendedAutoSync.enable(app, account, extendedCloud(app, b, ticket), approved,
             { binding == b && allowed(app) }, ticket)
     }
 
@@ -290,7 +290,7 @@ internal object GuardianV2Runtime {
     }
 
     private suspend fun configureAutomaticSync(app: Context, b: Binding, baseline: CloudSyncPolicy.Baseline?, syncTicket: Long): Boolean {
-        val active = { binding == b && current(b) && allowed(app) }
+        val active = { GuardianAutomaticSync.ticket() == syncTicket && binding == b && current(b) && allowed(app) }
         val client = GuardianAccountClient(origin, { ClerkQaBridge.currentSession() }, b.subject, b.session)
         val database = (app as com.mochyy.mochymusic.App).musicDatabase
         val cloud = GuardianQaCloud(app, database, client,

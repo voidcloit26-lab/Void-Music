@@ -14,8 +14,16 @@ class ProtectedMediaPathsTest {
             val external = File(root, "external").apply { mkdirs() }
             fun dest(r: File = external, f: String = "download") =
                 ProtectedMediaPaths.destination(source, r, f, privateFiles)
-            check(dest() == File(external, "download"))
-            check(dest(f = "exoplayer") == File(external, "exoplayer"))
+            // macOS temporary directories may be reached through /var -> /private/var.
+            // The destination contract returns a canonical parent plus a fresh leaf.
+            check(dest() == File(external.canonicalFile, "download"))
+            check(dest(f = "exoplayer") == File(external.canonicalFile, "exoplayer"))
+            val alias = File(root, "external-alias")
+            Files.createSymbolicLink(alias.toPath(), external.canonicalFile.toPath())
+            try {
+                check(dest(alias) == File(external.canonicalFile, "download"))
+                check(dest(alias, "exoplayer") == File(external.canonicalFile, "exoplayer"))
+            } finally { Files.delete(alias.toPath()) }
             reject { dest(privateFiles) }
             reject { dest(source) }
             val occupied = File(external, "download").apply { mkdirs() }

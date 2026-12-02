@@ -36,6 +36,9 @@ internal object GuardianAutomaticSync {
     private val state = MutableStateFlow(Status.DISABLED)
     val status = state.asStateFlow()
     private var generation = 0L
+    // Hold this reservation until preparation unwinds, even after disable.
+    // Preparation can issue an initial remote write; never overlap two enables.
+    private var preparing = false
     private var configuration: Configuration? = null
     private var job: Job? = null
     private var changeObserver: Job? = null
@@ -50,10 +53,12 @@ internal object GuardianAutomaticSync {
                        expectedGeneration: Long = ticket()): Boolean =
         withContext(Dispatchers.IO) {
             val started = synchronized(lock) {
-                if (expectedGeneration != generation || configuration != null || job?.isCompleted == false)
+                if (expectedGeneration != generation || preparing || configuration != null || job?.isCompleted == false)
                     return@withContext false
+                preparing = true
                 generation
             }
+            try {
             check(stillCurrent())
             val baseline = resume ?: cloud.prepareAutomatic(account)
             require(baseline.account == account && baseline.revision in 1 until Long.MAX_VALUE &&
@@ -74,6 +79,9 @@ internal object GuardianAutomaticSync {
                     }
                 }
                 true
+            }
+            } finally {
+                synchronized(lock) { preparing = false }
             }
         }
 

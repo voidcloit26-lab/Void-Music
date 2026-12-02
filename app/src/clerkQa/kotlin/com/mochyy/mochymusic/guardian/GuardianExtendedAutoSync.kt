@@ -26,6 +26,8 @@ internal object GuardianExtendedAutoSync {
     val status = state.asStateFlow()
     private var configuration: Config? = null
     private var generation = 0L
+    // Do not release an in-flight preparation merely because consent changes.
+    private var preparing = false
     private var job: Job? = null
 
     fun ticket(): Long = synchronized(lock) { generation }
@@ -33,22 +35,32 @@ internal object GuardianExtendedAutoSync {
     suspend fun enable(context: Context, account: String, cloud: GuardianExtendedLibraryCloud,
                        approved: GuardianExtendedLibraryCloud.Remote, current: () -> Boolean,
                        ticket: Long): Boolean = withContext(Dispatchers.IO) {
-        if (!canStart(context, account, current, ticket)) return@withContext false
-        val baseline = cloud.prepareAutomatic(account, approved)
-        install(context, account, cloud, baseline, current, ticket)
+        if (!reserveStart(context, account, current, ticket)) return@withContext false
+        try {
+            val baseline = cloud.prepareAutomatic(account, approved)
+            install(context, account, cloud, baseline, current, ticket)
+        } finally {
+            synchronized(lock) { preparing = false }
+        }
     }
 
     suspend fun resume(context: Context, account: String, cloud: GuardianExtendedLibraryCloud,
                        current: () -> Boolean, ticket: Long): Boolean = withContext(Dispatchers.IO) {
-        if (!canStart(context, account, current, ticket)) return@withContext false
-        val baseline = GuardianSyncConsent.read(context, account, extended = true) ?: return@withContext false
-        install(context, account, cloud, baseline, current, ticket)
+        if (!reserveStart(context, account, current, ticket)) return@withContext false
+        try {
+            val baseline = GuardianSyncConsent.read(context, account, extended = true) ?: return@withContext false
+            install(context, account, cloud, baseline, current, ticket)
+        } finally {
+            synchronized(lock) { preparing = false }
+        }
     }
 
-    private fun canStart(context: Context, account: String, current: () -> Boolean, ticket: Long): Boolean =
+    private fun reserveStart(context: Context, account: String, current: () -> Boolean, ticket: Long): Boolean =
         synchronized(lock) {
-            ticket == generation && configuration == null && job?.isCompleted != false &&
-                current() && GuardianSyncConsent.owns(context, account)
+            if (ticket != generation || preparing || configuration != null || job?.isCompleted == false ||
+                !current() || !GuardianSyncConsent.owns(context, account)) return@synchronized false
+            preparing = true
+            true
         }
 
     private fun install(context: Context, account: String, cloud: GuardianExtendedLibraryCloud,

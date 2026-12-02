@@ -41,7 +41,15 @@ class GuardianAutomaticSyncConsentTest {
                 val inFlight = async { sync.enable(account, blocked, { true }, onBaseline = { writes.incrementAndGet() }, expectedGeneration = ticket) }
                 try {
                     withTimeout(5000) { entered.await() }
+                    // Both explicit enable and automatic resume must refuse
+                    // while the first preparation is still in progress.
+                    check(!sync.enable(account, port, { true }, expectedGeneration = ticket))
+                    check(!sync.enable(account, port, { true }, resume = baseline, expectedGeneration = ticket))
+                    check(preparations.get() == 0 && writes.get() == 0)
                     sync.disable { writes.set(0) }
+                    // Revoking consent must not release an in-flight reservation.
+                    check(!sync.enable(account, port, { true }, expectedGeneration = sync.ticket()))
+                    check(preparations.get() == 0 && writes.get() == 0)
                 } finally { release.complete(Unit) }
                 check(!withTimeout(5000) { inFlight.await() })
                 check(writes.get() == 0 && sync.status.value == GuardianAutomaticSync.Status.DISABLED)
