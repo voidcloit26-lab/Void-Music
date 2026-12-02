@@ -190,15 +190,15 @@ fun PlayerProgressSlider(
         }
     }
 
-    // the fill glides to wherever it's sent (a tap, a seek, a new song) and moves with the music every frame
-    val clock = remember(playerConnection) { PlaybackClock(playerConnection) }
+    // Smooth the same observed position used by the timestamps and slider.
+    // An independent extrapolated clock can disagree when playback speed changes.
     val fill = remember { SeekFill() }
-    LaunchedEffect(active, fill, clock) {
+    LaunchedEffect(active, fill, playerConnection) {
         if (!active) return@LaunchedEffect
         fill.follow(
             target = {
                 val duration = progress.value.duration
-                if (duration <= 0L) 0f else ((sliderPosition ?: pendingSeek ?: clock()).toFloat() / duration).coerceIn(0f, 1f)
+                if (duration <= 0L) 0f else ((sliderPosition ?: pendingSeek ?: progress.value.position).toFloat() / duration).coerceIn(0f, 1f)
             },
             moving = { transport.value.isPlaying || sliderPosition != null },
         )

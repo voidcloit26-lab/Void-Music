@@ -330,12 +330,13 @@ class PlayerConnection(
     }
 
     // nudged by player callbacks so the position poller sleeps with zero wakeups while paused
-    private val progressNudge = kotlinx.coroutines.flow.MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    private val progressNudge = ProgressWakeup()
 
     val progressState: kotlinx.coroutines.flow.StateFlow<com.mochyy.mochymusic.ui.player.models.ProgressState> =
         kotlinx.coroutines.flow.callbackFlow {
             while (true) {
                 isUiVisible.first { it }
+                val observed = progressNudge.snapshot()
                 var moving = false
                 try {
                     val cast = service.castConnectionHandler
@@ -354,22 +355,28 @@ class PlayerConnection(
                         val p = attachedPlayer
                         if (p != null) {
                             val position = p.currentPosition.coerceAtLeast(0L)
-                            val duration = p.duration.coerceAtLeast(0L)
+                            val duration = effectiveDurationMs
                             moving = p.isPlaying || p.playbackState == Player.STATE_BUFFERING
                             trySend(
                                 com.mochyy.mochymusic.ui.player.models.ProgressState(
                                     position = position,
                                     duration = duration,
-                                    percentage = if (duration > 0L) position.toFloat() / duration else 0f,
+                                    percentage = if (duration > 0L) (position.toFloat() / duration).coerceIn(0f, 1f) else 0f,
                                 )
                             )
                         }
                     }
-                } catch (_: Exception) {}
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    // A transient player replacement must not leave the poller asleep forever.
+                    kotlinx.coroutines.delay(250L)
+                    continue
+                }
                 if (moving) {
                     kotlinx.coroutines.delay(66L)
                 } else {
-                    progressNudge.first()
+                    progressNudge.awaitChange(observed, isUiVisible)
                 }
             }
         }.distinctUntilChanged().stateIn(
@@ -437,7 +444,7 @@ class PlayerConnection(
                         cast.castDuration,
                         cast.castPosition,
                     ) { _, _, _, _, _ -> }.collect {
-                        progressNudge.tryEmit(Unit)
+                        progressNudge.signal()
                     }
                 }
             }
@@ -465,7 +472,7 @@ class PlayerConnection(
         shuffleModeEnabled.value = newPlayer.shuffleModeEnabled
         repeatMode.value = newPlayer.repeatMode
         publishQueueSnapshot()
-        progressNudge.tryEmit(Unit)
+        progressNudge.signal()
 
         Timber.tag(TAG).d("Attached to new player instance: $newPlayer")
     }
@@ -739,7 +746,7 @@ class PlayerConnection(
                 service.transport.cancel()
                 player.seekTo(position)
             }
-            progressNudge.tryEmit(Unit)
+            progressNudge.signal()
         } catch (e: Exception) {
             Timber.tag(TAG).e(e, "Error in seekTo")
         }
@@ -783,7 +790,7 @@ class PlayerConnection(
             if (castHandler?.isCasting?.value == true) {
                 if (effectivePositionMs > 3000L || !player.hasPreviousMediaItem()) {
                     castHandler.seekTo(0L)
-                    progressNudge.tryEmit(Unit)
+                    progressNudge.signal()
                     onRestartSong?.invoke()
                 } else {
                     castHandler.skipToPrevious()
@@ -802,7 +809,7 @@ class PlayerConnection(
     override fun onPlaybackStateChanged(state: Int) {
         playbackState.value = state
         error.value = player.playerError
-        progressNudge.tryEmit(Unit)
+        progressNudge.signal()
     }
 
     override fun onPlayWhenReadyChanged(
@@ -810,11 +817,15 @@ class PlayerConnection(
         reason: Int,
     ) {
         playWhenReady.value = newPlayWhenReady
-        progressNudge.tryEmit(Unit)
+        progressNudge.signal()
     }
 
     override fun onIsPlayingChanged(isPlaying: Boolean) {
-        progressNudge.tryEmit(Unit)
+        progressNudge.signal()
+    }
+
+    override fun onPlaybackParametersChanged(playbackParameters: androidx.media3.common.PlaybackParameters) {
+        progressNudge.signal()
     }
 
     override fun onPositionDiscontinuity(
@@ -822,7 +833,7 @@ class PlayerConnection(
         newPosition: Player.PositionInfo,
         reason: Int,
     ) {
-        progressNudge.tryEmit(Unit)
+        progressNudge.signal()
     }
 
     override fun onMediaItemTransition(
@@ -834,7 +845,7 @@ class PlayerConnection(
         currentWindowIndex.value = player.getCurrentQueueIndex()
         publishQueueSnapshot()
         updateCanSkipPreviousAndNext()
-        progressNudge.tryEmit(Unit)
+        progressNudge.signal()
     }
 
     override fun onTracksChanged(tracks: androidx.media3.common.Tracks) {
@@ -909,7 +920,7 @@ class PlayerConnection(
         currentWindowIndex.value = player.getCurrentQueueIndex()
         publishQueueSnapshot()
         updateCanSkipPreviousAndNext()
-        progressNudge.tryEmit(Unit)
+        progressNudge.signal()
     }
 
     override fun onShuffleModeEnabledChanged(enabled: Boolean) {
@@ -918,7 +929,7 @@ class PlayerConnection(
         currentWindowIndex.value = player.getCurrentQueueIndex()
         publishQueueSnapshot()
         updateCanSkipPreviousAndNext()
-        progressNudge.tryEmit(Unit)
+        progressNudge.signal()
     }
 
     override fun onRepeatModeChanged(mode: Int) {
