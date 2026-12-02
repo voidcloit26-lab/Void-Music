@@ -30,7 +30,8 @@ class AccountStorageNamespaceTest {
         assertNotEquals(a.settingsName, b.settingsName)
         assertNotEquals(a.filesRoot, b.filesRoot)
         assertNotEquals(a.vaultRoot, b.vaultRoot)
-        assertNotEquals(a.deviceKeyAlias, b.deviceKeyAlias)
+        assertNotEquals(AccountDeviceScope.fromVerifiedLayout(a, second, "user_B", owner).keyAlias,
+            AccountDeviceScope.fromVerifiedLayout(b, third, "user_C", owner).keyAlias)
         assertNotEquals(a.leaseNamespace, b.leaseNamespace)
     }
 

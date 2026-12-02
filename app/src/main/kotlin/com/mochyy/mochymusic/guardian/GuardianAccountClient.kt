@@ -22,7 +22,7 @@ internal class GuardianAccountClient(
     private val expectedSubject: String? = null,
     private val expectedSessionId: String? = null,
     // Optional only for future verified account selection; current callers use the legacy key.
-    private val deviceScope: AccountDeviceScope? = null,
+    private val deviceScope: AccountDeviceIdentity? = null,
 ) {
     // Never log or persist instances of Session or responses containing recovery codes.
     class Session(val token: String, val subject: String, val sessionId: String)
@@ -37,6 +37,11 @@ internal class GuardianAccountClient(
         require(base.protocol == "https" && base.host.isNotBlank() &&
             base.userInfo == null && base.query == null && base.ref == null &&
             base.path in listOf("", "/") && base.port in listOf(-1, 443))
+        // A scoped identity must never be paired with an unpinned auth callback.
+        deviceScope?.let {
+            it.requireSubject(requireNotNull(expectedSubject))
+            it.requireSession(requireNotNull(expectedSessionId))
+        }
     }
 
     suspend fun request(action: String, body: Map<String, Any?>): JSONObject =
@@ -49,6 +54,7 @@ internal class GuardianAccountClient(
                 require(auth.token.length in 1..8192 && Regex("[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+").matches(auth.token))
                 require(Regex("user_[A-Za-z0-9]{1,120}").matches(auth.subject))
                 require(Regex("sess_[A-Za-z0-9]{1,120}").matches(auth.sessionId))
+                deviceScope?.requireAction(action)
                 val key = DeviceEntitlement.encodedPublicKey(deviceScope)
                 val canonical = AccountProofV2.canonicalBody(action, snapshot)
                 val challengeBody = JSONObject().put("public_key", key)
@@ -77,6 +83,7 @@ internal class GuardianAccountClient(
 
     private suspend fun checkedSession(): Session = session().also {
         deviceScope?.requireSubject(it.subject)
+        deviceScope?.requireSession(it.sessionId)
         check(expectedSubject == null || it.subject == expectedSubject)
         check(expectedSessionId == null || it.sessionId == expectedSessionId)
         require(it.token.length in 1..8192 && Regex("[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+").matches(it.token))

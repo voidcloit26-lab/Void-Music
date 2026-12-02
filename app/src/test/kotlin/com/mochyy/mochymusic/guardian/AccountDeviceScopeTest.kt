@@ -21,8 +21,11 @@ class AccountDeviceScopeTest {
     @Test fun isolatesSecondaryIdentity() {
         val s = scope(secondary)
         val t = scope(AccountStorageNamespace.select(c, a), c, "user_C")
-        check(s.keyAlias == "void_guardian_device_v2_$b" && s.leaseNamespace == "gate_$b")
+        val enrollment = SecondaryEnrollmentScope.forVerifiedSecondary("user_B", "sess_X", "user_A")
+        check(s.keyAlias == enrollment.keyAlias && s.leaseNamespace == "gate_$b")
+        check(s.keyAlias.matches(Regex("void_guardian_device_v2_subject_[a-f0-9]{64}")))
         check(s.keyAlias != t.keyAlias && s.leaseNamespace != t.leaseNamespace)
+        check(SecondaryEnrollmentScope.forVerifiedSecondary("user_B", "sess_Y", "user_A").keyAlias == s.keyAlias)
     }
 
     @Test fun deniesInvalidSelections() {
@@ -30,6 +33,10 @@ class AccountDeviceScopeTest {
         check(runCatching { scope(secondary.copy(legacy = true)) }.isFailure)
         check(runCatching { scope(secondary, owner = null) }.isFailure)
         check(runCatching { scope(secondary, subject = "../user") }.isFailure)
+        check(runCatching { SecondaryEnrollmentScope.forVerifiedSecondary("user_A", "sess_X", "user_A") }.isFailure)
+        check(runCatching { SecondaryEnrollmentScope.forVerifiedSecondary("user_B", "bad", "user_A") }.isFailure)
+        check(runCatching { SecondaryEnrollmentScope.forVerifiedSecondary("../user", "sess_X", "user_A") }.isFailure)
+        check(runCatching { SecondaryEnrollmentScope.forVerifiedSecondary("user_B", "sess_X", "bad") }.isFailure)
     }
 
     @Test fun deniesMismatchedSubjectAndAccount() {
@@ -38,5 +45,19 @@ class AccountDeviceScopeTest {
         s.requireAccount(b)
         check(runCatching { s.requireSubject("user_A") }.isFailure)
         check(runCatching { s.requireAccount(a) }.isFailure)
+        val enrollment = SecondaryEnrollmentScope.forVerifiedSecondary("user_B", "sess_X", "user_A")
+        enrollment.requireSubject("user_B")
+        enrollment.requireSession("sess_X")
+        check(runCatching { enrollment.requireSubject("user_C") }.isFailure)
+        check(runCatching { enrollment.requireSession("sess_Y") }.isFailure)
+        for (action in listOf("identity_role", "register_with_code", "recover", "status")) enrollment.requireAction(action)
+        for (action in listOf("lease", "cloud_write", "cloud_read", "rotate_recovery", "register_owner", "release_download")) {
+            check(runCatching { enrollment.requireAction(action) }.isFailure)
+        }
+        s.requireAction("lease")
+        s.requireAction("cloud_read")
+        for (action in listOf("register", "register_with_code", "register_owner", "recover")) {
+            check(runCatching { s.requireAction(action) }.isFailure)
+        }
     }
 }

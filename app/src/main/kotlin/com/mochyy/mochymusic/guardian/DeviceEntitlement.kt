@@ -51,10 +51,10 @@ object DeviceEntitlement {
     fun encodedPublicKey(): String = Base64.encodeToString(publicKey(), B64)
     fun fingerprint(): String = shaHex(publicKey())
 
-    internal fun encodedPublicKey(scope: AccountDeviceScope?): String =
+    internal fun encodedPublicKey(scope: AccountDeviceIdentity?): String =
         Base64.encodeToString(publicKeyForAlias(scope?.keyAlias ?: Alias), B64)
 
-    internal fun fingerprint(scope: AccountDeviceScope?): String =
+    internal fun fingerprint(scope: AccountDeviceIdentity?): String =
         shaHex(publicKeyForAlias(scope?.keyAlias ?: Alias))
 
     fun signChallenge(nonce: String, action: String, code: String = ""): String {
@@ -75,8 +75,10 @@ object DeviceEntitlement {
     /** Staged V2 proof: no change to existing V1 activation or playback gates. */
     internal fun signAccountRequest(nonce: String, sessionId: String, subject: String,
                                     action: String, body: Map<String, Any?>,
-                                    scope: AccountDeviceScope? = null): String {
+                                    scope: AccountDeviceIdentity? = null): String {
         scope?.requireSubject(subject)
+        scope?.requireSession(sessionId)
+        scope?.requireAction(action)
         val bytes = AccountProofV2.message(nonce, fingerprint(scope), sessionId, subject, action, body)
         val privateKey = store().getKey(scope?.keyAlias ?: Alias, null) as java.security.PrivateKey
         val signature = Signature.getInstance("SHA256withECDSA").apply {
