@@ -4,9 +4,9 @@ from pathlib import Path
 import xml.etree.ElementTree as ET
 
 PACKAGE = "com.mochyy.mochymusic.guardian."
-# 313 executed tests in build 1306 + 32 additional source test methods.
-# This is a lower bound, not evidence of an executed new Android suite.
-MINIMUM_TESTS = 345
+# Build 1308 executed 345 distinct methods; five new post-device-QA methods.
+# This is a lower bound, not evidence of executed new Android tests.
+MINIMUM_TESTS = 350
 REQUIRED = {
     "GuardianAutomaticSyncConsentTest": ("staleWorkCannotRecreateConsent",),
     "AccountDatabasePlanTest": ("keepsCurrentConstructionParameters", "verifiedAccountsUseDistinctNonDestructivePlans", "rejectsUnverifiedLayout"),
@@ -20,6 +20,13 @@ REQUIRED = {
     "ReleaseCheckClockTest": ("conservativeRounding", "ageBoundary", "rejectsBackwardOrNegativeClock", "rejectsInvalidAndOverflowedEpoch", "rejectsExpiryAtInstallerBoundary"),
     "SecretPreferencesSessionTest": ("staleSnapshotsAndWritesCannotCrossSession",),
     "SyncConsentRecordTest": ("legacyPathsStayUnchanged", "foreignOrUnknownOwnerCannotSelectConsentFile", "legacyRecordRoundTripsAndRejectsWrongAccount", "malformedAndNoncanonicalRecordsFailClosed"),
+}
+
+
+ADDITIONAL_REQUIRED = {
+    "com.mochyy.mochymusic.playback.ProgressWakeupTest": ("signalBeforeWaitIsNotLost", "hiddenUiDoesNotKeepPollerWaitingForPlayerEvent"),
+    "com.mochyy.mochymusic.discord.NativeImageChoiceTest": ("everyLegacyChoiceMapsToAvailableNativeOption", "nativeImageChoicesPreserveStaticArtAndFallbackSafely"),
+    "com.mochyy.mochymusic.discord.NativePresenceMapperTest": ("nativeTrackFallbackUsesOnlySafePublicCovers",),
 }
 
 
@@ -47,6 +54,7 @@ def verify(directory):
                 raise ValueError(f"Missing or duplicate test identity: {file.name}")
             seen.add(identity)
     required = {(PACKAGE + name, method) for name, methods in REQUIRED.items() for method in methods}
+    required.update((name, method) for name, methods in ADDITIONAL_REQUIRED.items() for method in methods)
     missing = sorted(required - seen)
     if missing:
         raise ValueError("Missing mandatory tests: " + ", ".join(f"{c}.{m}" for c, m in missing))

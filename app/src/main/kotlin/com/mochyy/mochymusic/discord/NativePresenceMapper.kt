@@ -56,8 +56,10 @@ internal object NativePresenceMapper {
     }
 
     /** Use exactly the same native selection for publishing and the in-app preview. */
-    fun mapTrack(track: NowPlaying, settings: PresenceSettings, nowMs: Long): NativePresencePayload {
-        val activity = PresenceActivity.build(track, settings, nowMs)
+    fun mapTrack(track: NowPlaying, settings: PresenceSettings, nowMs: Long): NativePresencePayload =
+        mapTrackActivity(PresenceActivity.build(track, settings, nowMs), track, settings)
+
+    internal fun mapTrackActivity(activity: PresenceActivity, track: NowPlaying, settings: PresenceSettings): NativePresencePayload {
         fun select(source: PresenceImage, picture: PresencePicture?): PresencePicture? {
             if (!settings.sharePublicArtwork) return picture
             if (source !in setOf(PresenceImage.ARTWORK, PresenceImage.ARTIST,

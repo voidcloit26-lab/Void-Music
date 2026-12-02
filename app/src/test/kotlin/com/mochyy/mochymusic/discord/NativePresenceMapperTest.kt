@@ -76,11 +76,15 @@ class NativePresenceMapperTest {
         assertNull(NativePresenceMapper.safeTrackCover(song.copy(mediaId = "../bad")))
         assertEquals(cover, NativePresenceMapper.safeTrackCover(song.copy(artworkUrl = cover)))
         val settings = PresenceSettings(sharePublicArtwork = true)
-        assertEquals(fallback, NativePresenceMapper.mapTrack(song, settings, 1700000000000L).largeAsset)
-        assertEquals(fallback, NativePresenceMapper.mapTrack(song, settings.copy(largeImage = PresenceImage.SPOTIFY_CANVAS), 1700000000000L).largeAsset)
-        assertEquals(fallback, NativePresenceMapper.mapTrack(song, settings.copy(largeImage = PresenceImage.APPLE_COVER), 1700000000000L).largeAsset)
-        assertEquals(NativePresenceMapper.Logo, NativePresenceMapper.mapTrack(song, settings.copy(sharePublicArtwork = false), 1700000000000L).largeAsset)
-        assertEquals(NativePresenceMapper.Logo, NativePresenceMapper.mapTrack(song, settings.copy(largeImage = PresenceImage.CUSTOM, largeCustomImage = "file:///private/photo.jpg"), 1700000000000L).largeAsset)
+        // Pure mapper tests: the Android Uri/Compose layer is not needed here.
+        val rejected = track.copy(largeImage = PresencePicture.Web(requireNotNull(song.artworkUrl)))
+        assertEquals(fallback, NativePresenceMapper.mapTrackActivity(rejected, song, settings).largeAsset)
+        val canvas = PresencePicture.Canvas(song.title, song.artist, 290, song.artworkUrl,
+            PresencePicture.CanvasSource.SPOTIFY, 30, 128)
+        assertEquals(fallback, NativePresenceMapper.mapTrackActivity(track.copy(largeImage = canvas), song, settings.copy(largeImage = PresenceImage.SPOTIFY_CANVAS)).largeAsset)
+        assertEquals(fallback, NativePresenceMapper.mapTrackActivity(track.copy(largeImage = canvas.copy(source = PresencePicture.CanvasSource.APPLE)), song, settings.copy(largeImage = PresenceImage.APPLE_COVER)).largeAsset)
+        assertEquals(NativePresenceMapper.Logo, NativePresenceMapper.mapTrackActivity(rejected, song, settings.copy(sharePublicArtwork = false)).largeAsset)
+        assertEquals(NativePresenceMapper.Logo, NativePresenceMapper.mapTrackActivity(track.copy(largeImage = PresencePicture.Local("file:///private/photo.jpg")), song, settings.copy(largeImage = PresenceImage.CUSTOM)).largeAsset)
         assertFalse(NativePresenceMapper.publicArtwork("https://i.ytimg.com/" + "a".repeat(300)))
     }
 

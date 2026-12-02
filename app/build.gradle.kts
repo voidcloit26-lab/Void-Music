@@ -73,8 +73,8 @@ extensions.configure<ApplicationExtension> {
             stableApkOrigin.matches(Regex("https://[A-Za-z0-9.-]+/?")))) {
             "Stable update builds require a version, HTTPS APK origin and pinned release-policy public key"
         }
-        versionCode = if (stableUpdate) requireNotNull(stableVersionCode).toInt() else 80
-        versionName = if (stableUpdate) requireNotNull(stableVersionName) else "8.4.13 build#1308"
+        versionCode = if (stableUpdate) requireNotNull(stableVersionCode).toInt() else 81
+        versionName = if (stableUpdate) requireNotNull(stableVersionName) else "8.4.14 build#1309"
         buildConfigField("Boolean", "VOID_STABLE_UPDATE_ENABLED", stableUpdate.toString())
         buildConfigField("String", "VOID_RELEASE_POLICY_PUBLIC_KEY", "\"$stableReleaseKey\"")
         buildConfigField("String", "VOID_RELEASE_APK_ORIGIN", "\"$stableApkOrigin\"")

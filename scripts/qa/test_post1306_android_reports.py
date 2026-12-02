@@ -2,7 +2,7 @@ import tempfile
 import unittest
 from pathlib import Path
 import xml.etree.ElementTree as ET
-from post1306_android_reports import PACKAGE, REQUIRED, MINIMUM_TESTS, verify
+from post1306_android_reports import PACKAGE, REQUIRED, ADDITIONAL_REQUIRED, MINIMUM_TESTS, verify
 
 
 class AndroidReportGateTests(unittest.TestCase):
@@ -14,6 +14,9 @@ class AndroidReportGateTests(unittest.TestCase):
         for cls, methods in REQUIRED.items():
             for name in methods:
                 ET.SubElement(self.root, "testcase", classname=PACKAGE + cls, name=name)
+        for cls, methods in ADDITIONAL_REQUIRED.items():
+            for name in methods:
+                ET.SubElement(self.root, "testcase", classname=cls, name=name)
         for n in range(MINIMUM_TESTS - len(self.root)):
             ET.SubElement(self.root, "testcase", classname="BaselineTests", name=f"test_{n}")
 
@@ -23,11 +26,19 @@ class AndroidReportGateTests(unittest.TestCase):
 
     def test_complete_reports_pass(self):
         self.write()
-        self.assertEqual(verify(self.path), (MINIMUM_TESTS, 36))
+        self.assertEqual(verify(self.path), (MINIMUM_TESTS, 41))
 
     def test_missing_required_method_cannot_be_replaced_by_other_test(self):
         self.root.remove(self.root[0])
         ET.SubElement(self.root, "testcase", classname="Other", name="extra")
+        self.write()
+        with self.assertRaisesRegex(ValueError, "Missing mandatory tests"):
+            verify(self.path)
+
+    def test_missing_post_device_method_fails(self):
+        target = next(case for case in self.root if case.get("name") == "nativeTrackFallbackUsesOnlySafePublicCovers")
+        self.root.remove(target)
+        ET.SubElement(self.root, "testcase", classname="Other", name="replacement")
         self.write()
         with self.assertRaisesRegex(ValueError, "Missing mandatory tests"):
             verify(self.path)
