@@ -12,7 +12,7 @@ internal object ProtectedMediaPaths {
         require(target == target.canonicalFile) { "Media destination resolves elsewhere" }
         val reserved = File(privateFiles.canonicalFile, "void_accounts")
         require(!overlap(target, reserved) && !overlap(sourcePath, reserved)) { "Account storage is reserved" }
-        require(sourcePath == File(requireNotNull(source.parentFile).canonicalFile, folder)) { "Media source resolves elsewhere" }
+        require(sourcePath == File(requireNotNull(source.parentFile).canonicalFile, source.name)) { "Media source resolves elsewhere" }
         require(!overlap(sourcePath, target)) { "Media source and destination overlap" }
         requireFreshLeaf(target)
         requireFreshLeaf(File(canonicalRoot, "$folder.moving"))
