@@ -1,21 +1,25 @@
 # Guardian daily maintenance (stage only)
 
-Do not enable deletion before the V5/V6 disposable PostgreSQL tests pass, both account and business services have been deployed with `VOID_V6_CLAIM_ARCHIVE_ENABLED=true`, and their claim history totals and health are verified. Keep both readers archive-aware during rollback. Never use the application's runtime or business identity for maintenance.
+**Status: preview only; automatic apply is NOT authorized or enabled.** This runbook is a review procedure, not a deployment instruction. The raw V5/V6 functions must not be scheduled directly or switched from preview to apply. The guarded wrapper and dedicated trigger candidate supersede the older pg_cron/raw-function plan.
 
-1. Apply the additive V5 and V6 migrations as the schema owner. Verify grants and take a recovery checkpoint.
-2. Deploy both compatible service versions. Verify archive history access, including an actual owner history and account profile request.
-3. Preview counts using the schema-owner connection: `SELECT * FROM guardian_v2_stage.cleanup_unclaimed_codes_v5(false,1000);` and `SELECT * FROM guardian_v2_stage.archive_consumed_codes_v6(false,1000);`.
-4. Verify Neon pg_cron availability and supported database/role configuration. If the existing scheduler cannot execute in the intended database as an approved maintenance identity, stop rather than granting broad privileges or using application credentials.
-5. With operator approval, schedule one daily job (03:00 UTC) executing the two bounded functions, in a transaction, using an approved maintenance identity. Start in preview mode; switch to apply only after the preview and history checks are reviewed. Use the name `void-guardian-stage-code-maintenance`; verify no duplicate jobs. Never embed a database password in job SQL.
-6. Confirm history totals, code replay rejection, job results, and storage trends. Disable the job immediately if errors or history mismatches occur.
+## Required evidence before any apply approval
 
-Example job SQL (preview; change false to true only after the gates above):
-```sql
-SELECT * FROM guardian_v2_stage.cleanup_unclaimed_codes_v5(false,1000);
-SELECT * FROM guardian_v2_stage.archive_consumed_codes_v6(false,1000);
-```
+1. Exact target: Neon project flat-bonus-98518766, staging branch br-crimson-resonance-biipjrjf, database void_guardian_v2_stage. QA child br-late-night-bijow3fo is not the staging target. No production data or service credentials may be used for testing.
+2. Independently verify a recoverable checkpoint and its scope; verify schema and current function/view hashes against docs/maintenance-apply-review-candidate.sql. Confirm the owner is the installer. Never restore an old database snapshot over newer account activity merely to undo a job.
+3. Verify both Render staging services are healthy and actually use archive-aware readers (VOID_V6_CLAIM_ARCHIVE_ENABLED=true). The commit containing the code does not establish the runtime flag. Require successful authenticated account profile and owner history calls before and after a synthetic archive, and test activation replay, limits, and ownership isolation. Preserve readers during rollback.
+4. Require disposable integration evidence, including independently overlapping PostgreSQL sessions (maintenance versus maintenance and writer), rollback, retention, idempotency, and permission denial. Read-only SQL and mocked HTTP are not live certification. Resolve the terminal partial-collective retention policy explicitly.
+5. Verify actual scheduled read-only preview logs for the exact trigger, occurrence, and aggregate counts. Manual SQL preview is not scheduled evidence. Review the results before authorizing any mutation.
+6. Obtain separate explicit operator approval naming the original staging target, scope, bounded batch, recovery checkpoint and activation window. No standing authorization for destructive QA extends to staging.
 
-The archive preserves minimal claim identifiers, membership kind and timestamps; it is not a promise of a net decrease in physical PostgreSQL storage. PostgreSQL can reuse freed pages; ordinary vacuum does not necessarily shrink allocated disk space. No deletion of accounts, memberships, playlists, recovery hashes or security audit records is scheduled. No scheduler is installed by this repository.
+## Guarded activation sequence — only after all evidence above
+
+- Install the reviewed wrapper and ledger as the stage owner; independently verify exact ownership, restrictive ACL, function/view fingerprints and fail-closed behavior. Provision a dedicated least-privilege login, with no data schema usage, table access, direct maintenance execution, role inheritance or elevated privileges. Do not repurpose the preview, account or business login. Grant only the specific wrapper schema usage and execute permission after separate approval.
+- Package the reviewed candidate as index.mjs in a separate native function; never replace guardianpreview. Pin the staging direct endpoint, branch, database and dedicated login. Use a separately stored apply DSN, never a password in SQL, source, logs or chat. Confirm the runtime injects the expected NEON_BRANCH_ID and that no owner DSN is used. Keep VOID_MAINTENANCE_APPLY_ENABLED=false until verified.
+- Create a separate disabled schedule with exact name void-guardian-stage-maintenance-apply, route /apply, cron 0 3 * * * UTC. Bind its actual trigger ID to VOID_APPLY_TRIGGER_ID, check the official ingress provenance contract and reject invalid or stale invocations. Verify there is no competing apply trigger. Keep the existing read-only preview unchanged.
+- After approved activation, inspect one actual run. At most 10 parent codes per category (40 total); apply and occurrence ledger commit atomically. Review aggregate counts, account/membership invariants, authenticated history and replay. Monitor error, latency, storage and lock budgets. Do not backfill stale occurrences automatically.
+- If anything is wrong: disable the apply trigger, disable the function's enable flag, and revoke the dedicated apply login's wrapper execution/usage or disable that login under approved staging access. Disabling a trigger alone may not stop already queued deliveries. Verify no in-flight execution or open transaction remains and no new ledger entry appears. Preserve the archive, history view, ledger and archive-aware readers. Inspect the last committed outcome before a separately authorized targeted repair; never delete archived history or roll back account data blindly.
+
+No scheduler activation or live grant is performed by this document. Preview is aggregate-only. PostgreSQL may reuse freed pages; archival is not a guarantee of smaller physical storage. No accounts, memberships, playlists, recovery hashes or security audit records are scheduled for deletion.
 
 ## Guarded preview verification — 2026-12-01
 
