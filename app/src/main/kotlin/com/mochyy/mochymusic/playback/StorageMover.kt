@@ -18,6 +18,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 import java.io.IOException
 import javax.inject.Inject
@@ -41,8 +42,18 @@ class StorageMover @Inject constructor(
     val step: StateFlow<MoveStep> = _step.asStateFlow()
 
     // what moving [kind] there would need, so the sheet can say it won't fit before anyone taps
-    fun bytesToMove(kind: StoredKind): Long =
-        if (kind == StoredKind.Downloads) sizeOf(StoragePlaces.dir(context, kind)) else 0L
+    fun bytesToMove(kind: StoredKind): Long {
+        if (kind != StoredKind.Downloads) return 0L
+        val protectedBuild = GuardianGate.v2Enforced
+        val ticket = GuardianGate.authorizedWorkTicket(context)
+        val current = { !protectedBuild || (ticket != null && GuardianGate.authorizedWorkTicket(context) === ticket) }
+        if (!current()) return 0L
+        return runCatching {
+            val source = StoragePlaces.dir(context, kind)
+            if (protectedBuild) ProtectedMediaPaths.copyInventory(source, current).sumOf { it.bytes }
+            else sizeOf(source)
+        }.getOrDefault(0L)
+    }
 
     fun move(kind: StoredKind, to: StoragePlace) {
         val previous = _step.value
@@ -93,7 +104,8 @@ class StorageMover @Inject constructor(
     }
 
     fun clearFailure() {
-        if (_step.value is MoveStep.Failed) _step.value = MoveStep.Idle
+        val previous = _step.value
+        if (previous is MoveStep.Failed) _step.compareAndSet(previous, MoveStep.Idle)
     }
 
     // copied next to where it goes and renamed in one step, so a move cut short never leaves a half folder in use
@@ -102,8 +114,21 @@ class StorageMover @Inject constructor(
         val manager = downloadUtil.downloadManager
         val wasPaused = withContext(Dispatchers.Main) { manager.downloadsPaused.also { manager.pauseDownloads() } }
         var moved = false
+        suspend fun quiescent(): Boolean = withContext(Dispatchers.Main) {
+            manager.isInitialized && manager.downloadsPaused && manager.isIdle
+        }
         try {
-            if (!wasPaused) delay(400)
+            if (protectedBuild) {
+                // A fixed delay cannot establish that Media3's active tasks have stopped.
+                val idle = withTimeoutOrNull(10_000L) {
+                    while (!quiescent()) {
+                        check(stillCurrent())
+                        delay(100L)
+                    }
+                    true
+                }
+                check(idle == true && stillCurrent()) { "Downloads did not become idle" }
+            } else if (!wasPaused) delay(400)
             val staging = File(to.root, "${StoredKind.Downloads.folder}.moving")
             val target = File(to.root, StoredKind.Downloads.folder)
             if (protectedBuild) {
@@ -112,9 +137,9 @@ class StorageMover @Inject constructor(
                 check(staging.mkdir())
             } else staging.deleteRecursively()
             val copyFrom = if (protectedBuild) from.canonicalFile else from
-            val files = if (protectedBuild) ProtectedMediaPaths.filesForCopy(from, stillCurrent)
-                else from.walkTopDown().filter { it.isFile }.toList()
-            val total = files.sumOf { it.length() }.coerceAtLeast(1L)
+            val inventory = if (protectedBuild) ProtectedMediaPaths.copyInventory(from, stillCurrent) else null
+            val files = inventory?.map { it.file } ?: from.walkTopDown().filter { it.isFile }.toList()
+            val total = (inventory?.sumOf { it.bytes } ?: files.sumOf { it.length() }).coerceAtLeast(1L)
             if (total > to.free) throw IOException("not enough room")
             var copied = 0L
             var shown = 0f
@@ -123,6 +148,7 @@ class StorageMover @Inject constructor(
             for (file in files) {
                 check(stillCurrent())
                 if (protectedBuild) {
+                    check(quiescent() && stillCurrent())
                     check(file == file.canonicalFile && file.isFile &&
                         file.path.startsWith(copyFrom.path + File.separator))
                 }
@@ -150,7 +176,9 @@ class StorageMover @Inject constructor(
                 if (out.length() != file.length()) throw IOException("${file.name} came out a different size")
             }
             if (protectedBuild) {
-                check(stillCurrent())
+                check(quiescent() && stillCurrent())
+                ProtectedMediaPaths.requireUnchanged(from, requireNotNull(inventory), stillCurrent)
+                check(quiescent() && stillCurrent())
                 ProtectedMediaPaths.requireFreshLeaf(target)
                 check(staging == staging.canonicalFile && staging.isDirectory)
                 // No destructive fallback or overwrite on a protected library.
@@ -170,7 +198,7 @@ class StorageMover @Inject constructor(
         } finally {
             // after a move they stay paused until the restart, or they'd write into the folder that's about to go
             if (!moved && !wasPaused) withContext(Dispatchers.Main) {
-                if (stillCurrent()) manager.resumeDownloads()
+                if (stillCurrent() && !com.mochyy.mochymusic.utils.OfflineMode.isOn) manager.resumeDownloads()
             }
         }
     }

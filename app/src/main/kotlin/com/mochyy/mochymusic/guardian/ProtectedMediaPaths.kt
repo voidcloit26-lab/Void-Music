@@ -52,6 +52,21 @@ internal object ProtectedMediaPaths {
         return files
     }
 
+    data class CopyEntry(val file: File, val bytes: Long, val modified: Long)
+
+    /** Capture source metadata in stable order. Recheck before publishing a
+     * protected copy; any observed addition, removal or modification aborts. */
+    fun copyInventory(source: File, stillCurrent: () -> Boolean): List<CopyEntry> =
+        filesForCopy(source, stillCurrent).sortedBy { it.path }.map { file ->
+            check(stillCurrent())
+            require(file == file.canonicalFile && file.isFile)
+            CopyEntry(file, file.length(), file.lastModified())
+        }
+
+    fun requireUnchanged(source: File, expected: List<CopyEntry>, stillCurrent: () -> Boolean) {
+        check(copyInventory(source, stillCurrent) == expected) { "Media source changed during copy" }
+    }
+
     private fun overlap(a: File, b: File): Boolean =
         a == b || a.path.startsWith(b.path.trimEnd(File.separatorChar) + File.separator) ||
             b.path.startsWith(a.path.trimEnd(File.separatorChar) + File.separator)

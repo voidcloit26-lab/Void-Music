@@ -59,6 +59,19 @@ class ProtectedMediaPathsTest {
             try { reject { ProtectedMediaPaths.filesForCopy(source) { true } } }
             finally { Files.delete(linked.toPath()) }
             check(song.readText() == "audio")
+            val inventory = ProtectedMediaPaths.copyInventory(source) { true }
+            check(inventory.size == 1 && inventory.single().bytes == 5L)
+            ProtectedMediaPaths.requireUnchanged(source, inventory) { true }
+            val added = File(folder, "added").apply { writeText("extra") }
+            try { reject { ProtectedMediaPaths.requireUnchanged(source, inventory) { true } } }
+            finally { check(added.delete()) }
+            song.appendText("changed")
+            reject { ProtectedMediaPaths.requireUnchanged(source, inventory) { true } }
+            check(song.readText() == "audiochanged")
+            val updated = ProtectedMediaPaths.copyInventory(source) { true }
+            check(song.delete())
+            reject { ProtectedMediaPaths.requireUnchanged(source, updated) { true } }
+            reject { ProtectedMediaPaths.copyInventory(source) { false } }
             reject { ProtectedMediaPaths.destination(File(privateFiles, "void_accounts/download"), external, "download", privateFiles) }
         } finally { root.deleteRecursively() }
     }
