@@ -5,6 +5,8 @@ package com.mochyy.mochymusic.utils
 import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
+import com.mochyy.mochymusic.guardian.AccountSettingsPlan
+import com.mochyy.mochymusic.guardian.ProcessStorageBinding
 import timber.log.Timber
 import java.io.File
 import java.security.KeyStore
@@ -28,7 +30,7 @@ object SecretVault {
     const val LinkDomain = "link"
 
     private const val LegacyAlias = "mochy_secrets"
-    private const val AliasPrefix = "mochy_k_"
+    private const val AliasPrefix = AccountSettingsPlan.LegacyWrappingAliasPrefix
     private const val KeyFileName = ".vault_k"
     private const val PrefixV1 = "enc1:"
     private const val PrefixV2 = "enc2:"
@@ -39,6 +41,7 @@ object SecretVault {
 
     private val random = SecureRandom()
 
+    private val directoryBinding = ProcessStorageBinding<File> { a, b -> a == b }
     @Volatile private var keyDir: File? = null
     @Volatile private var dek: ByteArray? = null
     @Volatile private var legacyKey: SecretKey? = null
@@ -46,7 +49,10 @@ object SecretVault {
     @Volatile private var testDek: ByteArray? = null
 
     fun init(context: Context) {
-        keyDir = context.applicationContext.noBackupFilesDir
+        val root = context.applicationContext.noBackupFilesDir
+        keyDir = if (com.mochyy.mochymusic.BuildConfig.VOID_GUARDIAN_V2_ENFORCED) {
+            directoryBinding.bind(root.canonicalFile)
+        } else root
     }
 
     // jvm tests don't have android keystore, so they plug in a temp key here

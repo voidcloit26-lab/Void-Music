@@ -16,6 +16,8 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.preferencesDataStore
 import com.mochyy.mochymusic.extensions.toEnum
+import com.mochyy.mochymusic.guardian.AccountSettingsPlan
+import com.mochyy.mochymusic.guardian.ProcessStorageBinding
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -25,7 +27,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlin.properties.ReadOnlyProperty
 
-private val Context.settingsFile: DataStore<Preferences> by preferencesDataStore(name = "settings")
+private val Context.settingsFile: DataStore<Preferences> by preferencesDataStore(name = AccountSettingsPlan.LegacySettingsName)
 
 @Volatile private var sealedSettings: SecretPreferences? = null
 
@@ -36,6 +38,15 @@ val Context.dataStore: DataStore<Preferences>
     }
 
 object PreferencesCache {
+
+    // A protected process must never reuse the cached credentials of one
+    // DataStore instance for another. Account switching requires a fresh process.
+    private val binding = ProcessStorageBinding<DataStore<Preferences>> { a, b -> a === b }
+    private fun requireStore(store: DataStore<Preferences>) {
+        if (com.mochyy.mochymusic.BuildConfig.VOID_GUARDIAN_V2_ENFORCED) {
+            binding.bind(store)
+        }
+    }
 
     private val snapshotState = mutableStateOf(emptyPreferences())
 
@@ -51,6 +62,7 @@ object PreferencesCache {
 
     fun start(context: Context, scope: CoroutineScope) {
         val store = context.applicationContext.dataStore
+        requireStore(store)
         scope.launch(Dispatchers.IO, start = CoroutineStart.UNDISPATCHED) {
             store.data.collect { prefs ->
                 plain = prefs
@@ -61,6 +73,7 @@ object PreferencesCache {
     }
 
     fun current(store: DataStore<Preferences>): Preferences {
+        requireStore(store)
         if (warm) return plain
         val prefs = runBlocking(Dispatchers.IO) { store.data.first() }
         plain = prefs
@@ -70,7 +83,7 @@ object PreferencesCache {
     }
 
     fun <T> set(store: DataStore<Preferences>, key: Preferences.Key<T>, value: T) {
-
+        requireStore(store)
         writeScope.launch {
             store.edit { it[key] = value }
         }
