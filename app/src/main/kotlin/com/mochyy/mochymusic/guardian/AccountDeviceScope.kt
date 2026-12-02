@@ -38,8 +38,8 @@ internal class SecondaryEnrollmentScope private constructor(
 
     companion object {
         fun forVerifiedSecondary(verifiedSubject: String, verifiedSession: String,
-                                 verifiedLegacySubject: String): SecondaryEnrollmentScope {
-            require(subjectPattern.matches(verifiedLegacySubject) && verifiedSubject != verifiedLegacySubject)
+                                 legacyOwner: LegacyOwnerIdentity): SecondaryEnrollmentScope {
+            require(!legacyOwner.matchesSubject(verifiedSubject))
             require(sessionPattern.matches(verifiedSession))
             return SecondaryEnrollmentScope(verifiedSubject, verifiedSession, secondaryAlias(verifiedSubject))
         }

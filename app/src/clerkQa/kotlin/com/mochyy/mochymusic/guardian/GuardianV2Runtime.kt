@@ -62,6 +62,7 @@ internal object GuardianV2Runtime {
                 val candidate = Binding(subject, session, account)
                 if (!current(candidate) || GuardianLocalLibraryOwner.status(context, account) != LocalLibraryBinding.Status.MATCH)
                     return@synchronized null
+                GuardianLocalLibraryOwner.recordVerifiedSubject(context, account, subject)
                 binding = candidate
                 workEpoch.publish(candidate)
                 candidate
@@ -170,6 +171,7 @@ internal object GuardianV2Runtime {
                         if (!lease.active(account,b.cached()) || !GuardianLocalLibraryOwner.claim(context, account, confirmLocalLibrary)) {
                             lease.clear(); return@synchronized false
                         }
+                        GuardianLocalLibraryOwner.recordVerifiedSubject(context, account, b.subject)
                         binding=b
                         workEpoch.publish(b)
                         true

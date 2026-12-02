@@ -23,6 +23,55 @@ internal object GuardianLocalLibraryOwner {
         null
     }
 
+    // Keep the old owner marker byte-for-byte compatible with installed 1306.
+    private fun identityFile(context: Context) = AtomicFile(File(context.applicationContext.noBackupFilesDir,
+        "guardian_legacy_owner_identity_v1"))
+
+    private fun readIdentity(storage: AtomicFile, account: String): LegacyOwnerIdentity? = try {
+        storage.openRead().use { input ->
+            require(input.channel.size() == LegacyOwnerIdentity.EncodedSize.toLong())
+            LegacyOwnerIdentity.decode(String(input.readBytes(), Charsets.US_ASCII), account)
+        }
+    } catch (e: FileNotFoundException) {
+        if (storage.baseFile.exists() || File(storage.baseFile.path + ".bak").exists() ||
+            File(storage.baseFile.path + ".new").exists()) throw e
+        null
+    }
+
+    /** Called only after a signed lease and owner marker have both been verified.
+     * Missing identity evidence can be recorded; conflicting or unreadable
+     * evidence is never silently replaced. Failure disables future enrollment,
+     * not the existing single-owner playback entitlement. */
+    fun recordVerifiedSubject(context: Context, account: String, subject: String): Boolean = synchronized(lock) {
+        runCatching {
+            require(read(file(context)) == account)
+            val expected = LegacyOwnerIdentity.fromVerified(account, subject)
+            val storage = identityFile(context)
+            val existing = readIdentity(storage, account)
+            if (existing != null) return@runCatching existing.encode() == expected.encode()
+            val stream = storage.startWrite()
+            try {
+                stream.write(expected.encode().toByteArray(Charsets.US_ASCII))
+                storage.finishWrite(stream)
+            } catch (e: Exception) {
+                storage.failWrite(stream)
+                throw e
+            }
+            readIdentity(storage, account)?.encode() == expected.encode()
+        }.getOrDefault(false)
+    }
+
+    /** Routing evidence only. The caller must obtain a verified live Clerk
+     * session and use explicit secondary enrollment, never a fallback login. */
+    fun secondaryEnrollment(context: Context, subject: String, session: String): SecondaryEnrollmentScope? =
+        synchronized(lock) {
+            runCatching {
+                val account = requireNotNull(read(file(context)))
+                val owner = requireNotNull(readIdentity(identityFile(context), account))
+                SecondaryEnrollmentScope.forVerifiedSecondary(subject, session, owner)
+            }.getOrNull()
+        }
+
     fun status(context: Context, account: String): LocalLibraryBinding.Status = synchronized(lock) {
         runCatching { LocalLibraryBinding.status(read(file(context)), account) }
             .getOrDefault(LocalLibraryBinding.Status.UNAVAILABLE)
