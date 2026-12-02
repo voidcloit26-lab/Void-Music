@@ -5,6 +5,8 @@ package com.mochyy.mochymusic.playback
 import android.content.Context
 import android.util.Log
 import com.mochyy.mochymusic.R
+import com.mochyy.mochymusic.guardian.GuardianGate
+import com.mochyy.mochymusic.guardian.ProtectedMediaPaths
 import com.mochyy.mochymusic.importer.transfer.TransferRestore
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
@@ -46,11 +48,31 @@ class StorageMover @Inject constructor(
         if (_step.value is MoveStep.Working) return
         _step.value = MoveStep.Working(kind, 0f)
         scope.launch {
+            val protectedBuild = GuardianGate.v2Enforced
+            val account = if (protectedBuild) GuardianGate.authorizedAccount(context) else null
+            val stillCurrent = { !protectedBuild || (account != null && GuardianGate.authorizedAccount(context) == account) }
             val from = StoragePlaces.dir(context, kind)
             runCatching {
-                if (!to.isPhone) checkWritable(to.root)
-                if (kind == StoredKind.Downloads) copyDownloads(from, to) else File(to.root, kind.folder).mkdirs()
-                StoragePlaces.choose(context, kind, to, oldDir = from)
+                check(stillCurrent())
+                val targetPlace = if (protectedBuild) {
+                    val target = ProtectedMediaPaths.destination(from, to.root, kind.folder, context.filesDir)
+                    val root = requireNotNull(target.parentFile)
+                    check(root.isDirectory || root.mkdirs())
+                    check(root.canWrite())
+                    to.copy(root = root)
+                } else {
+                    if (!to.isPhone) checkWritable(to.root)
+                    to
+                }
+                if (kind == StoredKind.Downloads) {
+                    copyDownloads(from, targetPlace, protectedBuild, stillCurrent)
+                } else if (protectedBuild) {
+                    check(stillCurrent())
+                    val target = ProtectedMediaPaths.destination(from, targetPlace.root, kind.folder, context.filesDir)
+                    check(target.mkdir())
+                } else File(targetPlace.root, kind.folder).mkdirs()
+                check(stillCurrent())
+                StoragePlaces.choose(context, kind, targetPlace, oldDir = from)
             }.onSuccess {
                 _step.value = MoveStep.Working(kind, 1f)
                 // a beat on the full bar, so the restart doesn't look like a crash
@@ -58,7 +80,9 @@ class StorageMover @Inject constructor(
                 withContext(Dispatchers.Main) { TransferRestore.restartToFinish(context) }
             }.onFailure {
                 Log.e("StorageMover", "Couldn't move ${kind.folder}", it)
-                File(to.root, "${kind.folder}.moving").deleteRecursively()
+                // A protected failure may have encountered a pre-existing staging
+                // directory or produced a recoverable copy. Never erase either.
+                if (!protectedBuild) File(to.root, "${kind.folder}.moving").deleteRecursively()
                 _step.value = MoveStep.Failed(kind, context.getString(R.string.storage_move_failed))
             }
         }
@@ -69,7 +93,8 @@ class StorageMover @Inject constructor(
     }
 
     // copied next to where it goes and renamed in one step, so a move cut short never leaves a half folder in use
-    private suspend fun copyDownloads(from: File, to: StoragePlace) {
+    private suspend fun copyDownloads(from: File, to: StoragePlace, protectedBuild: Boolean,
+                                      stillCurrent: () -> Boolean) {
         val manager = downloadUtil.downloadManager
         val wasPaused = withContext(Dispatchers.Main) { manager.downloadsPaused.also { manager.pauseDownloads() } }
         if (!wasPaused) delay(400)
@@ -77,7 +102,11 @@ class StorageMover @Inject constructor(
         try {
             val staging = File(to.root, "${StoredKind.Downloads.folder}.moving")
             val target = File(to.root, StoredKind.Downloads.folder)
-            staging.deleteRecursively()
+            if (protectedBuild) {
+                check(stillCurrent())
+                ProtectedMediaPaths.destination(from, to.root, StoredKind.Downloads.folder, context.filesDir)
+                check(staging.mkdir())
+            } else staging.deleteRecursively()
             val files = from.walkTopDown().filter { it.isFile }.toList()
             val total = files.sumOf { it.length() }.coerceAtLeast(1L)
             if (total > to.free) throw IOException("not enough room")
@@ -86,7 +115,12 @@ class StorageMover @Inject constructor(
             // reuse one copy buffer across every file chunk to avoid allocating 256 KB per file
             val buffer = ByteArray(256 * 1024)
             for (file in files) {
+                check(stillCurrent())
+                if (protectedBuild) {
+                    check(file.canonicalPath.startsWith(from.canonicalPath + File.separator))
+                }
                 val out = File(staging, file.relativeTo(from).path)
+                if (protectedBuild) check(out.canonicalPath.startsWith(staging.canonicalPath + File.separator))
                 out.parentFile?.mkdirs()
                 file.inputStream().use { input ->
                     out.outputStream().use { output ->
@@ -106,13 +140,21 @@ class StorageMover @Inject constructor(
                 }
                 if (out.length() != file.length()) throw IOException("${file.name} came out a different size")
             }
-            target.deleteRecursively()
-            if (!staging.renameTo(target)) {
-                // some exFAT/FUSE SD cards refuse directory rename right after delete; fall back to copying in place
-                if (!staging.copyRecursively(target, overwrite = true)) {
-                    throw IOException("couldn't put the copied folder in place")
+            if (protectedBuild) {
+                check(stillCurrent())
+                check(!target.exists() && target == target.canonicalFile)
+                // No destructive fallback or overwrite on a protected library.
+                // If the filesystem cannot rename, retain the original and copy.
+                check(staging.renameTo(target)) { "Could not publish protected media copy" }
+            } else {
+                target.deleteRecursively()
+                if (!staging.renameTo(target)) {
+                    // some exFAT/FUSE SD cards refuse directory rename right after delete; fall back to copying in place
+                    if (!staging.copyRecursively(target, overwrite = true)) {
+                        throw IOException("couldn't put the copied folder in place")
+                    }
+                    staging.deleteRecursively()
                 }
-                staging.deleteRecursively()
             }
             moved = true
         } finally {
