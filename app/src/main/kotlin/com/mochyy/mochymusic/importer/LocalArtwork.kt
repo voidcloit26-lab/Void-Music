@@ -68,11 +68,14 @@ object LocalArtwork {
     }
 
     /** fixes covers of local songs: moves ones still in the cache folder and re-reads the file for missing ones, includeMissing also retries songs that never had a cover, returns how many it fixed */
-    suspend fun repair(context: Context, database: MusicDatabase, includeMissing: Boolean = false): Int =
+    suspend fun repair(context: Context, database: MusicDatabase, includeMissing: Boolean = false,
+                       stillCurrent: () -> Boolean = { true }): Int =
         withContext(Dispatchers.IO) {
+            if (!stillCurrent()) return@withContext 0
             val songs = database.localSongsByRowIdAsc().first().map { it.song }
             var fixed = 0
             for (song in songs) {
+                if (!stillCurrent()) break
                 val current = song.thumbnailUrl
                 val wanted = when {
                     needsRepair(context, current) -> true
@@ -89,8 +92,10 @@ object LocalArtwork {
                     null
                 }
                 // a cover that's gone for good is cleared so the song shows the placeholder, and playing it tries the file again
+                if (!stillCurrent()) break
                 if (newUrl != current && (newUrl != null || current != null)) {
                     database.query {
+                        if (!stillCurrent()) return@query
                         update(song.copy(thumbnailUrl = newUrl))
                         // an album that lost its cover in a clear gets it from its first song back
                         if (newUrl != null && song.albumId != null) refreshLocalAlbum(song.albumId, newUrl, null)
@@ -135,14 +140,17 @@ object LocalArtwork {
     }
 
     /** once per size change: the same picture saved for every song of an album becomes one file, and big covers shrink, without changing any song's link */
-    suspend fun compact(context: Context): Unit = withContext(Dispatchers.IO) {
+    suspend fun compact(context: Context, stillCurrent: () -> Boolean = { true }): Unit = withContext(Dispatchers.IO) {
+        if (!stillCurrent()) return@withContext
         val folder = folder(context)
         val marker = File(folder, CompactedMarker)
         if (marker.exists()) return@withContext
         val kept = HashMap<String, File>()
         val files = folder.listFiles { file -> file.isFile && !file.name.startsWith(".") && !file.name.endsWith(".tmp") }.orEmpty()
         for (file in files) {
+            if (!stillCurrent()) return@withContext
             val bytes = runCatching { file.readBytes() }.getOrNull() ?: continue
+            if (!stillCurrent()) return@withContext
             val hash = hashOf(bytes)
             val original = kept[hash]
             if (original == null) {
@@ -153,7 +161,7 @@ object LocalArtwork {
                 linkInPlace(original, file)
             }
         }
-        runCatching { marker.createNewFile() }
+        if (stillCurrent()) runCatching { marker.createNewFile() }
     }
 
     /** a cover still in the cache folder, copied out before android clears it */

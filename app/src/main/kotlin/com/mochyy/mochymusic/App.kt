@@ -41,6 +41,7 @@ import kotlinx.coroutines.flow.collectIndexed
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.collectLatest
 import com.mochyy.mochymusic.guardian.GuardianGate
+import com.mochyy.mochymusic.guardian.GuardianStartupWork
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -92,21 +93,26 @@ class App : Application(), SingletonImageLoader.Factory {
         applicationScope.launch(kotlinx.coroutines.Dispatchers.IO) { (dataStore as? com.mochyy.mochymusic.utils.SecretPreferences)?.sealLeftovers() }
         com.mochyy.mochymusic.utils.NotRecommended.init(this)
 
-        applicationScope.launch(Dispatchers.IO) {
+        launchLibraryStartupWork { stillCurrent ->
             try {
-                musicDatabase.query { purgeTimestampArtists() }
+                // The executor may start after the authorization check above.
+                musicDatabase.query {
+                    if (stillCurrent()) purgeTimestampArtists()
+                }
             } catch (e: Exception) {
                 reportException(e)
             }
         }
 
-        applicationScope.launch(Dispatchers.IO) {
+        launchLibraryStartupWork { stillCurrent ->
             // the plain 5 s crossfade used to be the default and onboarding's pick, and it never mixed a thing: anyone left on it moves to crossmix once
             try {
-                if (dataStore.data.first()[CrossmixDefaultMovedKey] != true) {
+                if (stillCurrent() && dataStore.data.first()[CrossmixDefaultMovedKey] != true) {
                     dataStore.edit { prefs ->
-                        if (prefs[CrossmixModeKey] == CrossmixMode.AUTO_CROSSFADE.name) prefs[CrossmixModeKey] = CrossmixMode.CROSSMIX.name
-                        prefs[CrossmixDefaultMovedKey] = true
+                        if (stillCurrent()) {
+                            if (prefs[CrossmixModeKey] == CrossmixMode.AUTO_CROSSFADE.name) prefs[CrossmixModeKey] = CrossmixMode.CROSSMIX.name
+                            prefs[CrossmixDefaultMovedKey] = true
+                        }
                     }
                 }
             } catch (e: Exception) {
@@ -114,19 +120,20 @@ class App : Application(), SingletonImageLoader.Factory {
             }
         }
 
-        applicationScope.launch(Dispatchers.IO) {
+        launchLibraryStartupWork { stillCurrent ->
             // lyrics saved by older versions are cleared once, the first time 7.1.0 runs, so every
             // song fetches them fresh. only the lyrics table is touched (songs, playlists, the
             // library and the profile stay), and lyrics someone typed in or edited by hand are kept.
             try {
-                if ((dataStore.data.first()[LyricsCacheWipeKey] ?: 0) < LyricsCacheWipeGeneration) {
+                if (stillCurrent() && (dataStore.data.first()[LyricsCacheWipeKey] ?: 0) < LyricsCacheWipeGeneration &&
+                    stillCurrent()) {
                     musicDatabase.clearFetchedLyrics(
                         keepProviders = listOf(
                             com.mochyy.mochymusic.viewmodels.LyricsMenuViewModel.USER_EDITED,
                             "Manual",
                         ),
                     )
-                    dataStore.edit { it[LyricsCacheWipeKey] = LyricsCacheWipeGeneration }
+                    dataStore.edit { if (stillCurrent()) it[LyricsCacheWipeKey] = LyricsCacheWipeGeneration }
                 }
             } catch (e: Exception) {
                 reportException(e)
@@ -149,14 +156,16 @@ class App : Application(), SingletonImageLoader.Factory {
             com.mochyy.mochymusic.link.phone.PhoneLinkService.start(this@App)
         }
 
-        applicationScope.launch(Dispatchers.IO) {
+        launchLibraryStartupWork { stillCurrent ->
             // Local songs whose cover file was cleared away get it back from the song's own file.
-            // After the intro, so it doesn't share the disk with the first frames.
-            com.mochyy.mochymusic.ui.launch.LaunchGate.awaitIntro()
-            runCatching { com.mochyy.mochymusic.importer.LocalArtwork.repair(this@App, musicDatabase) }
+            // Protected builds already waited for the intro after authorization.
+            if (!GuardianGate.v2Enforced) com.mochyy.mochymusic.ui.launch.LaunchGate.awaitIntro()
+            if (!stillCurrent()) return@launchLibraryStartupWork
+            runCatching { com.mochyy.mochymusic.importer.LocalArtwork.repair(this@App, musicDatabase, stillCurrent = stillCurrent) }
                 .onFailure { Timber.w(it, "Repairing local covers failed") }
             // once: the cover every song of an album saved for itself becomes one shared file, and huge ones shrink
-            runCatching { com.mochyy.mochymusic.importer.LocalArtwork.compact(this@App) }
+            if (!stillCurrent()) return@launchLibraryStartupWork
+            runCatching { com.mochyy.mochymusic.importer.LocalArtwork.compact(this@App, stillCurrent = stillCurrent) }
                 .onFailure { Timber.w(it, "Sharing out local covers failed") }
         }
 
@@ -164,6 +173,26 @@ class App : Application(), SingletonImageLoader.Factory {
             // the first japanese, korean or emoji title loaded its system font inside a scroll frame (6 ms on the avd); here it loads once, off the main thread
             com.mochyy.mochymusic.ui.launch.LaunchGate.awaitIntro()
             runCatching { android.graphics.Paint().measureText(FallbackFontWarmup) }
+        }
+    }
+
+    /** Optional owner-library maintenance must not compete with protected login
+     * or run while the installation's library is locked. Existing unprotected
+     * variants retain their previous startup scheduling. */
+    private fun launchLibraryStartupWork(block: suspend (() -> Boolean) -> Unit) {
+        applicationScope.launch(Dispatchers.IO) {
+            val stillCurrent: () -> Boolean
+            if (GuardianGate.v2Enforced) {
+                val owner = GuardianStartupWork.awaitOwner(
+                    GuardianGate.changes,
+                    { GuardianGate.authorizedAccount(this@App) },
+                    { com.mochyy.mochymusic.ui.launch.LaunchGate.awaitIntro() }
+                )
+                stillCurrent = { GuardianGate.authorizedAccount(this@App) == owner }
+            } else {
+                stillCurrent = { true }
+            }
+            if (stillCurrent()) block(stillCurrent)
         }
     }
 
