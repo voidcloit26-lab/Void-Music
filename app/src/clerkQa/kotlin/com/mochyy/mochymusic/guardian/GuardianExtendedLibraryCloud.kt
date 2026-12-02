@@ -7,11 +7,16 @@ import org.json.JSONObject
 /** Explicit, reviewed extended-metadata requests. No automatic upload or
  * restore. Keep this adapter separate from V2 automatic playlist backup. */
 internal class GuardianExtendedLibraryCloud(
-    private val database: MusicDatabase,
+    database: () -> MusicDatabase,
     private val client: GuardianAccountClient,
     private val ownsLibrary: (String) -> Boolean,
     private val isCurrent: () -> Boolean,
 ) {
+    constructor(database: MusicDatabase, client: GuardianAccountClient,
+                ownsLibrary: (String) -> Boolean, isCurrent: () -> Boolean) :
+        this({ database }, client, ownsLibrary, isCurrent)
+
+    private val localDatabase = OwnerStorageAccess(ownsLibrary, isCurrent, database)
     data class Remote(val account: String, val revision: Long, val snapshot: ExtendedLibraryV1.Snapshot?)
     data class WritePreview(val remote: Remote, val local: GuardianExtendedLibrarySnapshot.Preview,
                             val includesHistory: Boolean, val outgoing: ExtendedLibraryV1.Snapshot)
@@ -81,7 +86,7 @@ internal class GuardianExtendedLibraryCloud(
         requireAccount(account, active = true, local = true)
         val remote = read(account)
         check(remote == approved && remote.snapshot != null && remote.revision > 0)
-        val local = GuardianExtendedLibrarySnapshot.capture(database, false) {
+        val local = GuardianExtendedLibrarySnapshot.capture(localDatabase.get(account), false) {
             isCurrent() && ownsLibrary(account)
         }.snapshot
         val baseline = CloudSyncPolicy.Baseline(account, remote.revision,
@@ -98,10 +103,10 @@ internal class GuardianExtendedLibraryCloud(
         val remote = read(account)
         val snapshot = requireNotNull(remote.snapshot)
         val active = { isCurrent() && ownsLibrary(account) }
-        val local = GuardianExtendedLibrarySnapshot.capture(database, false, active)
+        val local = GuardianExtendedLibrarySnapshot.capture(localDatabase.get(account), false, active)
         val decision = ExtendedAutomaticSyncPolicy.additions(account, baseline, remote.revision, snapshot, local.snapshot)
             ?: return baseline
-        check(active() && GuardianExtendedLibrarySnapshot.capture(database, false, active) == local && active())
+        check(active() && GuardianExtendedLibrarySnapshot.capture(localDatabase.get(account), false, active) == local && active())
         val result = client.request("extended_write", mapOf(
             "revision" to baseline.revision, "library" to ExtendedLibraryV1.body(decision.outgoing)))
         check(active() && result.keys().asSequence().toSet() == setOf("revision"))
@@ -112,7 +117,7 @@ internal class GuardianExtendedLibraryCloud(
     suspend fun previewWrite(account: String, includeHistory: Boolean): WritePreview {
         requireAccount(account, active = true, local = true)
         val remote = read(account)
-        val local = GuardianExtendedLibrarySnapshot.capture(database, includeHistory) {
+        val local = GuardianExtendedLibrarySnapshot.capture(localDatabase.get(account), includeHistory) {
             isCurrent() && ownsLibrary(account)
         }
         // Save additions only; omitted private files cannot erase remote data.
@@ -148,7 +153,7 @@ internal class GuardianExtendedLibraryCloud(
         val snapshot = remote.snapshot ?: return null
         val current = { isCurrent() && ownsLibrary(account) }
         return RestorePreview(remote, includeHistory,
-            GuardianExtendedLibraryRestore.preview(database, snapshot, includeHistory, current))
+            GuardianExtendedLibraryRestore.preview(localDatabase.get(account), snapshot, includeHistory, current))
     }
 
     suspend fun confirmRestore(approved: RestorePreview, confirmed: Boolean) {
@@ -157,7 +162,7 @@ internal class GuardianExtendedLibraryCloud(
         requireAccount(account, active = true, local = true)
         val current = { isCurrent() && ownsLibrary(account) }
         check(read(account) == approved.remote && current()) { "Cloud metadata changed; review again" }
-        GuardianExtendedLibraryRestore.apply(database, requireNotNull(approved.remote.snapshot),
+        GuardianExtendedLibraryRestore.apply(localDatabase.get(account), requireNotNull(approved.remote.snapshot),
             approved.includeHistory, approved.plan, current) {
             requireAccount(account, active = true, local = true)
             read(account) == approved.remote && current()

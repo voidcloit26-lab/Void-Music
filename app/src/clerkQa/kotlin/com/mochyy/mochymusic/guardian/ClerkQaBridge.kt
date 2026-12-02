@@ -221,7 +221,7 @@ internal fun ClerkGuardianQaHost(origin: String, gateEntry: Boolean = false) {
                     onDispose { lease.close() }
                 }
                 val cloud = remember(client, context.applicationContext) {
-                    GuardianQaCloud(context.applicationContext, (context.applicationContext as App).musicDatabase, client,
+                    GuardianQaCloud(context.applicationContext, { (context.applicationContext as App).musicDatabase }, client,
                         ownsLibrary = { account ->
                             GuardianLocalLibraryOwner.status(context.applicationContext, account) == LocalLibraryBinding.Status.MATCH
                         }) {
@@ -229,7 +229,7 @@ internal fun ClerkGuardianQaHost(origin: String, gateEntry: Boolean = false) {
                     }
                 }
                 val extended = remember(client, context.applicationContext) {
-                    GuardianExtendedLibraryCloud((context.applicationContext as App).musicDatabase, client,
+                    GuardianExtendedLibraryCloud({ (context.applicationContext as App).musicDatabase }, client,
                         ownsLibrary = { account ->
                             GuardianLocalLibraryOwner.status(context.applicationContext, account) == LocalLibraryBinding.Status.MATCH
                         },

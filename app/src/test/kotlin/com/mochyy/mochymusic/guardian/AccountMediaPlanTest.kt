@@ -34,5 +34,24 @@ class AccountMediaPlanTest {
             check(commands.route(true, false, action, false).foreground == (action == commands.RestartAction))
             check(commands.route(true, false, action, true).foreground)
         }
+        var currentOwner = "a".repeat(32)
+        var sessionCurrent = true
+        var opened = 0
+        var revokeOnOpen = false
+        val resource = Any()
+        val access = OwnerStorageAccess({ it == currentOwner }, { sessionCurrent }) {
+            opened++
+            if (revokeOnOpen) sessionCurrent = false
+            resource
+        }
+        check(opened == 0)
+        check(runCatching { access.get("../bad") }.isFailure && opened == 0)
+        check(runCatching { access.get("b".repeat(32)) }.isFailure && opened == 0)
+        sessionCurrent = false
+        check(runCatching { access.get(currentOwner) }.isFailure && opened == 0)
+        sessionCurrent = true
+        check(access.get(currentOwner) === resource && opened == 1)
+        revokeOnOpen = true
+        check(runCatching { access.get(currentOwner) }.isFailure && opened == 2)
     }
 }

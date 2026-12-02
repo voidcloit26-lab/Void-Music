@@ -64,7 +64,10 @@ class App : Application(), SingletonImageLoader.Factory {
     lateinit var applicationScope: CoroutineScope
 
     @Inject
-    lateinit var musicDatabase: com.mochyy.mochymusic.db.MusicDatabase
+    lateinit var libraryDatabase: dagger.Lazy<com.mochyy.mochymusic.db.MusicDatabase>
+
+    val musicDatabase: com.mochyy.mochymusic.db.MusicDatabase
+        get() = libraryDatabase.get()
 
     // only built once a tv is paired, it pulls in the downloads
     @Inject
@@ -77,6 +80,9 @@ class App : Application(), SingletonImageLoader.Factory {
         // the folders a move to another drive left behind, cleared once nothing has them open
         com.mochyy.mochymusic.playback.StoragePlaces.cleanUpLeftovers(this)
         super.onCreate()
+        // The protected account screen must not eagerly resolve the shared
+        // Room singleton just to check a remote membership.
+        if (!GuardianGate.v2Enforced) libraryDatabase.get()
 
         AppLanguage.initialize(this)
         CrashHandler.install(this)

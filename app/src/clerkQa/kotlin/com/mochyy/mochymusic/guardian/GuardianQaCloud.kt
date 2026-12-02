@@ -17,13 +17,18 @@ import org.json.JSONArray
  */
 internal class GuardianQaCloud(
     context: Context,
-    private val database: MusicDatabase,
+    database: () -> MusicDatabase,
     private val client: GuardianAccountClient,
     private val ownsLibrary: (String) -> Boolean,
     private val isCurrent: () -> Boolean
 ) : GuardianAutomaticSync.Port {
+    constructor(context: Context, database: MusicDatabase, client: GuardianAccountClient,
+                ownsLibrary: (String) -> Boolean, isCurrent: () -> Boolean) :
+        this(context, { database }, client, ownsLibrary, isCurrent)
+
     private val app = context.applicationContext
-    private val settings = app.dataStore
+    private val localDatabase = OwnerStorageAccess(ownsLibrary, isCurrent, database)
+    private val localSettings = OwnerStorageAccess(ownsLibrary, isCurrent) { app.dataStore }
     data class UpgradeBackup(val account: String, val revision: Long, val snapshot: GuardianCloudSnapshot.Preview)
     data class UpgradeReceipt(val revision: Long, val recovery: String)
 
@@ -33,7 +38,7 @@ internal class GuardianQaCloud(
         val revision = remote.getLong("revision")
         require(revision >= 0L && (remote.isNull("library") == (revision == 0L)))
         val preferences = if (revision == 0L) emptyMap() else prefsOf(remoteBody(remote))
-        val snapshot = GuardianCloudSnapshot.capture(database, preferences)
+        val snapshot = GuardianCloudSnapshot.capture(localDatabase.get(account), preferences)
         check(isCurrent() && ownsLibrary(account))
         return UpgradeBackup(account, revision, snapshot)
     }
@@ -69,7 +74,7 @@ internal class GuardianQaCloud(
         check(remote.getLong("revision") == 0L && remote.isNull("library")) {
             "Existing backup must not be overwritten"
         }
-        val local = GuardianCloudSnapshot.capture(database)
+        val local = GuardianCloudSnapshot.capture(localDatabase.get(account))
         check(isCurrent())
         return FirstBackup(account, local)
     }
@@ -77,7 +82,7 @@ internal class GuardianQaCloud(
     suspend fun confirmFirst(approved: FirstBackup, confirmed: Boolean): Long {
         require(confirmed)
         requireAccount(approved.account, active = true)
-        val local = GuardianCloudSnapshot.capture(database)
+        val local = GuardianCloudSnapshot.capture(localDatabase.get(approved.account))
         check(local == approved.preview && isCurrent()) { "Library changed; preview again" }
         // Compare-and-swap with revision zero prevents overwriting any existing backup,
         // including one created by a concurrent request after preview.
@@ -96,7 +101,7 @@ internal class GuardianQaCloud(
         }
         require(revision > 0L)
         val library = GuardianCloudRestore.parse(remote.getJSONObject("library"))
-        val plan = GuardianCloudRestore.preview(database, library)
+        val plan = GuardianCloudRestore.preview(localDatabase.get(account), library)
         check(isCurrent())
         return RestorePreview(account, revision, library, plan)
     }
@@ -113,7 +118,7 @@ internal class GuardianQaCloud(
             val songs = com.music.innertube.YouTube.queue(batch).getOrThrow()
             val expected = batch.toSet()
             val resolved = songs.filter { it.id in expected }.distinctBy { it.id }
-            database.withTransaction {
+            localDatabase.get(account).withTransaction {
                 check(isCurrent() && ownsLibrary(account))
                 resolved.forEach { song ->
                     if (getSongByIdBlocking(song.id) == null) insert(song.toMediaMetadata())
@@ -137,7 +142,7 @@ internal class GuardianQaCloud(
         check(remote.getLong("revision") == approved.revision && !remote.isNull("library"))
         val library = GuardianCloudRestore.parse(remote.getJSONObject("library"))
         check(library == approved.library && isCurrent()) { "Backup changed; preview again" }
-        GuardianCloudRestore.apply(database, library, approved.plan, confirmed = true,
+        GuardianCloudRestore.apply(localDatabase.get(approved.account), library, approved.plan, confirmed = true,
             stillCurrent = { isCurrent() && ownsLibrary(approved.account) })
     }
 
@@ -165,7 +170,7 @@ internal class GuardianQaCloud(
         val remotePreferences = rawPreferences.entries.associate { (key, value) ->
             requireNotNull(key as? String) to value
         }
-        val local = GuardianCloudSnapshot.capture(database, preferences = remotePreferences)
+        val local = GuardianCloudSnapshot.capture(localDatabase.get(account), preferences = remotePreferences)
         val localMetadata = CloudMetadata.parse(local.body)
         check(local.excludedEntries == 0) { "Unsupported local entries prevent a complete replacement" }
         check(localMetadata.digest() != remoteMetadata.digest()) { "Backup already current" }
@@ -248,8 +253,8 @@ internal class GuardianQaCloud(
     data class PreferencePreview(val account: String, val revision: Long, val digest: String,
         val local: GuardianPlaybackPreferences.Saved, val remote: GuardianPlaybackPreferences.Saved?)
 
-    private suspend fun savedPlayback(): GuardianPlaybackPreferences.Saved {
-        val prefs = settings.data.first()
+    private suspend fun savedPlayback(account: String): GuardianPlaybackPreferences.Saved {
+        val prefs = localSettings.get(account).data.first()
         return GuardianPlaybackPreferences.capture(prefs[RepeatModeKey] ?: 0, prefs[ShuffleModeKey] ?: false)
     }
 
@@ -265,7 +270,7 @@ internal class GuardianQaCloud(
         require(revision > 0L && !remote.isNull("library")) { "Create a library backup first" }
         val body = remoteBody(remote)
         val digest = CloudMetadata.parse(body).digest()
-        val local = savedPlayback()
+        val local = savedPlayback(account)
         check(isCurrent() && ownsLibrary(account))
         return PreferencePreview(account, revision, digest, local,
             GuardianPlaybackPreferences.read(prefsOf(body)))
@@ -280,7 +285,7 @@ internal class GuardianQaCloud(
         check(CloudMetadata.parse(body).digest() == approved.digest)
         val next = body + ("preferences" to GuardianPlaybackPreferences.merge(prefsOf(body), approved.local))
         CloudMetadata.parse(next)
-        check(isCurrent() && ownsLibrary(approved.account) && savedPlayback() == approved.local)
+        check(isCurrent() && ownsLibrary(approved.account) && savedPlayback(approved.account) == approved.local)
         val response = client.request("cloud_write", mapOf("revision" to approved.revision, "library" to next))
         check(isCurrent() && ownsLibrary(approved.account))
         return response.getLong("revision").also { check(it == approved.revision + 1) }
@@ -290,7 +295,7 @@ internal class GuardianQaCloud(
         require(confirmed)
         val remote = requireNotNull(approved.remote)
         check(previewPreferences(approved.account) == approved) { "Settings or backup changed; preview again" }
-        settings.edit { prefs ->
+        localSettings.get(approved.account).edit { prefs ->
             check(isCurrent() && ownsLibrary(approved.account))
             check(GuardianPlaybackPreferences.capture(prefs[RepeatModeKey] ?: 0, prefs[ShuffleModeKey] ?: false) == approved.local)
             prefs[RepeatModeKey] = remote.repeatMode()
@@ -308,12 +313,12 @@ internal class GuardianQaCloud(
         val revision = remote.getLong("revision")
         if (revision == 0L && remote.isNull("library")) {
             // This entry point is called only after the user explicitly enables sync.
-            val initial = GuardianCloudSnapshot.capture(database)
+            val initial = GuardianCloudSnapshot.capture(localDatabase.get(account))
             check(initial.excludedEntries == 0 && isCurrent() && ownsLibrary(account)) {
                 "Review unsupported local entries before first synchronization"
             }
             val digest = CloudMetadata.parse(initial.body).digest()
-            check(GuardianCloudSnapshot.capture(database) == initial && isCurrent() && ownsLibrary(account))
+            check(GuardianCloudSnapshot.capture(localDatabase.get(account)) == initial && isCurrent() && ownsLibrary(account))
             val reply = client.request("cloud_write", mapOf("revision" to 0L, "library" to initial.body))
             check(reply.getLong("revision") == 1L && isCurrent() && ownsLibrary(account))
             return CloudSyncPolicy.Baseline(account, 1L, digest)
@@ -321,7 +326,7 @@ internal class GuardianQaCloud(
         require(revision in 1 until Long.MAX_VALUE && !remote.isNull("library")) { "Review a manual backup first" }
         val body = remoteBody(remote)
         val digest = CloudMetadata.parse(body).digest()
-        val local = GuardianCloudSnapshot.capture(database, preferences = prefsOf(body))
+        val local = GuardianCloudSnapshot.capture(localDatabase.get(account), preferences = prefsOf(body))
         check(local.excludedEntries == 0 && CloudMetadata.parse(local.body).digest() == digest) {
             "Local and cloud libraries must match before enabling sync"
         }
@@ -336,7 +341,7 @@ internal class GuardianQaCloud(
         val revision = remote.getLong("revision")
         require(revision in 1 until Long.MAX_VALUE && !remote.isNull("library"))
         val body = remoteBody(remote)
-        val local = GuardianCloudSnapshot.capture(database, preferences = prefsOf(body))
+        val local = GuardianCloudSnapshot.capture(localDatabase.get(account), preferences = prefsOf(body))
         // Do not automatically publish a destructive snapshot. Local edits which
         // remove or replace metadata require a separate explicit review.
         val remoteDigest = CloudMetadata.parse(body).digest()
@@ -348,7 +353,7 @@ internal class GuardianQaCloud(
             AccountLibrarySyncPolicy.Action.ALREADY_SAVED ->
                 CloudSyncPolicy.Baseline(account, revision, remoteDigest)
             AccountLibrarySyncPolicy.Action.UPLOAD -> {
-                check(GuardianCloudSnapshot.capture(database, preferences = prefsOf(body)) == local)
+                check(GuardianCloudSnapshot.capture(localDatabase.get(account), preferences = prefsOf(body)) == local)
                 check(isCurrent() && ownsLibrary(account))
                 val response = client.request("cloud_write", mapOf("revision" to revision, "library" to local.body))
                 check(isCurrent() && ownsLibrary(account))

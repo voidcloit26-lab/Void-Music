@@ -252,7 +252,7 @@ internal object GuardianV2Runtime {
 
     private fun extendedCloud(app: Context, b: Binding): GuardianExtendedLibraryCloud {
         val client = GuardianAccountClient(origin, { ClerkQaBridge.currentSession() }, b.subject, b.session)
-        return GuardianExtendedLibraryCloud((app as com.mochyy.mochymusic.App).musicDatabase, client,
+        return GuardianExtendedLibraryCloud({ (app as com.mochyy.mochymusic.App).musicDatabase }, client,
             ownsLibrary = { id -> GuardianLocalLibraryOwner.status(app, id) == LocalLibraryBinding.Status.MATCH },
             isCurrent = { binding == b && current(b) && allowed(app) })
     }
