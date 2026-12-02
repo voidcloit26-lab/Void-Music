@@ -3,6 +3,15 @@
 -- readers, recovery checkpoint, and separately provisioned restricted login.
 -- No role creation, grant to a scheduler, or invocation is included.
 BEGIN;
+DO $install_guard$
+BEGIN
+  IF current_database() <> 'void_guardian_v2_stage'
+     OR current_user <> 'guardian_v2_stage_owner'
+     OR NOT EXISTS (SELECT 1 FROM pg_namespace WHERE nspname='guardian_v2_stage'
+       AND nspowner=(SELECT oid FROM pg_roles WHERE rolname=current_user))
+  THEN RAISE EXCEPTION 'unexpected maintenance install target'; END IF;
+END
+$install_guard$;
 CREATE SCHEMA guardian_maintenance_apply AUTHORIZATION guardian_v2_stage_owner;
 REVOKE ALL ON SCHEMA guardian_maintenance_apply FROM PUBLIC;
 CREATE TABLE guardian_maintenance_apply.runs (
@@ -53,6 +62,27 @@ BEGIN
     guardian_v2_stage.collective_redemptions_v3,
     guardian_v2_stage.claim_archive_v6
     IN SHARE ROW EXCLUSIVE MODE;
+
+  -- Waiting for table locks must not allow an otherwise stale run to proceed.
+  observed := clock_timestamp();
+  IF occurrence > observed OR observed - occurrence > interval '30 minutes'
+  THEN RAISE EXCEPTION 'stale or future occurrence'; END IF;
+
+  -- Reject drift of the live claim view or unexpected trigger/cascade side effects.
+  IF encode(sha256(convert_to(pg_get_viewdef(
+       'guardian_v2_stage.claim_history_v6'::regclass,true),'UTF8')),'hex')
+       <> '573f3530c2c6d476c53daee3d4bc4335aa2e1b2a5823cb9a994961256856a2c3'
+     OR EXISTS (SELECT 1 FROM pg_trigger t WHERE NOT t.tgisinternal AND t.tgenabled<>'D'
+       AND t.tgrelid IN ('guardian_v2_stage.accounts_v2'::regclass,
+        'guardian_v2_stage.memberships_v2'::regclass,'guardian_v2_stage.activation_codes_v2'::regclass,
+        'guardian_v2_stage.collective_codes_v3'::regclass,'guardian_v2_stage.collective_redemptions_v3'::regclass,
+        'guardian_v2_stage.claim_archive_v6'::regclass,'guardian_v2_stage.claim_history_v6'::regclass))
+     OR EXISTS (SELECT 1 FROM pg_constraint c WHERE c.contype='f'
+       AND c.confdeltype IN ('c','n','d')
+       AND c.confrelid IN ('guardian_v2_stage.activation_codes_v2'::regclass,
+        'guardian_v2_stage.collective_codes_v3'::regclass,'guardian_v2_stage.collective_redemptions_v3'::regclass,
+        'guardian_v2_stage.claim_archive_v6'::regclass))
+  THEN RAISE EXCEPTION 'maintenance relation drift'; END IF;
 
   -- No mutation if the reviewed underlying function definitions drift.
   IF encode(sha256(convert_to(pg_get_functiondef(
