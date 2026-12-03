@@ -1,0 +1,9 @@
+# Free Clerk production owner MFA — 2026-12-03
+
+Clerk Hobby production rejects cloning the existing development instance with authenticator and backup-code MFA. Create a default production instance instead; do not modify development. Maintain the current private APK and Clerk-based staging MFA.
+
+The new production_owner_mfa.py candidate uses the existing business_session_v2 and business_login_budget_v2 tables. It verifies the configured Clerk owner subject and verified profile, checks RFC-compatible six-digit TOTP via the existing cryptography dependency, commits the three-per-minute attempt budget before evaluating codes, persists the last accepted step, binds an opaque random session credential to the exact Clerk issuer/subject/session, and expires it within five minutes. Only the digest is stored. No database schema change is needed. Never delete the session row merely on expiration: its issued_at is also the replay high-water mark. Do not share these tables with the legacy password login flow when using this mode.
+
+Executed 13/13 local unit tests against SQLite fixtures, using cryptography TOTP and test doubles for Clerk session/profile. Actual PostgreSQL adapter, production HTTP mapping, owner-screen step-up, token disposal/revocation, owner-only secure seed provisioning and reset procedure, and Android/device testing are still required. Module is deliberately unmounted: no existing verifier replaced, no production role enabled, no secrets generated, no live deployment, no APK build. It is not production ready on its own.
+
+Clerk production sign-in settings, domain and JWT template must be verified independently. A default instance does not automatically copy the development theme, sign-in settings or users. Production launch still requires provider licensing/compliance, production configuration and verified signed APK.
