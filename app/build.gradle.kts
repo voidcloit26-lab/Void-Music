@@ -239,6 +239,18 @@ extensions.configure<ApplicationExtension> {
             else -> ""
         }
         if (productionGuardian) {
+            // Production must be an in-place upgrade of the accepted private 1309 baseline.
+            require((stableVersionCode?.toIntOrNull() ?: 0) > 81) {
+                "Production version code must exceed private QA build 1309"
+            }
+            require(System.getenv("OFFICIAL_SIGNING_CERT_SHA256") ==
+                "775089dff319005af0bd78aa0e6ffe9bad1b264d55e8eec4f961d2bf94d43f84") {
+                "Production must retain the established permanent APK signing certificate"
+            }
+            // Private SDK test permission is not a public redistribution license.
+            require(!nativeRpcApproved && nativeRpcAarPath == null) {
+                "Private-test Discord SDK must not be included in production"
+            }
             fun validateOrigin(origin: String) {
                 require(origin.matches(Regex("https://[a-z0-9](?:[a-z0-9.-]{0,251}[a-z0-9])?"))) { "Expected canonical HTTPS production origin" }
                 val host = URI(origin).host ?: error("Invalid production host")
