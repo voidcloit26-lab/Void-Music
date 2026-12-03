@@ -42,7 +42,7 @@ internal object NativePresenceMapper {
         val end = activity.endMs?.takeIf { start != null && it > start }
         return NativePresencePayload(
             kind = activity.kind,
-            name = activity.name,
+            name = PresenceText.AppName,
             details = activity.details,
             state = activity.state,
             startMs = start,

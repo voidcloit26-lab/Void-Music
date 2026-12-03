@@ -55,7 +55,7 @@ class DiscordViewModel @Inject constructor(
     val settings: StateFlow<PresenceSettings> = _settings.asStateFlow()
 
     fun edit(change: PresenceSettings.() -> PresenceSettings) {
-        val edited = _settings.value.change()
+        val edited = _settings.value.change().copy(name = com.mochyy.mochymusic.discord.PresenceText.AppName)
         _settings.value = edited
         presence.save(edited)
     }

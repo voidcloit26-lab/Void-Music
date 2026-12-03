@@ -44,6 +44,7 @@ import com.mochyy.mochymusic.discord.PresenceConnection
 import com.mochyy.mochymusic.discord.PresenceImage
 import com.mochyy.mochymusic.discord.PresenceKind
 import com.mochyy.mochymusic.discord.PresenceSettings
+import com.mochyy.mochymusic.discord.PresenceText
 import com.mochyy.mochymusic.ui.component.SubSettingsScaffold
 import com.mochyy.mochymusic.viewmodels.DiscordViewModel
 import kotlinx.coroutines.launch
@@ -134,6 +135,7 @@ fun DiscordScreen(
                     settings.largeImage.isCanvas || settings.largeImage.isRotating -> "Static public artwork is requested. Animated covers are not supported by this build."
                     else -> "Public cover selected for Discord. Discord controls whether the image appears on profiles."
                 })
+                Spacer(Modifier.height(12.dp))
                 DiscordNoticeCard("Custom activity buttons may be hidden on your own profile. Ask another Discord user to check your activity.")
             }
             Spacer(Modifier.height(12.dp))
@@ -143,7 +145,10 @@ fun DiscordScreen(
                     "Listening activity works without linking. Choose the same account as in the official Discord app."
             )
             Spacer(Modifier.height(8.dp))
-            (login as? DiscordLogin.Failed)?.let { DiscordNoticeCard(it.message) }
+            (login as? DiscordLogin.Failed)?.let {
+                DiscordNoticeCard(it.message)
+                Spacer(Modifier.height(12.dp))
+            }
             when {
                 !viewModel.isConfigured -> DiscordNoticeCard("Profile linking is unavailable in this build.")
                 login == DiscordLogin.Finishing -> Text("Loading Discord profile…", color = DiscordColors.Secondary)
@@ -172,7 +177,10 @@ fun DiscordScreen(
             )
             Spacer(Modifier.height(12.dp))
             DiscordNoticeCard("Profile linking uses Discord's official authorization page; no password or token is entered in VOID Music. For verified VOID accounts, only profile display details are saved privately on this device; unlink to remove them. No OAuth tokens are saved. Unsupported animated artwork uses a public still image or the VOID logo.")
-            if (nativeIncluded) DiscordNoticeCard("Only public still artwork and the VOID Music logo are available for native activity. Animated covers, rotating images, playback badges and phone-picture uploads are unavailable. Previously selected unsupported images fall back to a supported option; saved pictures are kept on this device.")
+            if (nativeIncluded) {
+                Spacer(Modifier.height(12.dp))
+                DiscordNoticeCard("Only public still artwork and the VOID Music logo are available for native activity. Animated covers, rotating images, playback badges and phone-picture uploads are unavailable. Previously selected unsupported images fall back to a supported option; saved pictures are kept on this device.")
+            }
             CustomizeSection(settings = settings, edit = viewModel::edit)
         }
     }
@@ -296,7 +304,13 @@ private fun CustomizeSection(
         )
     }
     Spacer(gap)
-    DiscordTextCard(stringResource(R.string.discord_activity_name_title), settings.name, { text -> edit { copy(name = text) } }, hint = "VOID Music")
+    DiscordCard {
+        DiscordCardTitle(stringResource(R.string.discord_activity_name_title))
+        Spacer(Modifier.height(8.dp))
+        Text(PresenceText.AppName, color = DiscordColors.Primary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+        Spacer(Modifier.height(4.dp))
+        Text("Fixed application name", color = DiscordColors.Secondary, fontSize = 12.sp)
+    }
 
     DiscordSectionTitle(stringResource(R.string.discord_section_strings))
     DiscordNoticeCard(stringResource(R.string.discord_empty_to_hide))

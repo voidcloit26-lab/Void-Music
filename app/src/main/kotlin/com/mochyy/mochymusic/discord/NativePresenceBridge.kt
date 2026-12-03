@@ -57,7 +57,7 @@ internal object NativePresenceBridge {
         check(ready.value)
         val first = payload.buttons.firstOrNull()
         val second = payload.buttons.getOrNull(1)
-        val fields = listOf(payload.name, payload.details, payload.state, payload.largeAsset,
+        val fields = listOf(PresenceText.AppName, payload.details, payload.state, payload.largeAsset,
             payload.largeText, payload.smallAsset, payload.smallText,
             first?.label, first?.url, second?.label, second?.url)
         publishNative(fields.map { it.orEmpty().toByteArray(Charsets.UTF_8) }.toTypedArray(),

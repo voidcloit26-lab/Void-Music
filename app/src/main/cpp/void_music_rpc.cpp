@@ -48,8 +48,8 @@ Java_com_mochyy_mochymusic_discord_NativePresenceBridge_publishNative(
     if (!client || !fields || env->GetArrayLength(fields) != 11) return;
     const auto request = ++generation;
     discordpp::Activity activity;
-    auto name = field(env, fields, 0);
-    activity.SetName(name.empty() ? "VOID Music" : name);
+    // Keep the JNI field layout stable, but never accept a custom application name.
+    activity.SetName("VOID Music");
     activity.SetType(kind == 0 ? discordpp::ActivityTypes::Playing : discordpp::ActivityTypes::Listening);
     auto details = field(env, fields, 1), state = field(env, fields, 2);
     if (!details.empty()) activity.SetDetails(details);

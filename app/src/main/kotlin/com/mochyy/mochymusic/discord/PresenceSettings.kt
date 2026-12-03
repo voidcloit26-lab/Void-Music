@@ -92,7 +92,7 @@ data class PresenceSettings(
     val enabled: Boolean = false,
     val kind: PresenceKind = PresenceKind.LISTENING,
     val refreshSeconds: Int = DefaultRefreshSeconds,
-    val name: String = "VOID Music",
+    val name: String = PresenceText.AppName,
     val details: String = "{name}",
     val state: String = "{artist}",
     val largeText: String = "",
@@ -123,7 +123,7 @@ data class PresenceSettings(
         prefs[NativeArtworkKey] = sharePublicArtwork
         prefs[DiscordActivityTypeKey] = kind.prefValue
         prefs[DiscordRefreshSecondsKey] = refreshSeconds
-        prefs[DiscordActivityNameKey] = name
+        prefs[DiscordActivityNameKey] = PresenceText.AppName
         prefs[DiscordDetailsKey] = details
         prefs[DiscordStateKey] = state
         prefs[DiscordLargeTextKey] = largeText
@@ -177,7 +177,7 @@ data class PresenceSettings(
             kind = PresenceKind.entries.find { it.prefValue == prefs[DiscordActivityTypeKey] } ?: Defaults.kind,
             refreshSeconds = (prefs[DiscordRefreshSecondsKey] ?: Defaults.refreshSeconds)
                 .coerceIn(MinRefreshSeconds, MaxRefreshSeconds),
-            name = prefs[DiscordActivityNameKey] ?: Defaults.name,
+            name = PresenceText.AppName,
             details = prefs[DiscordDetailsKey] ?: Defaults.details,
             state = prefs[DiscordStateKey] ?: Defaults.state,
             largeText = prefs[DiscordLargeTextKey] ?: Defaults.largeText,

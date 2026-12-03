@@ -30,6 +30,19 @@ class NativePresenceMapperTest {
         assertEquals(listOf(track.buttons.first(), PresenceActivity.Link("Join MARS Community", mars)), result.buttons)
     }
 
+    @Test fun applicationNameCannotBeOverridden() {
+        for (name in listOf("", "Other app", "{name}", "VOID Music")) {
+            for (kind in PresenceKind.entries) {
+                val input = track.copy(name = name, kind = kind)
+                val mapped = NativePresenceMapper.map(input, true)
+                assertEquals("VOID Music", mapped.name)
+                assertEquals(kind, mapped.kind)
+                assertEquals(input.details, mapped.details)
+                assertEquals(input.state, mapped.state)
+            }
+        }
+    }
+
     @Test fun artworkRequiresConsent() {
         val result = NativePresenceMapper.map(track, false)
         assertEquals(NativePresenceMapper.Logo, result.largeAsset)

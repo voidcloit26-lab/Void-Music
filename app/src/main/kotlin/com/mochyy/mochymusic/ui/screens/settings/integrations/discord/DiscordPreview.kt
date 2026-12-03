@@ -271,7 +271,7 @@ internal fun DiscordActivityPreview(
                 stringResource(R.string.discord_playing_prefix)
             }
         Text(
-            text = prefix + activity.name,
+            text = prefix + com.mochyy.mochymusic.discord.PresenceText.AppName,
             color = DiscordColors.Primary,
             fontSize = 11.sp,
             fontWeight = FontWeight.SemiBold,

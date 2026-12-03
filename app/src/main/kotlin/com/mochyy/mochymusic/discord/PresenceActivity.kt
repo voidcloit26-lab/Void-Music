@@ -46,7 +46,7 @@ data class PresenceActivity(
 
     /** The activity as Discord's gateway takes it, with the pictures already handed to Discord. */
     fun toJson(applicationId: String, largeAsset: String?, smallAsset: String?): JsonObject = buildJsonObject {
-        put("name", name)
+        put("name", PresenceText.AppName)
         put("type", kind.discordType)
         put("application_id", applicationId)
         details?.let { put("details", it) }
@@ -84,8 +84,8 @@ data class PresenceActivity(
             val (start, end) = timesOf(track, settings.kind, nowMs)
             return PresenceActivity(
                 kind = settings.kind,
-                // the name is the one line Discord insists on
-                name = PresenceText.line(settings.name, track) ?: PresenceText.AppName,
+                // Application identity is fixed; user templates apply only to song details.
+                name = PresenceText.AppName,
                 details = PresenceText.line(settings.details, track),
                 detailsUrl = PresenceButtonTarget.YOUTUBE_MUSIC.linkFor(track).takeIf { track.isYouTube },
                 state = PresenceText.line(settings.state, track),
