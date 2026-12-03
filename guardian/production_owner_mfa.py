@@ -80,3 +80,11 @@ class OwnerMfa:
             if not row or not 0 < row[1] <= now < row[2] or row[2] != row[1]+300 or not hmac.compare_digest(bytes(row[0]),digest):
                 raise OwnerMfaDenied('Owner verification required')
             return session.subject, row[1]
+
+    def lock(self, jwt, token):
+        session = self._owner(jwt)
+        digest = self._digest(session, token)
+        with self.store.transaction() as db:
+            # Preserve the consumed TOTP step even when explicitly locking.
+            db.execute('UPDATE business_session_v2 SET digest=? WHERE singleton=1 AND digest=?',
+                       (secrets.token_bytes(32), digest))

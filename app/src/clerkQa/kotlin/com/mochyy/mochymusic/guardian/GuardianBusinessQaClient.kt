@@ -16,6 +16,27 @@ internal class GuardianBusinessQaClient(
     private val expectedSession: String
 ) {
     private val lock = Mutex()
+    val independentMfa = com.mochyy.mochymusic.BuildConfig.VOID_V2_PRODUCTION_ENABLED
+    private val ownerSessionGuard = Any()
+    private var ownerGeneration = 0L
+    private var ownerSession: String? = null
+
+    fun clearOwnerVerification() = synchronized(ownerSessionGuard) {
+        ownerSession = null
+        ownerGeneration++
+        Unit
+    }
+
+    suspend fun unlockOwner(code: String) {
+        check(independentMfa)
+        require(Regex("[0-9]{6}").matches(code))
+        request("mfa/unlock", JSONObject().put("code", code))
+    }
+
+    suspend fun lockOwner() {
+        if (!independentMfa) return
+        try { request("mfa/lock") } finally { clearOwnerVerification() }
+    }
     @Volatile var denialHint: OwnerMfaHint = OwnerMfaHint.UNKNOWN
         private set
 
@@ -90,8 +111,15 @@ internal class GuardianBusinessQaClient(
         withContext(Dispatchers.IO) {
             denialHint = OwnerMfaHint.UNKNOWN
             reverificationRequired = false
-            require(action in allowed)
-            if (action == "summary") awaitService()
+            val unlock = independentMfa && action == "mfa/unlock"
+            val lockOwner = independentMfa && action == "mfa/lock"
+            require(action in allowed || unlock || lockOwner)
+            val (generation, ownerToken) = synchronized(ownerSessionGuard) { ownerGeneration to ownerSession }
+            if (independentMfa && !unlock && ownerToken == null) {
+                reverificationRequired = true
+                throw GuardianAccountClient.RequestFailed(403)
+            }
+            if (action == "summary" || unlock) awaitService()
             // Obtain a new Clerk token after readiness, not an older cached JWT
             // whose factor verification ages may predate the owner step-up.
             val auth = checked(forceRefresh = true)
@@ -106,6 +134,9 @@ internal class GuardianBusinessQaClient(
                 conn.doOutput = true
                 conn.useCaches = false
                 conn.setRequestProperty("Authorization", "Bearer ${auth.token}")
+                if (independentMfa && !unlock) {
+                    conn.setRequestProperty("X-VOID-Owner-Session", checkNotNull(ownerToken))
+                }
                 conn.setRequestProperty("Content-Type", "application/json")
                 conn.setRequestProperty("Accept", "application/json")
                 conn.setFixedLengthStreamingMode(body.size)
@@ -113,7 +144,8 @@ internal class GuardianBusinessQaClient(
                 val status = conn.responseCode
                 if (status != 200) {
                     if (status == 401 || status == 403) {
-                        denialHint = hint(action, auth.token)
+                        if (independentMfa) clearOwnerVerification()
+                        denialHint = if (independentMfa) OwnerMfaHint.UNKNOWN else hint(action, auth.token)
                         // Only a bounded response from our configured HTTPS owner API.
                         // Never use this advisory signal to grant access or replay a mutation.
                         reverificationRequired = runCatching {
@@ -145,7 +177,20 @@ internal class GuardianBusinessQaClient(
                     }
                 }
                 checked()
-                JSONObject(out.toString("UTF-8"))
+                val response = JSONObject(out.toString("UTF-8"))
+                if (unlock) {
+                    val token = response.getString("owner_session")
+                    require(Regex("[A-Za-z0-9_-]{43}").matches(token))
+                    synchronized(ownerSessionGuard) {
+                        check(generation == ownerGeneration)
+                        ownerSession = token
+                    }
+                    // Do not return an owner credential to the UI.
+                    JSONObject().put("verified", true)
+                } else {
+                    if (lockOwner) clearOwnerVerification()
+                    response
+                }
             } finally { conn.disconnect() }
         }
     }

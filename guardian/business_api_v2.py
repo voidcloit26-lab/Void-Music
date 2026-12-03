@@ -34,7 +34,7 @@ def invalid_constant(_):
 
 
 class BusinessAPI:
-    def __init__(self, store, *, sandbox=False, clock=time.monotonic, limit=120, budget=None, clerk_mode=False, activation=None):
+    def __init__(self, store, *, sandbox=False, clock=time.monotonic, limit=120, budget=None, clerk_mode=False, activation=None, credential_adapter=None):
         if sandbox is not True:
             raise PermissionError('sandbox only')
         if type(limit) is not int or not 1 <= limit <= 120:
@@ -43,6 +43,9 @@ class BusinessAPI:
         self.times, self.lock = deque(), threading.Lock()
         self.budget = budget
         self.clerk_mode = clerk_mode
+        if credential_adapter is not None and (not clerk_mode or not callable(credential_adapter)):
+            raise ValueError('Invalid owner credential adapter')
+        self.credential_adapter = credential_adapter
         self.activation = activation
         self.routes = dict(ROUTES)
         if activation is not None:
@@ -109,6 +112,8 @@ class BusinessAPI:
             required, optional = self.routes[path]
             if not isinstance(data, dict) or not required <= set(data) <= required | optional:
                 raise ValueError('invalid fields')
+            if self.credential_adapter is not None:
+                token = self.credential_adapter(token, env)
             if path == '/owner/v2/summary':
                 result = self.store.summary(token)
             elif path == '/owner/v2/member':

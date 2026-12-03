@@ -135,6 +135,8 @@ def create_account_app():
     from guardian.stage_account_guard import SharedAccountFairness, authorize_request
     try:
         config,verifier,lookup,policy = _common('account',os.environ)
+        if os.environ.get('VOID_PROD_OWNER_TOTP_SEED') or os.environ.get('VOID_PROD_OWNER_MFA_SCOPE_HEX'):
+            raise ValueError('Owner MFA secrets not allowed in account service')
         key = load_signing_pair(os.environ['VOID_PROD_LEASE_PRIVATE_B64'],os.environ['VOID_PROD_LEASE_PUBLIC_KEY'])
         store = ProductionAccountStore(config['dsn'],config['pepper'],issuer=config['issuer'],approved_host=PRODUCTION_HOST,staging_hosts=NONPRODUCTION_HOSTS)
         registry = StageReleaseRegistry(store,config['release'],production=True)
@@ -157,15 +159,26 @@ def create_account_app():
 def create_business_app():
     from guardian.production_stores import ProductionBusinessStore
     from guardian.production_http import wrap
-    from guardian.clerk_owner_credential import ClerkOwnerCredential
+    from guardian.production_owner_mfa import OwnerMfa
+    from guardian.production_owner_http import wrap_owner_mfa, credential, owner_verifier
     from guardian.activation_codes_v2 import ActivationCodes
     from guardian.business_api_v2 import BusinessAPI
     try:
         config,verifier,lookup,policy = _common('business',os.environ)
         if os.environ.get('VOID_PROD_LEASE_PRIVATE_B64') or os.environ.get('VOID_PROD_RELEASE_READ_TOKEN'):
             raise ValueError('Customer-only secrets not allowed in business service')
-        store = ProductionBusinessStore(config['dsn'],config['pepper'],approved_host=PRODUCTION_HOST,staging_hosts=NONPRODUCTION_HOSTS,owner_id=next(iter(policy.owners)),verify_owner=ClerkOwnerCredential(verifier,policy,lookup),verify_owner_read=ClerkOwnerCredential(verifier,policy,lookup,max_mfa_age=1800))
-        api = BusinessAPI(store,sandbox=True,clerk_mode=True,limit=60,activation=ActivationCodes(store,issuer=config['issuer'],collective=True,archive_history=True))
+        seed = base64.b32decode(os.environ['VOID_PROD_OWNER_TOTP_SEED'],casefold=False)
+        scope = bytes.fromhex(os.environ['VOID_PROD_OWNER_MFA_SCOPE_HEX'])
+        if seed == config['pepper'] or scope == config['pepper']:
+            raise ValueError('Independent owner MFA secrets required')
+        # The store constructor validates database grants but does not authenticate.
+        # Closure is populated before the HTTP application is returned.
+        def verify_owner(value):
+            return owner_verifier(mfa)(value)
+        store = ProductionBusinessStore(config['dsn'],config['pepper'],approved_host=PRODUCTION_HOST,staging_hosts=NONPRODUCTION_HOSTS,owner_id=next(iter(policy.owners)),verify_owner=verify_owner)
+        mfa = OwnerMfa(store,verifier,policy,lookup,seed=seed,scope=scope)
+        api = BusinessAPI(store,sandbox=True,clerk_mode=True,limit=60,activation=ActivationCodes(store,issuer=config['issuer'],collective=True,archive_history=True),credential_adapter=credential)
+        api = wrap_owner_mfa(api,mfa)
         def readiness():
             with store.transaction() as db:
                 return db.execute('SELECT 1').fetchone() == (1,)

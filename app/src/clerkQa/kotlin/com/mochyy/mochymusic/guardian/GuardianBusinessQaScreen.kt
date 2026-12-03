@@ -52,6 +52,10 @@ internal fun GuardianBusinessQaScreen(client: GuardianBusinessQaClient, back: ()
     var claimHistory by remember { mutableStateOf<JSONObject?>(null) }
     var confirmation by remember { mutableStateOf<String?>(null) }
     var reverify by remember(client) { mutableStateOf(false) }
+    var ownerOtp by remember(client) { mutableStateOf("") }
+    DisposableEffect(client) {
+        onDispose { client.clearOwnerVerification() }
+    }
     var verifiedButDenied by remember(client) { mutableStateOf(false) }
     fun run(block: suspend () -> Unit) {
         if (busy) return
@@ -65,7 +69,9 @@ internal fun GuardianBusinessQaScreen(client: GuardianBusinessQaClient, back: ()
             catch (e: GuardianAccountClient.RequestFailed) {
                 supportCode = "HTTP " + e.status
                 error = when (e.status) {
-                    401, 403 -> if (client.reverificationRequired)
+                    401, 403 -> if (client.independentMfa)
+                        "Owner verification required. Enter your VOID authenticator code, then repeat the intended action. No failed change is automatically retried."
+                    else if (client.reverificationRequired)
                         "Your owner verification expired. Verify your identity again, then repeat the intended action. No failed change is automatically retried."
                     else when (client.denialHint) {
                         OwnerMfaHint.MISSING_SECOND_FACTOR ->
@@ -117,7 +123,40 @@ internal fun GuardianBusinessQaScreen(client: GuardianBusinessQaClient, back: ()
                 Text("Verify owner identity")
             }
         }
-        if (reverify) GuardianOwnerReverification(
+        if (reverify && client.independentMfa) {
+            AlertDialog(
+                onDismissRequest = { if (!busy) { ownerOtp = ""; reverify = false } },
+                title = { Text("Verify owner identity") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Enter the six-digit code from your VOID Music authenticator.")
+                        OutlinedTextField(
+                            value = ownerOtp,
+                            onValueChange = { ownerOtp = it.filter { c -> c in '0'..'9' }.take(6) },
+                            label = { Text("Authenticator code") },
+                            singleLine = true,
+                            enabled = !busy,
+                            visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation()
+                        )
+                        if (error.isNotEmpty()) GuardianAccountNotice(error)
+                    }
+                },
+                confirmButton = {
+                    Button(enabled = !busy && ownerOtp.length == 6, onClick = {
+                        val entered = ownerOtp
+                        ownerOtp = ""
+                        run {
+                            client.unlockOwner(entered)
+                            reverify = false
+                            summary = client.request("summary")
+                        }
+                    }) { Text("Verify") }
+                },
+                dismissButton = {
+                    TextButton(enabled = !busy, onClick = { ownerOtp = ""; reverify = false }) { Text("Cancel") }
+                }
+            )
+        } else if (reverify) GuardianOwnerReverification(
             onCancel = { reverify = false },
             onVerified = {
                 reverify = false
@@ -137,6 +176,17 @@ internal fun GuardianBusinessQaScreen(client: GuardianBusinessQaClient, back: ()
             }
         )
         summary?.let { info ->
+            if (client.independentMfa) {
+                OutlinedButton(enabled = !busy && codes.isEmpty(), onClick = {
+                    run {
+                        try { client.lockOwner() } finally {
+                            summary = null; codes = emptyList(); list = null; member = null
+                            claimHistory = null; confirmation = null; selectedCodes = emptySet()
+                            copyFeedback = ""; bulkFeedback = ""; reverify = true
+                        }
+                    }
+                }) { Text("Lock owner dashboard") }
+            }
             for (pair in listOf(listOf("Overview", "Codes"), listOf("Members", "Settings"))) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     for (tab in pair) {

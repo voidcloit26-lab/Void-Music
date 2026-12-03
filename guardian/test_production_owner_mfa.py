@@ -64,3 +64,9 @@ class OwnerMfaTests(unittest.TestCase):
     def test_future_interval(self):
         code=self.mfa.totp.generate(self.now+30).decode('ascii')
         with self.assertRaises(OwnerMfaDenied):self.mfa.unlock('valid',code)
+
+    def test_lock_preserves_replay_fence(self):
+        t=self.unlock()
+        self.mfa.lock('valid',t)
+        with self.assertRaises(OwnerMfaDenied):self.mfa.verify('valid',t)
+        with self.assertRaises(OwnerMfaDenied):self.unlock()
