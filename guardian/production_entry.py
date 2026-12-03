@@ -1,4 +1,4 @@
-"""Production setup entry points: disabled means no database or Clerk calls."""
+"""Production setup entry points; optional read-only startup diagnostics."""
 import os
 from guardian.production_http import reply
 
@@ -7,6 +7,12 @@ def _entry(service):
     enabled = os.environ.get('VOID_PROD_ENABLED', 'false')
     if enabled not in ('true', 'false'):
         raise RuntimeError('Invalid production enablement switch')
+    preflight = os.environ.get('VOID_PROD_PREFLIGHT_ENABLED', 'false')
+    if preflight not in ('true', 'false') or (enabled == 'true' and preflight == 'true'):
+        raise RuntimeError('Invalid production preflight switch')
+    if preflight == 'true':
+        from guardian.production_preflight import run
+        run(service, os.environ)
     active = None
     if enabled == 'true':
         from guardian.production_factory import create_account_app, create_business_app
