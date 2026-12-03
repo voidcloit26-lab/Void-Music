@@ -44,7 +44,6 @@ import com.mochyy.mochymusic.discord.PresenceConnection
 import com.mochyy.mochymusic.discord.PresenceImage
 import com.mochyy.mochymusic.discord.PresenceKind
 import com.mochyy.mochymusic.discord.PresenceSettings
-import com.mochyy.mochymusic.discord.PresenceText
 import com.mochyy.mochymusic.ui.component.SubSettingsScaffold
 import com.mochyy.mochymusic.viewmodels.DiscordViewModel
 import kotlinx.coroutines.launch
@@ -300,23 +299,6 @@ private fun CustomizeSection(
             onSelect = { kind -> edit { copy(kind = kind) } },
         )
     }
-    Spacer(gap)
-    DiscordCard {
-        DiscordCardTitle(stringResource(R.string.discord_activity_name_title))
-        Spacer(Modifier.height(8.dp))
-        Text(PresenceText.AppName, color = DiscordColors.Primary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-        Spacer(Modifier.height(4.dp))
-        Text("Fixed application name", color = DiscordColors.Secondary, fontSize = 12.sp)
-    }
-
-    DiscordSectionTitle(stringResource(R.string.discord_section_strings))
-    FixedActivityTextCard(stringResource(R.string.discord_details_string), "Song name")
-    Spacer(gap)
-    FixedActivityTextCard(stringResource(R.string.discord_state_string), "Artist name")
-    Spacer(gap)
-    FixedActivityTextCard(stringResource(R.string.discord_large_image_hover), "Album name · song name if unavailable")
-    Spacer(gap)
-    FixedActivityTextCard(stringResource(R.string.discord_small_image_hover), "Audio format and bitrate · VOID Music if unavailable")
 
     DiscordSectionTitle(stringResource(R.string.discord_section_image_customisation))
     DiscordImageSourceCard(
@@ -347,15 +329,4 @@ private fun CustomizeSection(
         fontSize = 12.sp,
         modifier = Modifier.padding(start = 4.dp, top = 10.dp),
     )
-}
-
-@Composable
-private fun FixedActivityTextCard(title: String, value: String) {
-    DiscordCard {
-        DiscordCardTitle(title)
-        Spacer(Modifier.height(8.dp))
-        Text(value, color = DiscordColors.Primary, fontSize = 15.sp)
-        Spacer(Modifier.height(4.dp))
-        Text("Automatic · fixed", color = DiscordColors.Secondary, fontSize = 12.sp)
-    }
 }
