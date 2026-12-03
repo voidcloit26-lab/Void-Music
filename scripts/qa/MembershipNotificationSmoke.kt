@@ -19,5 +19,12 @@ fun main() {
     check(!MembershipNotificationPolicy.pending(8,4))
     check(MembershipNotificationPolicy.pending(2,4))
     check(MembershipNotificationPolicy.pending(0,16))
-    println("PASS: 16 membership notification policy checks")
+    val online = MembershipNotificationPolicy::networkAllowed
+    check(online(false,false))
+    check(!online(true,false))
+    check(!online(false,true))
+    check(!online(true,true))
+    check(!online(null,false))
+    check(!online(null,true))
+    println("PASS: 22 membership notification policy checks")
 }

@@ -21,6 +21,8 @@ import androidx.work.WorkerParameters
 import com.clerk.api.Clerk
 import com.mochyy.mochymusic.BuildConfig
 import com.mochyy.mochymusic.R
+import com.mochyy.mochymusic.constants.OfflineModeKey
+import com.mochyy.mochymusic.utils.dataStore
 import com.mochyy.mochymusic.utils.OfflineMode
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -40,15 +42,17 @@ class GuardianMembershipNotificationWorker(context: Context, params: WorkerParam
             OfflineMode.isOn || !GuardianMembershipNotifications.permitted(app)) return Result.success()
         val ticket = GuardianMembershipNotifications.snapshot(app) ?: return Result.success()
         return try {
+            if (!onlineAllowed(app)) return Result.success()
             withContext(Dispatchers.Main) { ClerkQaBridge.initialize(app) }
             if (withTimeoutOrNull(20_000L) { Clerk.isInitialized.first { it } } != true)
                 return Result.success()
-            if (!GuardianMembershipNotifications.current(app, ticket)) return Result.success()
+            if (!onlineAllowed(app) || !GuardianMembershipNotifications.current(app, ticket)) return Result.success()
             val client = GuardianAccountClient(BuildConfig.VOID_V2_ACCOUNT_ORIGIN,
                 { ClerkQaBridge.currentSession() }, ticket.subject, ticket.session,
-                operationAllowed = { GuardianMembershipNotifications.current(app, ticket) })
+                operationAllowed = { !OfflineMode.isOn && GuardianMembershipNotifications.permitted(app) &&
+                    GuardianMembershipNotifications.current(app, ticket) })
             val status = client.request("status", emptyMap())
-            GuardianMembershipNotifications.deliver(app, ticket, status)
+            if (onlineAllowed(app)) GuardianMembershipNotifications.deliver(app, ticket, status)
             Result.success()
         } catch (e: CancellationException) {
             throw e
@@ -56,6 +60,17 @@ class GuardianMembershipNotificationWorker(context: Context, params: WorkerParam
             // A stale session, offline device or server outage is never evidence of expiry.
             Result.success()
         }
+    }
+
+    /** App settings initialize asynchronously on a WorkManager cold start.
+     * Read the persisted non-secret setting before authentication and status work.
+     * If settings are unavailable, defer to the next scheduled run. */
+    private suspend fun onlineAllowed(app: Context): Boolean {
+        if (OfflineMode.isOn) return false
+        val savedOffline = withTimeoutOrNull(5_000L) {
+            app.dataStore.data.first()[OfflineModeKey] ?: false
+        }
+        return MembershipNotificationPolicy.networkAllowed(savedOffline, OfflineMode.isOn)
     }
 }
 

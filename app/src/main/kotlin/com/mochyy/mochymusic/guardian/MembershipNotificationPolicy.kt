@@ -2,6 +2,10 @@ package com.mochyy.mochymusic.guardian
 
 /** Notification-only policy. No entitlement grants or device-clock decisions. */
 internal object MembershipNotificationPolicy {
+    /** A missing settings snapshot is not permission to start background network work. */
+    fun networkAllowed(savedOffline: Boolean?, inMemoryOffline: Boolean): Boolean =
+        savedOffline == false && !inMemoryOffline
+
     fun milestone(expiry: Long?, now: Long, status: String): Int {
         if (expiry == null || expiry !in 1..253402300799L || now !in 1..253402300799L) return 0
         if (status == "expired") return if (now >= expiry) 16 else 0
