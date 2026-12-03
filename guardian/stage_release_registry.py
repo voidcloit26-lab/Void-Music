@@ -14,13 +14,15 @@ class ReleaseUnavailable(RuntimeError):
 
 
 class StageReleaseRegistry:
-    def __init__(self, store, public_key, *, clock=time.time):
+    def __init__(self, store, public_key, *, clock=time.time, production=False):
+        if type(production) is not bool or (production and getattr(store, '_service', None) != 'account'):
+            raise ValueError("Explicit production account store required")
         if not isinstance(public_key, ec.EllipticCurvePublicKey) or not isinstance(public_key.curve, ec.SECP256R1):
             raise ValueError("independent release public key required")
         self.store, self.public_key, self.clock = store, public_key, clock
         with store.transaction() as db:
             db.execute("SELECT sequence,payload,signature FROM releases_v2 LIMIT 0")
-            table = "guardian_v2_stage.releases_v2"
+            table = "guardian_v2_prod.releases_v2" if production else "guardian_v2_stage.releases_v2"
             if not db.execute("SELECT has_table_privilege(current_user,?,'SELECT')", (table,)).fetchone()[0]:
                 raise PermissionError("release policy read grant missing")
             for privilege in ("INSERT", "UPDATE", "DELETE", "TRUNCATE"):

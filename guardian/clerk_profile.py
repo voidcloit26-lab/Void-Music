@@ -17,9 +17,12 @@ class NoRedirect(HTTPRedirectHandler):
         return None
 
 class ClerkProfileLookup:
-    def __init__(self, secret):
-        if not isinstance(secret,str) or not re.fullmatch(r"sk_test_[A-Za-z0-9_-]{8,512}",secret):
-            raise ValueError("Clerk development backend credential required")
+    def __init__(self, secret, *, production=False):
+        if type(production) is not bool:
+            raise ValueError("Explicit Clerk credential mode required")
+        prefix = "sk_live_" if production else "sk_test_"
+        if not isinstance(secret,str) or not re.fullmatch(prefix + r"[A-Za-z0-9_-]{8,512}",secret):
+            raise ValueError("Clerk backend credential does not match environment")
         self._secret=secret
         self._opener=build_opener(NoRedirect())
 
