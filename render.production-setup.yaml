@@ -1,0 +1,49 @@
+# Locked setup only. No secrets, no automatic deployment or public release.
+# Use create_new, never adopt, and review the Render plan before applying.
+services:
+  - type: web
+    name: void-guardian-v2-prod-account
+    runtime: python
+    plan: free
+    region: singapore
+    branch: feat/void-production-membership-20261203
+    autoDeployTrigger: 'off'
+    buildCommand: pip install -r guardian/requirements-server.txt
+    startCommand: gunicorn --bind 0.0.0.0:$PORT --workers 1 --threads 4 --timeout 180 'guardian.production_entry:create_account_entry()'
+    healthCheckPath: /livez
+    envVars:
+      - key: VOID_PROD_ENABLED
+        value: 'false'
+      - key: VOID_PROD_RELEASE_APPROVED
+        value: 'false'
+      - key: VOID_PROD_EDGE_RATE_LIMIT_VERIFIED
+        value: 'false'
+      - key: VOID_PROD_CLERK_ISSUER
+        value: https://clerk.music.voidbot.online
+      - key: VOID_PROD_APPROVED_CLERK_ISSUER
+        value: https://clerk.music.voidbot.online
+      - key: VOID_PROD_DATABASE_HOST
+        value: ep-silent-firefly-bidt1x34.c-5.ap-southeast-1.aws.neon.tech
+  - type: web
+    name: void-guardian-v2-prod-business
+    runtime: python
+    plan: free
+    region: singapore
+    branch: feat/void-production-membership-20261203
+    autoDeployTrigger: 'off'
+    buildCommand: pip install -r guardian/requirements-server.txt
+    startCommand: gunicorn --bind 0.0.0.0:$PORT --workers 1 --threads 4 --timeout 60 'guardian.production_entry:create_business_entry()'
+    healthCheckPath: /livez
+    envVars:
+      - key: VOID_PROD_ENABLED
+        value: 'false'
+      - key: VOID_PROD_RELEASE_APPROVED
+        value: 'false'
+      - key: VOID_PROD_EDGE_RATE_LIMIT_VERIFIED
+        value: 'false'
+      - key: VOID_PROD_CLERK_ISSUER
+        value: https://clerk.music.voidbot.online
+      - key: VOID_PROD_APPROVED_CLERK_ISSUER
+        value: https://clerk.music.voidbot.online
+      - key: VOID_PROD_DATABASE_HOST
+        value: ep-silent-firefly-bidt1x34.c-5.ap-southeast-1.aws.neon.tech
