@@ -1,0 +1,3 @@
+# Fixed Discord metadata
+
+Review-only branch. Four read-only cards replace template inputs; the generic placeholder guide is removed. Literal current track metadata is normalized to Discord text length limits, with album-to-track and quality-to-VOID Music fallbacks; blank song/artist have explicit unknown labels. Shared helper used by activity builder and native track mapper; preview mirrors mapped text. Existing preferences are read/written as fixed templates and ViewModel edits normalized, leaving activity type, provider button, artwork consent and artwork choices intact. Small hover is omitted when the small asset is absent. No backend changes, no build. Added pure Kotlin smoke and mapper regression. Android/native compile and device verification required.

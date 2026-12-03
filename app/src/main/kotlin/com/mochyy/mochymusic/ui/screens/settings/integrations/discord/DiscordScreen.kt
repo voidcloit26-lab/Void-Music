@@ -264,9 +264,6 @@ private fun CustomizeSection(
     val context = LocalContext.current
     val gap = Modifier.height(12.dp)
 
-    DiscordSectionTitle(stringResource(R.string.discord_section_customize))
-    DiscordPlaceholderCard()
-
     DiscordSectionTitle(stringResource(R.string.discord_section_options))
     DiscordCard {
         DiscordCardTitle(stringResource(R.string.discord_refresh_interval))
@@ -313,15 +310,13 @@ private fun CustomizeSection(
     }
 
     DiscordSectionTitle(stringResource(R.string.discord_section_strings))
-    DiscordNoticeCard(stringResource(R.string.discord_empty_to_hide))
+    FixedActivityTextCard(stringResource(R.string.discord_details_string), "Song name")
     Spacer(gap)
-    DiscordTextCard(stringResource(R.string.discord_details_string), settings.details, { text -> edit { copy(details = text) } })
+    FixedActivityTextCard(stringResource(R.string.discord_state_string), "Artist name")
     Spacer(gap)
-    DiscordTextCard(stringResource(R.string.discord_state_string), settings.state, { text -> edit { copy(state = text) } })
+    FixedActivityTextCard(stringResource(R.string.discord_large_image_hover), "Album name · song name if unavailable")
     Spacer(gap)
-    DiscordTextCard(stringResource(R.string.discord_large_image_hover), settings.largeText, { text -> edit { copy(largeText = text) } })
-    Spacer(gap)
-    DiscordTextCard(stringResource(R.string.discord_small_image_hover), settings.smallText, { text -> edit { copy(smallText = text) } })
+    FixedActivityTextCard(stringResource(R.string.discord_small_image_hover), "Audio format and bitrate · VOID Music if unavailable")
 
     DiscordSectionTitle(stringResource(R.string.discord_section_image_customisation))
     DiscordImageSourceCard(
@@ -352,4 +347,15 @@ private fun CustomizeSection(
         fontSize = 12.sp,
         modifier = Modifier.padding(start = 4.dp, top = 10.dp),
     )
+}
+
+@Composable
+private fun FixedActivityTextCard(title: String, value: String) {
+    DiscordCard {
+        DiscordCardTitle(title)
+        Spacer(Modifier.height(8.dp))
+        Text(value, color = DiscordColors.Primary, fontSize = 15.sp)
+        Spacer(Modifier.height(4.dp))
+        Text("Automatic · fixed", color = DiscordColors.Secondary, fontSize = 12.sp)
+    }
 }

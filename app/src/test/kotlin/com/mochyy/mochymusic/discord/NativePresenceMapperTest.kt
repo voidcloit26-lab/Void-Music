@@ -43,6 +43,30 @@ class NativePresenceMapperTest {
         }
     }
 
+    @Test fun trackTextOverridesStoredTemplatesAndActivityText() {
+        val song = NowPlaying.sample(1700000000000L).copy(
+            title = "Actual {artist}", artist = "Actual Artist", album = "Actual Album", quality = "OPUS · 160 kbps")
+        val settings = PresenceSettings(name = "Wrong app", details = "Wrong title", state = "Wrong artist",
+            largeText = "Wrong album", smallText = "Wrong format", sharePublicArtwork = true)
+        val stale = track.copy(name = "Wrong app", details = "Wrong title", state = "Wrong artist",
+            largeText = "Wrong album", smallText = "Wrong format")
+        for (kind in PresenceKind.entries) {
+            val mapped = NativePresenceMapper.mapTrackActivity(stale.copy(kind = kind), song, settings.copy(kind = kind))
+            assertEquals("VOID Music", mapped.name)
+            assertEquals(kind, mapped.kind)
+            assertEquals("Actual {artist}", mapped.details)
+            assertEquals("Actual Artist", mapped.state)
+            assertEquals("Actual Album", mapped.largeText)
+            assertEquals("OPUS · 160 kbps", mapped.smallText)
+        }
+        val fixed = settings.withFixedText()
+        assertEquals("{name}", fixed.details)
+        assertEquals("{artist}", fixed.state)
+        assertEquals("{album}", fixed.largeText)
+        assertEquals("{quality}", fixed.smallText)
+        assertTrue(fixed.sharePublicArtwork)
+    }
+
     @Test fun artworkRequiresConsent() {
         val result = NativePresenceMapper.map(track, false)
         assertEquals(NativePresenceMapper.Logo, result.largeAsset)

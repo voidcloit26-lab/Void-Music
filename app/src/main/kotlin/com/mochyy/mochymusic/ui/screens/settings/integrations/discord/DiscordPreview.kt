@@ -244,6 +244,9 @@ internal fun DiscordActivityPreview(
         if (com.mochyy.mochymusic.discord.NativePresenceBridge.included) {
             val native = com.mochyy.mochymusic.discord.NativePresenceMapper.mapTrack(track, settings, now)
             requested.copy(
+                name = native.name,
+                details = native.details,
+                state = native.state,
                 largeImage = PresencePicture.Web(native.largeAsset),
                 smallImage = native.smallAsset?.let { PresencePicture.Web(it) },
                 largeText = native.largeText,

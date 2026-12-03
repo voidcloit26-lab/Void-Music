@@ -93,10 +93,10 @@ data class PresenceSettings(
     val kind: PresenceKind = PresenceKind.LISTENING,
     val refreshSeconds: Int = DefaultRefreshSeconds,
     val name: String = PresenceText.AppName,
-    val details: String = "{name}",
-    val state: String = "{artist}",
-    val largeText: String = "",
-    val smallText: String = "{quality}",
+    val details: String = PresenceText.DetailsTemplate,
+    val state: String = PresenceText.StateTemplate,
+    val largeText: String = PresenceText.LargeTextTemplate,
+    val smallText: String = PresenceText.SmallTextTemplate,
     val largeImage: PresenceImage = PresenceImage.ARTWORK,
     val smallImage: PresenceImage = PresenceImage.APP_LOGO,
     val button1: PresenceButton = PresenceButton("See on YouTube Music", PresenceButtonTarget.YOUTUBE_MUSIC),
@@ -117,6 +117,14 @@ data class PresenceSettings(
 ) {
     val spin: SpinStyle get() = SpinStyle(spinSeconds, spinFps)
 
+    internal fun withFixedText(): PresenceSettings = copy(
+        name = PresenceText.AppName,
+        details = PresenceText.DetailsTemplate,
+        state = PresenceText.StateTemplate,
+        largeText = PresenceText.LargeTextTemplate,
+        smallText = PresenceText.SmallTextTemplate,
+    )
+
     fun writeTo(prefs: MutablePreferences) {
         prefs[EnableDiscordRPCKey] = false // never re-enable the retired token gateway
         prefs[NativeEnabledKey] = enabled
@@ -124,10 +132,10 @@ data class PresenceSettings(
         prefs[DiscordActivityTypeKey] = kind.prefValue
         prefs[DiscordRefreshSecondsKey] = refreshSeconds
         prefs[DiscordActivityNameKey] = PresenceText.AppName
-        prefs[DiscordDetailsKey] = details
-        prefs[DiscordStateKey] = state
-        prefs[DiscordLargeTextKey] = largeText
-        prefs[DiscordSmallTextKey] = smallText
+        prefs[DiscordDetailsKey] = PresenceText.DetailsTemplate
+        prefs[DiscordStateKey] = PresenceText.StateTemplate
+        prefs[DiscordLargeTextKey] = PresenceText.LargeTextTemplate
+        prefs[DiscordSmallTextKey] = PresenceText.SmallTextTemplate
         prefs[DiscordLargeImageKey] = largeImage.name
         prefs[DiscordSmallImageKey] = smallImage.name
         prefs[DiscordButton1TextKey] = button1.text
@@ -178,10 +186,10 @@ data class PresenceSettings(
             refreshSeconds = (prefs[DiscordRefreshSecondsKey] ?: Defaults.refreshSeconds)
                 .coerceIn(MinRefreshSeconds, MaxRefreshSeconds),
             name = PresenceText.AppName,
-            details = prefs[DiscordDetailsKey] ?: Defaults.details,
-            state = prefs[DiscordStateKey] ?: Defaults.state,
-            largeText = prefs[DiscordLargeTextKey] ?: Defaults.largeText,
-            smallText = prefs[DiscordSmallTextKey] ?: Defaults.smallText,
+            details = PresenceText.DetailsTemplate,
+            state = PresenceText.StateTemplate,
+            largeText = PresenceText.LargeTextTemplate,
+            smallText = PresenceText.SmallTextTemplate,
             largeImage = PresenceImage.nativeChoice(enumOf(prefs[DiscordLargeImageKey], Defaults.largeImage), large = true),
             smallImage = PresenceImage.nativeChoice(enumOf(prefs[DiscordSmallImageKey], Defaults.smallImage), large = false),
             button1 = PresenceButton(

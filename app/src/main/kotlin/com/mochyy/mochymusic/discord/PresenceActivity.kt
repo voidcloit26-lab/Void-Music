@@ -82,17 +82,18 @@ data class PresenceActivity(
 
         fun build(track: NowPlaying, settings: PresenceSettings, nowMs: Long): PresenceActivity {
             val (start, end) = timesOf(track, settings.kind, nowMs)
+            val text = PresenceText.trackText(track)
             return PresenceActivity(
                 kind = settings.kind,
-                // Application identity is fixed; user templates apply only to song details.
+                // Application identity and metadata presentation are fixed.
                 name = PresenceText.AppName,
-                details = PresenceText.line(settings.details, track),
+                details = text.details,
                 detailsUrl = PresenceButtonTarget.YOUTUBE_MUSIC.linkFor(track).takeIf { track.isYouTube },
-                state = PresenceText.line(settings.state, track),
+                state = text.state,
                 largeImage = PresenceImages.pick(settings.largeImage, track, nowMs, settings.spin, settings.largeCustomImage, settings.canvasFps, settings.canvasSize) ?: PresencePicture.Logo,
-                largeText = PresenceText.line(settings.largeText, track),
+                largeText = text.largeText,
                 smallImage = PresenceImages.pick(settings.smallImage, track, nowMs, settings.spin, settings.smallCustomImage, settings.canvasFps, settings.canvasSize),
-                smallText = PresenceText.line(settings.smallText, track),
+                smallText = text.smallText,
                 startMs = start,
                 endMs = end,
                 buttons = listOf(settings.button1.takeUnless { it.target == PresenceButtonTarget.MOCHY } ?: PresenceSettings().button1, PresenceSettings.FixedCommunityButton).mapNotNull { button ->

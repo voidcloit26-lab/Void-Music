@@ -4,7 +4,7 @@ import java.net.URI
 
 /**
  * SDK-independent contract for the native RPC transport. The existing preview remains
- * the source of the user's text, kind, song timing and provider button. Nothing here
+ * the source of fixed track metadata, kind, song timing and provider button. Nothing here
  * opens a connection, uploads artwork or uses a Discord account token.
  */
 internal data class NativePresencePayload(
@@ -70,7 +70,12 @@ internal object NativePresenceMapper {
             if (picture != PresencePicture.Logo && asset(picture, true) != null) return picture
             return safeTrackCover(track)?.let { PresencePicture.Web(it) } ?: picture
         }
+        val text = PresenceText.trackText(track)
         return map(activity.copy(
+            details = text.details,
+            state = text.state,
+            largeText = text.largeText,
+            smallText = text.smallText,
             largeImage = select(settings.largeImage, activity.largeImage),
             smallImage = select(settings.smallImage, activity.smallImage),
         ), settings.sharePublicArtwork)
