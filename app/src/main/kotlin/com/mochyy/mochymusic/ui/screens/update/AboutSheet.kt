@@ -339,7 +339,7 @@ private fun ColumnScope.LegalNoticesContent() {
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Text("Legal & Policies", fontSize = 25.sp, lineHeight = 30.sp, fontWeight = FontWeight.Bold)
-        Text("Last updated: 25 November 2026", fontSize = 12.sp)
+        Text("Private review draft · 3 December 2026", fontSize = 12.sp)
         VoidPolicies.sections.forEach { (title, body) ->
             SectionHeader(title)
             Text(body, fontSize = 14.sp, lineHeight = 21.sp)
@@ -363,6 +363,7 @@ private fun ColumnScope.LegalNoticesContent() {
             Text(entry.subtitle, fontSize = 12.sp)
         }
         Text("Recipients must receive corresponding source and build instructions as required by the applicable license. Original copyright and license notices remain in the source distribution.", fontSize = 13.sp)
+        AboutPillRow(text = "VOID Music source repository", onClick = { context.openUrl("https://github.com/voidcloit26-lab/Void-Music") })
         }
         AboutPillRow(text = "Contact VOID", onClick = { context.openUrl(com.mochyy.mochymusic.core.updater.OwnerDiscordUrl) })
         Spacer(Modifier.height(12.dp))
