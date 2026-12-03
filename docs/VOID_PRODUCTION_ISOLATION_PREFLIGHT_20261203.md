@@ -1,0 +1,13 @@
+# Production isolation preflight — 2026-12-03
+Review only. Private build 1309 unchanged. No live connection, provisioning, migration, APK build or release authorized.
+ 
+The staging backend is schema- and grant-specific. Do not deploy it with a substituted production DSN. The new production_target module is an offline configuration validator, not a service entry point. Proposed names: void_guardian_v2_prod, guardian_v2_prod_runtime and guardian_v2_prod_business. Require approved endpoint, nonempty staging endpoint inventory, verified TLS and channel binding. The 14 synthetic configuration tests passed locally. Independently verify endpoint/project/branch ownership, service roles and permissions, schema and transaction behavior before connecting. Never log the returned password.
+
+## Migration and rollback
+Use a separate production Clerk issuer and Neon project. Inventory membership state/expiry, internal account IDs, library revisions, active devices and claim history. Require fresh production authentication plus verified source-account ownership; never link on email alone. Reject conflicting or replayed mappings. Keep suspended/revoked restrictions. Rotate recovery secrets and invalidate test sessions. Rehearse using synthetic records and disposable storage. Test unique mapping, idempotency, recovery, concurrent claims, expiry and library isolation. Take and restore a verified backup, reconcile counts and revisions before and after cutover, retain source and a post-cutover change journal. No source deletion. Rollback must reconcile new writes before routing reverts; no signed update sequence or versionCode downgrade.
+
+## Hardware and notification gates
+Existing Android Keystore P-256 device proof is not server-validated hardware attestation. Review current official Android roots, chain/revocation, security level, boot state, app identity, one-time server challenge and key binding. Re-enroll only after authenticated proof of ownership; preserve current device key until verified transition. Define unsupported-device policy explicitly. Reference: https://developer.android.com/privacy-and-security/security-key-attestation . No implementation or physical-device validation yet.
+Compile the exact Clerk-enabled Android revision, then test cold start, reboot, logout/account switch, offline settings, denied notification permission, channel disable, renewal race, repeated requests and expired/lifetime membership. WorkManager timing is best effort; notifications grant no access.
+
+Public release remains NO-GO pending the existing launch gate, written provider permissions, corresponding source and reviewed legal policies.
