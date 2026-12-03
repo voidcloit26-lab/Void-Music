@@ -79,10 +79,11 @@ internal fun GuardianLoginLanding(onEmail: () -> Unit, onSignup: () -> Unit) {
             modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp), shape = RoundedCornerShape(18.dp)) {
             Text("Create an account")
         }
-        Text("New members need an activation code. Existing members can sign in directly. Planned annual membership: USD 3.99 (cryptocurrency only). Paid memberships are not available yet.",
+        Text("New members need an activation code. Existing members can sign in directly. Contact VOID Support for activation assistance.",
             modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center,
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.56f))
+        GuardianSupportButton(enabled = !busy)
         Spacer(Modifier.height(16.dp))
         Text("Secured by VOID Guardian", modifier = Modifier.fillMaxWidth(),
             textAlign = TextAlign.Center, style = MaterialTheme.typography.labelMedium)

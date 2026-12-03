@@ -55,3 +55,61 @@ internal fun GuardianAccountNotice(message: String) {
         .border(1.dp, colors.error.copy(alpha = 0.4f), shape).padding(16.dp),
         style = MaterialTheme.typography.bodyMedium, color = colors.onSurface)
 }
+
+
+/** Themed, neutral access summary. Display-only: Guardian still decides access. */
+@Composable
+internal fun GuardianMembershipCard(kind: String, status: String, expiry: Long?, serverTime: Long?) {
+    val colors = MaterialTheme.colorScheme
+    val title = when (kind) {
+        "lifetime" -> if (expiry == null) "Lifetime Access" else "Membership"
+        "annual" -> "1-Year Access"
+        "trial" -> "Trial Access"
+        "complimentary" -> "Complimentary Access"
+        else -> "Membership"
+    }
+    val level = serverTime?.let { MembershipReminder.level(expiry, it, status == "active") }
+    Surface(modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large,
+        color = colors.surfaceVariant) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(title, style = MaterialTheme.typography.titleLarge)
+            if (status == "active" && kind == "lifetime" && expiry == null) {
+                Text("No scheduled expiration", style = MaterialTheme.typography.bodyMedium)
+            }
+            if (expiry != null) {
+                Text("Expires: " + java.text.DateFormat.getDateTimeInstance().format(java.util.Date(expiry * 1000L)),
+                    style = MaterialTheme.typography.bodyMedium)
+                if (status == "active" && serverTime != null) {
+                    Text("${MembershipReminder.remainingDays(expiry, serverTime)} days remaining",
+                        style = MaterialTheme.typography.headlineSmall)
+                    Text("As of last membership verification", style = MaterialTheme.typography.labelSmall)
+                }
+            }
+            val reminder = when (level) {
+                MembershipReminder.Level.MONTH -> "Your access expires within 30 days."
+                MembershipReminder.Level.WEEK -> "Your access expires within 7 days."
+                MembershipReminder.Level.THREE_DAYS -> "Your access expires within 3 days."
+                MembershipReminder.Level.LAST_DAY -> "Your access expires within 24 hours."
+                MembershipReminder.Level.EXPIRED -> if (status == "expired") "Your membership has expired." else null
+                else -> null
+            }
+            if (reminder != null && status in setOf("active", "expired")) {
+                Text("$reminder Contact Support to renew.", color = colors.tertiary,
+                    style = MaterialTheme.typography.bodyMedium)
+            }
+        }
+    }
+}
+
+@Composable
+internal fun GuardianSupportButton(enabled: Boolean = true) {
+    val uri = androidx.compose.ui.platform.LocalUriHandler.current
+    val failed = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    OutlinedButton(onClick = {
+        failed.value = !runCatching { uri.openUri("https://discord.gg/marscm") }.isSuccess
+    }, enabled = enabled, modifier = Modifier.fillMaxWidth()) {
+        Text("Contact Support")
+    }
+    if (failed.value) Text("Open discord.gg/marscm in your browser.",
+        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+}

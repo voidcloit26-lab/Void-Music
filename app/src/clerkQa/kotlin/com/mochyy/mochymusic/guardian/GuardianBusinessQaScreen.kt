@@ -50,7 +50,6 @@ internal fun GuardianBusinessQaScreen(client: GuardianBusinessQaClient, back: ()
     var account by remember { mutableStateOf("") }
     var member by remember { mutableStateOf<JSONObject?>(null) }
     var claimHistory by remember { mutableStateOf<JSONObject?>(null) }
-    var price by remember { mutableStateOf("") }
     var confirmation by remember { mutableStateOf<String?>(null) }
     var reverify by remember(client) { mutableStateOf(false) }
     var verifiedButDenied by remember(client) { mutableStateOf(false) }
@@ -149,8 +148,7 @@ internal fun GuardianBusinessQaScreen(client: GuardianBusinessQaClient, back: ()
             if (section == "Overview") {
             Text("Accounts: ${info.optInt("accounts")}")
             Text("Active memberships: ${info.optJSONObject("membership_status")?.optInt("active") ?: 0}")
-            Text("Annual reference price: USD " + "%.2f".format(java.util.Locale.US,info.optInt("annual_price_usd_cents")/100.0))
-            Text("Use Codes to create access keys, Members to manage access, and Settings to change the reference price.", style = MaterialTheme.typography.bodyMedium)
+            Text("Use Codes to create access keys and Members to manage access.", style = MaterialTheme.typography.bodyMedium)
             }
             if (section == "Codes") {
             Text("Create activation codes",style=MaterialTheme.typography.titleLarge)
@@ -245,12 +243,8 @@ internal fun GuardianBusinessQaScreen(client: GuardianBusinessQaClient, back: ()
             }
             }
             if (section == "Settings") {
-            Text("Reference price",style=MaterialTheme.typography.titleLarge)
-            Text("Proposed plan: USD 3.99 per year, cryptocurrency only. Payments remain disabled.")
-            OutlinedButton(onClick = { price = "399" }, enabled = !busy) { Text("Use USD 3.99 annual price") }
-            OutlinedTextField(price,{price=it.filter(Char::isDigit).take(7)},label={Text("USD cents")},singleLine=true)
-            OutlinedButton(onClick={confirmation="price:"+price},enabled=!busy && (price.toIntOrNull() ?: -1) in 1..1000000){Text("Change reference price")}
-            Text("No in-app payments are enabled.")
+            Text("Membership administration", style = MaterialTheme.typography.titleLarge)
+            Text("Issue access codes in Codes. Keep accurate membership and any applicable transaction records securely outside this interface.")
             }
         }
     }
@@ -287,7 +281,6 @@ internal fun GuardianBusinessQaScreen(client: GuardianBusinessQaClient, back: ()
                             }
                         }
                         "state"->{client.request("state",JSONObject().put("account",parts[1]).put("state",parts[2]));member=client.request("member",JSONObject().put("account",parts[1]))}
-                        "price"->{client.request("price",JSONObject().put("cents",parts[1].toInt()));summary=client.request("summary")}
                     }
                 }
             }){Text("Confirm")}},

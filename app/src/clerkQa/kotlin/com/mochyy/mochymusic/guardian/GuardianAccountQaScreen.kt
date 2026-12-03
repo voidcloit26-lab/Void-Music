@@ -302,10 +302,10 @@ internal fun GuardianAccountQaScreen(client: GuardianAccountClient, lease: Guard
         if (notice.isNotEmpty()) Text(notice, color = MaterialTheme.colorScheme.primary)
         val account = result
         if (account != null) {
-            Text("VOID Premium", style = MaterialTheme.typography.headlineSmall)
+            Text("VOID Membership", style = MaterialTheme.typography.headlineSmall)
             profile?.let { info ->
                 Text(info.getString("email"), style = MaterialTheme.typography.bodyMedium)
-                Text("Premium claims: ${info.getInt("total_claims")} · Renewals: ${info.getInt("renewals")}", style = MaterialTheme.typography.bodySmall)
+                Text("Activation claims: ${info.getInt("total_claims")} · Renewals: ${info.getInt("renewals")}", style = MaterialTheme.typography.bodySmall)
             }
             val status = account.optString("status", "unknown")
             val accountId = account.getString("account")
@@ -321,20 +321,11 @@ internal fun GuardianAccountQaScreen(client: GuardianAccountClient, lease: Guard
                 else -> "Membership: $status"
             })
             if (recognizedOwner && status == "active") Button(onClick = { businessOpen = true }, enabled = !busy) { Text("Owner dashboard") }
-            account.optJSONObject("membership")?.let {
-                Text("Plan: " + it.optString("kind"))
-                if (!it.isNull("expires_at")) Text("Expires: " +
-                    java.text.DateFormat.getDateTimeInstance().format(java.util.Date(it.optLong("expires_at") * 1000L)))
-                if (!it.isNull("expires_at") && account.has("server_time")) {
-                    val level = runCatching { MembershipReminder.level(it.getLong("expires_at"), account.getLong("server_time"), status == "active") }.getOrNull()
-                    val notice = when (level) {
-                        MembershipReminder.Level.WEEK -> "Your membership expires within 7 days."
-                        MembershipReminder.Level.THREE_DAYS -> "Your membership expires within 3 days."
-                        MembershipReminder.Level.LAST_DAY -> "Your membership expires within 24 hours."
-                        else -> null
-                    }
-                    notice?.let { message -> Text(message, color = MaterialTheme.colorScheme.tertiary) }
-                }
+            account.optJSONObject("membership")?.let { membership ->
+                val expiry = if (membership.has("expires_at") && !membership.isNull("expires_at"))
+                    membership.optLong("expires_at").takeIf { it in 1..253402300799L } else null
+                val serverTime = account.optLong("server_time").takeIf { it in 1..253402300799L }
+                GuardianMembershipCard(membership.optString("kind"), status, expiry, serverTime)
             }
             if (status == "unactivated") {
                 OutlinedTextField(key, { key = it.take(43) }, label = { Text("Membership key") },
@@ -345,7 +336,8 @@ internal fun GuardianAccountQaScreen(client: GuardianAccountClient, lease: Guard
                     key = ""
                     run { client.request("redeem_activation", mapOf("code" to entered)); refresh() }
                 }, enabled = !busy && Regex("[A-Za-z0-9_-]{43}").matches(key)) { Text("Redeem activation key") }
-                Text("Planned annual membership: USD 3.99, cryptocurrency only. Paid memberships are not available yet. Contact support for activation assistance.")
+                Text("Need an activation code? Contact VOID Support.")
+                GuardianSupportButton(enabled = !busy)
             }
             if (status == "active" && GuardianGate.v2Enforced) {
                 when (libraryOwner) {
@@ -364,8 +356,9 @@ internal fun GuardianAccountQaScreen(client: GuardianAccountClient, lease: Guard
             }
             if (status == "active" && account.optJSONObject("membership")?.optString("kind") != "lifetime") {
                 OutlinedButton(onClick = { showClaim = !showClaim }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
-                    Text(if (showClaim) "Hide renewal" else "Renew membership")
+                    Text(if (showClaim) "Hide renewal" else "Redeem renewal code")
                 }
+                GuardianSupportButton(enabled = !busy)
                 if (showClaim) {
                     OutlinedTextField(key, { key = it.trim().take(43) }, label = { Text("Renewal code") },
                         singleLine = true, visualTransformation = PasswordVisualTransformation(), enabled = !busy,

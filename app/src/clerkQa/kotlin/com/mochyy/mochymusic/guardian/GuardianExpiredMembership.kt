@@ -11,7 +11,7 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 
-/** Two membership actions. Purchases are support referrals, not payments. */
+/** Expired membership recovery and support, without an integrated checkout. */
 @Composable
 internal fun GuardianExpiredMembership(busy: Boolean, error: String, onSignOut: (() -> Unit)? = null, onManageData: (() -> Unit)? = null, redeem: (String) -> Unit) {
     var page by remember { mutableStateOf("expired") }
@@ -38,13 +38,13 @@ internal fun GuardianExpiredMembership(busy: Boolean, error: String, onSignOut: 
         if (error.isNotEmpty()) GuardianAccountNotice(error)
         when (page) {
             "expired" -> {
-                Text("Your premium has expired", style = MaterialTheme.typography.headlineMedium)
+                Text("Your membership has expired", style = MaterialTheme.typography.headlineMedium)
                 Text("Your account, favorites and playlists are preserved. Renew to restore access.")
                 Button(onClick = { page = "key" }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
-                    Text("Reactivate premium")
+                    Text("Reactivate membership")
                 }
-                OutlinedButton(onClick = { page = "buy" }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
-                    Text("Contact owner")
+                OutlinedButton(onClick = { page = "support" }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
+                    Text("Contact Support")
                 }
                 if (onManageData != null) {
                     TextButton(onClick = onManageData, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
@@ -63,9 +63,9 @@ internal fun GuardianExpiredMembership(busy: Boolean, error: String, onSignOut: 
                     modifier = Modifier.fillMaxWidth()) { Text("Claim renewal code") }
                 TextButton(onClick = { code = ""; page = "expired" }, enabled = !busy) { Text("Back") }
             }
-            "buy" -> {
-                Text("Contact owner", style = MaterialTheme.typography.headlineMedium)
-                Text("Contact VOID for renewal assistance. Planned annual membership: USD 3.99, cryptocurrency only. Paid memberships are not available yet; no payment is collected in this app.")
+            "support" -> {
+                Text("Contact Support", style = MaterialTheme.typography.headlineMedium)
+                Text("Contact VOID Support to request renewal assistance and an activation code.")
                 Button(onClick = { open("https://discord.com/users/1472442073108971575") }, modifier = Modifier.fillMaxWidth()) {
                     Text("Contact on Discord")
                 }
