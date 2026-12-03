@@ -68,6 +68,9 @@ internal object GuardianV2Runtime {
             } ?: return@withContext false
             GuardianGate.changed()
             val app = context.applicationContext
+            if (binding == restored && allowed(app)) runCatching {
+                GuardianMembershipNotifications.ensure(app, restored.subject, restored.session, restored.account)
+            }
             // Optional cloud work must never delay the returning user's entry.
             val syncTicket = GuardianAutomaticSync.ticket()
             (app as com.mochyy.mochymusic.App).applicationScope.launch(Dispatchers.IO) {
@@ -177,6 +180,9 @@ internal object GuardianV2Runtime {
                     if(saved) {
                         GuardianGate.changed()
                         val app = context.applicationContext
+                        if (refresh == null && binding == b && allowed(app)) runCatching {
+                            GuardianMembershipNotifications.ensure(app, b.subject, b.session, b.account)
+                        }
                         val syncTicket = GuardianAutomaticSync.ticket()
                         (app as com.mochyy.mochymusic.App).applicationScope.launch(Dispatchers.IO) {
                             if (binding == b && allowed(app)) resumeAutomaticSync(app, b, syncTicket)

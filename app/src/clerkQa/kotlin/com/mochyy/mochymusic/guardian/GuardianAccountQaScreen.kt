@@ -59,6 +59,8 @@ internal fun GuardianAccountQaScreen(client: GuardianAccountClient, lease: Guard
 
     suspend fun refresh() {
         linkRequired = false
+        val reminderSubject = com.clerk.api.Clerk.userFlow.value?.id
+        val reminderSession = com.clerk.api.Clerk.session?.id
         try {
             result = client.request("status", emptyMap())
         } catch (e: CancellationException) {
@@ -67,6 +69,9 @@ internal fun GuardianAccountQaScreen(client: GuardianAccountClient, lease: Guard
             result = null
             linkRequired = e is GuardianAccountClient.RequestFailed && e.status == 403
             throw e
+        }
+        if (reminderSubject != null && reminderSession != null) result?.let { status ->
+            runCatching { GuardianMembershipNotifications.observe(context.applicationContext, reminderSubject, reminderSession, status) }
         }
         if (GuardianStableUpdate.enabled) {
             val verified = GuardianStableUpdate.check(context.applicationContext, client)
@@ -151,6 +156,7 @@ internal fun GuardianAccountQaScreen(client: GuardianAccountClient, lease: Guard
         if (newRecovery != null) return
         run {
             signingOut = true
+            runCatching { GuardianMembershipNotifications.cancel(context.applicationContext) }
             if (GuardianGate.v2Enforced) GuardianV2Runtime.clear(context.applicationContext)
             lease.clear()
             recognizedOwner = false

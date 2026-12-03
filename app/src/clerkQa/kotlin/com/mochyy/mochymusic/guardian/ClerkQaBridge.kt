@@ -240,6 +240,7 @@ internal fun ClerkGuardianQaHost(origin: String, gateEntry: Boolean = false) {
                 val business = remember(subject, sid) { GuardianBusinessQaClient(subject,sid) }
                 GuardianAccountQaScreen(client, lease, cloud, business, gateEntry, initialCode = signupCode, extended = extended, onSignOut = {
                     // Invalidate playback and in-flight sync before remote sign-out.
+                    runCatching { GuardianMembershipNotifications.cancel(context.applicationContext) }
                     GuardianV2Runtime.clear(context.applicationContext)
                     lease.clear()
                     ClerkQaBridge.signOut()
