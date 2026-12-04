@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {handle,route} from "./gateway.mjs";
+import worker,{handle,route} from "./gateway.mjs";
 const good={limit:async()=>({success:true})};
 const env={VOID_SERVICE:"account",VOID_GATEWAY_SECRET:"a".repeat(64),API_LIMIT:good,HEALTH_LIMIT:good,DOWNLOAD_LIMIT:good};
 const req=(path,init={})=>new Request("https://api.example.com"+path,{...init,headers:{"CF-Connecting-IP":"192.0.2.1",...init.headers}});
@@ -39,4 +39,10 @@ test("oversized body never reaches origin",async()=>{
 });
 test("redirect never forwarded",async()=>{
   assert.equal((await handle(req("/edgez"),env,async()=>new Response(null,{status:302,headers:{Location:"https://example.com"}}))).status,503);
+});
+
+test("platform execution context is not mistaken for upstream fetch",async(t)=>{
+  t.mock.method(globalThis,"fetch",async()=>new Response("{}",{status:200}));
+  const result=await worker.fetch(req("/edgez"),env,{waitUntil(){}});
+  assert.equal(result.status,200);
 });

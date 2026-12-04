@@ -74,4 +74,4 @@ export async function handle(request,env,upstream=fetch) {
     return new Response(response.body,{status:response.status,headers:out});
   } catch {return reply(503,"unavailable");}
 }
-export default {fetch:handle};
+export default {fetch(request,env) {return handle(request,env);}};
