@@ -1,0 +1,3 @@
+# Production owner HTTP budget correction — 2026-12-04
+
+Source correction: owner MFA unlock/lock now consume the same process-local business request budget as ordinary privileged operations. Budget denial returns HTTP 429 with Retry-After and no Clerk lookup or database MFA operation. Budget failures return 503. Ordinary routes are delegated without double charging. Six targeted regression cases added; full tests not executed by this commit. One business worker remains required. This is defense in depth, not proof of upstream per-client edge rate limits. Both production services must remain locked until the external rate-limit gate and release requirements are satisfied. No database mutation, website, APK publication or staging service changes.

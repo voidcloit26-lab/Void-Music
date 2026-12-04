@@ -12,7 +12,8 @@ class OwnerHttpTests(unittest.TestCase):
         self.mfa=Mock()
         self.mfa.unlock.return_value='x'*43
         self.api=Mock(return_value=[b'{}'])
-        self.app=wrap_owner_mfa(self.api,self.mfa)
+        self.take=Mock(return_value=True)
+        self.app=wrap_owner_mfa(self.api,self.mfa,take=self.take)
 
     def call(self,path='/owner/v2/mfa/unlock',raw=b'{"code":"123456"}',**extra):
         env={'PATH_INFO':path,'REQUEST_METHOD':'POST','HTTP_AUTHORIZATION':'Bearer a.b.c','CONTENT_TYPE':'application/json','CONTENT_LENGTH':str(len(raw)),'wsgi.input':io.BytesIO(raw)}
@@ -75,3 +76,32 @@ class OwnerHttpTests(unittest.TestCase):
         with self.assertRaises(OwnerMfaExpired):verify('a.b.c')
         self.mfa.verify.side_effect=OwnerMfaDenied('private')
         with self.assertRaises(OwnerMfaExpired):verify(('a.b.c','x'*43))
+
+    def test_shared_budget_denies_unlock_before_mfa(self):
+        self.take.return_value=False
+        self.assertEqual(self.call(),(429,{'error':'retry_later'}))
+        self.mfa.unlock.assert_not_called()
+
+    def test_shared_budget_denies_lock_before_mfa(self):
+        self.take.return_value=False
+        self.assertEqual(self.call('/owner/v2/mfa/lock',b'{}',HTTP_X_VOID_OWNER_SESSION='x'*43)[0],429)
+        self.mfa.lock.assert_not_called()
+
+    def test_budget_failure_is_unavailable(self):
+        self.take.side_effect=RuntimeError('private')
+        self.assertEqual(self.call()[0],503)
+        self.mfa.unlock.assert_not_called()
+
+    def test_invalid_token_consumes_budget(self):
+        self.assertEqual(self.call(HTTP_AUTHORIZATION='bad')[0],401)
+        self.take.assert_called_once_with()
+        self.mfa.unlock.assert_not_called()
+
+    def test_delegated_route_not_double_charged(self):
+        self.app({'PATH_INFO':'/owner/v2/summary'},Mock())
+        self.take.assert_not_called()
+        self.api.assert_called_once()
+
+    def test_budget_required(self):
+        with self.assertRaises(ValueError):
+            wrap_owner_mfa(self.api,self.mfa,take=None)

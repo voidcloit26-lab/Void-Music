@@ -178,7 +178,7 @@ def create_business_app():
         store = ProductionBusinessStore(config['dsn'],config['pepper'],approved_host=PRODUCTION_HOST,staging_hosts=NONPRODUCTION_HOSTS,owner_id=next(iter(policy.owners)),verify_owner=verify_owner)
         mfa = OwnerMfa(store,verifier,policy,lookup,seed=seed,scope=scope)
         api = BusinessAPI(store,sandbox=True,clerk_mode=True,limit=60,activation=ActivationCodes(store,issuer=config['issuer'],collective=True,archive_history=True),credential_adapter=credential)
-        api = wrap_owner_mfa(api,mfa)
+        api = wrap_owner_mfa(api,mfa,take=api._take)
         def readiness():
             with store.transaction() as db:
                 return db.execute('SELECT 1').fetchone() == (1,)

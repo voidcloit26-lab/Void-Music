@@ -1,7 +1,7 @@
 """Production owner step-up HTTP boundary; mounted only on business service."""
 import json
 import re
-from guardian.business_api_v2 import unique, invalid_constant
+from guardian.business_api_v2 import BusinessAPI, unique, invalid_constant
 from guardian.business_store import BusinessDenied, OwnerMfaExpired
 from guardian.clerk_session import SessionDenied
 from guardian.production_http import reply
@@ -26,7 +26,11 @@ def owner_verifier(mfa):
     return verify
 
 
-def wrap_owner_mfa(api, mfa):
+def wrap_owner_mfa(api, mfa, *, take):
+    # Share the existing business route budget, including malformed MFA attempts.
+    # Do not reach Clerk/profile lookup or the database after budget exhaustion.
+    if not callable(take):
+        raise ValueError('Owner request budget required')
     def application(env, start):
         path = env.get('PATH_INFO', '')
         if path not in ('/owner/v2/mfa/unlock', '/owner/v2/mfa/lock'):
@@ -36,6 +40,12 @@ def wrap_owner_mfa(api, mfa):
             return respond('403 Forbidden', {'error':'access_denied'})
         if env.get('REQUEST_METHOD') != 'POST':
             return respond('405 Method Not Allowed', {'error':'method_not_allowed'})
+        try:
+            allowed = take()
+        except Exception:
+            return respond('503 Service Unavailable', {'error':'unavailable'})
+        if allowed is not True:
+            return BusinessAPI._reply(start, '429 Too Many Requests', {'error':'retry_later'})
         auth = env.get('HTTP_AUTHORIZATION', '')
         if not isinstance(auth, str) or len(auth)>8199 or not re.fullmatch(r'Bearer [A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+', auth):
             return respond('401 Unauthorized', {'error':'owner_auth_required'})
