@@ -37,8 +37,9 @@ def inspect_reports(badging, signature, expected_signer):
         raise ValueError("Expected stable VOID Music application ID")
     if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", match[3]):
         raise ValueError("Stable version name must use three numeric components")
-    certs = re.findall(r"^Signer #[0-9]+ certificate SHA-256 digest: ([a-fA-F0-9]{64})\s*$", signature, re.M)
-    if len(certs) != 1 or certs[0].lower() != expected_signer:
+    counts = re.findall(r"^Number of signers:[ \t]*(\d+)[ \t]*$", signature, re.M)
+    certs = re.findall(r"^(?:Signer #[1-9]\d*|V2 Signer):? certificate SHA-256 digest:[ \t]*([a-fA-F0-9]{64})[ \t]*$", signature, re.M)
+    if counts != ["1"] or len(certs) != 1 or certs[0].lower() != expected_signer:
         raise ValueError("APK signing certificate does not match permanent pin")
     if not re.search(r"^Verified using v2 scheme .*: true\s*$", signature, re.M):
         raise ValueError("APK Signature Scheme v2 verification required")

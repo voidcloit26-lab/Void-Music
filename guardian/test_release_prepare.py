@@ -7,10 +7,20 @@ from guardian.release_prepare import apk_digest, inspect_reports, prepare
 class ReleasePrepareTests(unittest.TestCase):
     signer = "a" * 64
     badging = "package: name='online.voidbot.music' versionCode='74' versionName='1.0.0'\n"
-    signature = "Verified using v2 scheme (APK Signature Scheme v2): true\nSigner #1 certificate SHA-256 digest: " + signer + "\n"
+    signature = "Verified using v2 scheme (APK Signature Scheme v2): true\nNumber of signers: 1\nSigner #1 certificate SHA-256 digest: " + signer + "\n"
 
     def test_stable_report(self):
         self.assertEqual(inspect_reports(self.badging, self.signature, self.signer), (74, "1.0.0"))
+
+    def test_build_tools_37_report(self):
+        signature = self.signature.replace("Signer #1", "V2 Signer:")
+        self.assertEqual(inspect_reports(self.badging, signature, self.signer), (74, "1.0.0"))
+
+    def test_signer_count_required(self):
+        for count in ("", "Number of signers: 2", "Number of signers: 1\nNumber of signers: 1"):
+            signature = self.signature.replace("Number of signers: 1", count)
+            with self.subTest(count=count), self.assertRaises(ValueError):
+                inspect_reports(self.badging, signature, self.signer)
 
     def test_invalid_report(self):
         for badging, sig, pin in [
