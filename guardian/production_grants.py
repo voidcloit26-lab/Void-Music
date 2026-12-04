@@ -24,10 +24,11 @@ COLUMNS = {name: tuple(cols.split()) for name, cols in {
     'release_downloads_v2': 'digest identity session_digest account device sequence expires_at',
     'releases_v2': 'sequence payload signature published_at',
     'request_budget_v2': 'bucket window_start used',
+    'owner_request_budget_v2': 'singleton window_start used',
 }.items()}
 TABLES = {
     'account': {'accounts_v2':'SIU','memberships_v2':'SIU','invitations_v2':'SIU','external_identity_v2':'SI','cloud_library_v2':'SIU','proof_challenges_v2':'SID','request_budget_v2':'SIU','activation_codes_v2':'S','identity_budget_v2':'SIUD','releases_v2':'S','release_downloads_v2':'SID','collective_codes_v3':'S','collective_redemptions_v3':'SI','extended_library_v4':'SI','claim_history_v6':'S'},
-    'business': {'memberships_v2':'S','invitations_v2':'I','business_settings_v2':'S','business_audit_v2':'SI','business_session_v2':'SIUD','business_login_budget_v2':'SIU','activation_codes_v2':'SI','collective_codes_v3':'SI','collective_redemptions_v3':'S','claim_history_v6':'S'},
+    'business': {'memberships_v2':'S','invitations_v2':'I','business_settings_v2':'S','business_audit_v2':'SI','business_session_v2':'SIUD','business_login_budget_v2':'SIU','owner_request_budget_v2':'SIU','activation_codes_v2':'SI','collective_codes_v3':'SI','collective_redemptions_v3':'S','claim_history_v6':'S'},
 }
 EXTRAS = {
     'account': {'activation_codes_v2':{'U':('redeemed_account','redeemed_at')},'collective_codes_v3':{'U':('used_count',)},'extended_library_v4':{'U':('revision','payload','updated_at')}},
