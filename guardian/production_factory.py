@@ -52,12 +52,20 @@ def _origin(value):
 
 def read_configuration(service, env):
     """Validate configuration without network I/O. Never echo secret values."""
+    if (env.get('VOID_PROD_ENABLED') != 'true' or
+            env.get('VOID_PROD_RELEASE_APPROVED') != 'true' or
+            env.get('VOID_PROD_EDGE_RATE_LIMIT_VERIFIED') != 'true' or
+            env.get('VOID_PROD_PREFLIGHT_ENABLED','false') != 'false'):
+        raise RuntimeError('Production configuration incomplete or invalid')
+    return validate_configuration(service, env)
+
+
+def validate_configuration(service, env):
+    """Offline isolation validation only; does not authorize startup or routes."""
     from guardian.production_identity import validate_identity
     from guardian.production_target import connection_options
     try:
-        if service not in ('account','business') or env.get('VOID_PROD_ENABLED') != 'true':
-            raise ValueError
-        if env.get('VOID_PROD_RELEASE_APPROVED') != 'true' or env.get('VOID_PROD_EDGE_RATE_LIMIT_VERIFIED') != 'true':
+        if service not in ('account','business'):
             raise ValueError
         if env.get('VOID_V2_STAGE_ENABLED') == 'true' or env.get('VOID_V2_UNIFIED_BUSINESS_ENABLED') == 'true':
             raise ValueError

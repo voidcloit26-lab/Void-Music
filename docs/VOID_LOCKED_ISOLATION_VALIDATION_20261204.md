@@ -1,0 +1,5 @@
+# Locked isolation validation — 2026-12-04
+
+Separate the pure environment/identity/DSN validation from production startup authorization. Locked preflight now reports an additional full_isolation_configuration check using the same strict validation as the live factory without forging release flags. The startup path continues to require all approval flags and explicitly rejects simultaneous preflight mode. Three new regression methods added; not yet executed. Missing or invalid nonproduction trust inventory still fails closed. No production or staging data writes. Existing production routes remain disabled.
+
+Inventory must reflect actual still-trusted settings, not invented examples. Obtain active V2 staging account and business issuer, RSA public key, lease/release public keys and SHA-256 hashes of the decoded staging pepper bytes. Collect secret fingerprints locally, never paste the underlying pepper into chat or source control. Include any additional still-trusted nonproduction keys. Verify native authorized-party behavior before active startup. External rate limiting, legal/provider clearance, exact APK and physical tests remain independent gates.

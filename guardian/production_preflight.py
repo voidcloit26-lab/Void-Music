@@ -123,5 +123,10 @@ def run(service, env):
         releases = reader._json('/repos/' + reader.REPO + '/releases?per_page=1')
         return isinstance(releases, list)
     results.append(check('release_reader',release_reader))
+    def isolation():
+        from guardian.production_factory import validate_configuration
+        validate_configuration(service, env)
+        return True
+    results.append(check('full_isolation_configuration',isolation))
     logger.warning('VOID_PROD_PREFLIGHT %s total=%d/%d; routes remain locked',service,sum(results),len(results))
     return all(results)

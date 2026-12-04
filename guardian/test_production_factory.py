@@ -4,7 +4,7 @@ import json
 import unittest
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import ec, rsa
-from guardian.production_factory import read_configuration, PRODUCTION_HOST, NONPRODUCTION_HOSTS, STAGE_LEASE
+from guardian.production_factory import read_configuration, validate_configuration, PRODUCTION_HOST, NONPRODUCTION_HOSTS, STAGE_LEASE
 
 
 def rsa_pem():
@@ -57,3 +57,21 @@ class ProductionConfigurationTests(unittest.TestCase):
     def test_reused_pepper(self): self.reject(VOID_PROD_NONPROD_PEPPER_HASHES_JSON=json.dumps([hashlib.sha256(bytes.fromhex('ab'*32)).hexdigest()]))
     def test_missing_inventory(self): self.reject(VOID_PROD_NONPROD_CLERK_KEYS_JSON='[]')
     def test_no_owner(self): self.reject(VOID_PROD_OWNER_IDENTITIES_JSON='{}')
+
+    def test_locked_configuration_validation_does_not_enable_startup(self):
+        env=self.env()
+        env.update(VOID_PROD_ENABLED='false',VOID_PROD_RELEASE_APPROVED='false',
+                   VOID_PROD_EDGE_RATE_LIMIT_VERIFIED='false',VOID_PROD_PREFLIGHT_ENABLED='true')
+        self.assertEqual(validate_configuration('account',env)['issuer'],'https://clerk.example.com')
+        with self.assertRaises(RuntimeError):
+            read_configuration('account',env)
+        self.assertEqual(env['VOID_PROD_ENABLED'],'false')
+
+    def test_locked_validation_rejects_missing_inventory(self):
+        env=self.env()
+        env.update(VOID_PROD_ENABLED='false',VOID_PROD_NONPROD_PEPPER_HASHES_JSON='[]')
+        with self.assertRaises(RuntimeError):
+            validate_configuration('account',env)
+
+    def test_active_preflight_is_rejected(self):
+        self.reject(VOID_PROD_PREFLIGHT_ENABLED='true')
