@@ -1,0 +1,36 @@
+{
+  "name": "void-music-business-gateway",
+  "main": "gateway.mjs",
+  "compatibility_date": "2026-12-04",
+  "workers_dev": true,
+  "preview_urls": false,
+  "vars": {
+    "VOID_SERVICE": "business"
+  },
+  "ratelimits": [
+    {
+      "name": "API_LIMIT",
+      "namespace_id": "842611",
+      "simple": {
+        "limit": 45,
+        "period": 60
+      }
+    },
+    {
+      "name": "HEALTH_LIMIT",
+      "namespace_id": "842612",
+      "simple": {
+        "limit": 30,
+        "period": 60
+      }
+    },
+    {
+      "name": "DOWNLOAD_LIMIT",
+      "namespace_id": "842613",
+      "simple": {
+        "limit": 6,
+        "period": 60
+      }
+    }
+  ]
+}

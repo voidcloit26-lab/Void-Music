@@ -1,0 +1,36 @@
+{
+  "name": "void-music-account-gateway",
+  "main": "gateway.mjs",
+  "compatibility_date": "2026-12-04",
+  "workers_dev": true,
+  "preview_urls": false,
+  "vars": {
+    "VOID_SERVICE": "account"
+  },
+  "ratelimits": [
+    {
+      "name": "API_LIMIT",
+      "namespace_id": "842601",
+      "simple": {
+        "limit": 90,
+        "period": 60
+      }
+    },
+    {
+      "name": "HEALTH_LIMIT",
+      "namespace_id": "842602",
+      "simple": {
+        "limit": 30,
+        "period": 60
+      }
+    },
+    {
+      "name": "DOWNLOAD_LIMIT",
+      "namespace_id": "842603",
+      "simple": {
+        "limit": 6,
+        "period": 60
+      }
+    }
+  ]
+}

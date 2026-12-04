@@ -40,3 +40,22 @@ class ProductionEntryTests(unittest.TestCase):
     def test_invalid_flag(self):
         with patch.dict(os.environ,{'VOID_PROD_ENABLED':'yes'}):
             with self.assertRaises(RuntimeError):create_account_entry()
+
+    def test_gateway_direct_origin_denied(self):
+        with patch.dict(os.environ,{'VOID_PROD_ENABLED':'false','VOID_PROD_GATEWAY_SECRET':'a'*64}):
+            for factory in (create_account_entry,create_business_entry):
+                app=factory()
+                for path in ('/healthz','/edgez','/v2/execute','/owner/v2/summary'):
+                    self.assertEqual(self.call(app,path)[0],404)
+                    self.assertEqual(self.call(app,path,HTTP_X_VOID_GATEWAY='b'*64)[0],404)
+                self.assertEqual(self.call(app,'/edgez',HTTP_X_VOID_GATEWAY='a'*64),(200,{'status':'gateway_verified'}))
+                self.assertEqual(self.call(app,'/healthz',HTTP_X_VOID_GATEWAY='a'*64)[0],503)
+                self.assertEqual(self.call(app,'/livez')[0],200)
+
+    def test_gateway_invalid_secret_rejected(self):
+        with patch.dict(os.environ,{'VOID_PROD_ENABLED':'false','VOID_PROD_GATEWAY_SECRET':'short'}):
+            with self.assertRaises(RuntimeError):create_account_entry()
+
+    def test_active_requires_gateway_secret(self):
+        with patch.dict(os.environ,{'VOID_PROD_ENABLED':'true','VOID_PROD_PREFLIGHT_ENABLED':'false','VOID_PROD_GATEWAY_SECRET':''}):
+            with self.assertRaisesRegex(RuntimeError,'gateway'):create_account_entry()
