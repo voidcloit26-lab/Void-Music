@@ -55,4 +55,13 @@ class ProductionGrantTests(unittest.TestCase):
 
     def test_inventory_size(self):
         t,c=self.rows('account')
-        self.assertEqual((len(t),len(c),len(TABLE_PRIVS),len(COLUMN_PRIVS)),(20,95,8,4))
+        self.assertEqual((len(t),len(c),len(TABLE_PRIVS),len(COLUMN_PRIVS)),(21,98,8,4))
+
+    def test_owner_budget_isolation(self):
+        for service in ('account','business'):
+            tables,cols=expected(service)
+            want=(True,True,True,False,False,False,False,False) if service=='business' else (False,)*8
+            self.assertEqual(tables['owner_request_budget_v2'],want)
+            for column in ('singleton','window_start','used'):
+                self.assertEqual(cols[('owner_request_budget_v2',column)],(True,True,True,False) if service=='business' else (False,)*4)
+        self.assertEqual(expected('business')[0]['request_budget_v2'],(False,)*8)
