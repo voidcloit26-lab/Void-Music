@@ -115,5 +115,13 @@ def run(service, env):
                 return False
         return not env.get('VOID_PROD_RELEASE_PRIVATE_B64')
     results = [check('database_grants',db),check('clerk_jwks',identity),check('owner_profile',profile),check('secret_format',secret_format),check('signing_keys',signing)]
+    def release_reader():
+        if service == 'business':
+            return not env.get('VOID_PROD_RELEASE_READ_TOKEN')
+        from guardian.release_asset_store import PrivateReleaseAssets
+        reader = PrivateReleaseAssets(env['VOID_PROD_RELEASE_READ_TOKEN'])
+        releases = reader._json('/repos/' + reader.REPO + '/releases?per_page=1')
+        return isinstance(releases, list)
+    results.append(check('release_reader',release_reader))
     logger.warning('VOID_PROD_PREFLIGHT %s total=%d/%d; routes remain locked',service,sum(results),len(results))
     return all(results)
