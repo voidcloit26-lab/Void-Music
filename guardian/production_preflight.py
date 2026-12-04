@@ -95,6 +95,25 @@ def run(service, env):
         seed = base64.b32decode(env['VOID_PROD_OWNER_TOTP_SEED'],casefold=False)
         scope = bytes.fromhex(env['VOID_PROD_OWNER_MFA_SCOPE_HEX'])
         return 20 <= len(seed) <= 64 and len(scope)==32 and len({pepper,seed,scope})==3
-    results = [check('database_grants',db),check('clerk_jwks',identity),check('owner_profile',profile),check('secret_format',secret_format)]
-    logger.warning('VOID_PROD_PREFLIGHT %s total=%d/4; routes remain locked',service,sum(results))
+    def signing():
+        from guardian.production_factory import _public, _pem, STAGE_LEASE
+        from guardian.stage_signing import load_signing_pair
+        from cryptography.hazmat.primitives import hashes
+        from cryptography.hazmat.primitives.asymmetric import ec
+        lease_value = env['VOID_PROD_LEASE_PUBLIC_KEY']
+        release_value = env['VOID_PROD_RELEASE_PUBLIC_KEY']
+        lease, release = _public(lease_value), _public(release_value)
+        if len({_pem(lease), _pem(release), _pem(_public(STAGE_LEASE))}) != 3:
+            return False
+        if service == 'account':
+            private = load_signing_pair(env['VOID_PROD_LEASE_PRIVATE_B64'],lease_value)
+            challenge = b'VOID production preflight only; not a membership lease'
+            sig = private.sign(challenge, ec.ECDSA(hashes.SHA256()))
+            lease.verify(sig, challenge, ec.ECDSA(hashes.SHA256()))
+        else:
+            if env.get('VOID_PROD_LEASE_PRIVATE_B64'):
+                return False
+        return not env.get('VOID_PROD_RELEASE_PRIVATE_B64')
+    results = [check('database_grants',db),check('clerk_jwks',identity),check('owner_profile',profile),check('secret_format',secret_format),check('signing_keys',signing)]
+    logger.warning('VOID_PROD_PREFLIGHT %s total=%d/%d; routes remain locked',service,sum(results),len(results))
     return all(results)
