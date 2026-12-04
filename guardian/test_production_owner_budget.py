@@ -2,7 +2,7 @@ import sqlite3
 import tempfile
 import unittest
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 from pathlib import Path
 from guardian.production_owner_budget import ProductionOwnerBudget
 
@@ -13,7 +13,7 @@ class Store:
 
     @contextmanager
     def transaction(self):
-        with sqlite3.connect(self.path, timeout=15) as db:
+        with closing(sqlite3.connect(self.path, timeout=15)) as db, db:
             db.execute('BEGIN IMMEDIATE')
             yield db
 
