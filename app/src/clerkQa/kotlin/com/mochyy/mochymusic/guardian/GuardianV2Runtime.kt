@@ -290,6 +290,7 @@ internal object GuardianV2Runtime {
             GuardianHistoryAutoSync.watch(account, (app as com.mochyy.mochymusic.App).musicDatabase.historyChanges()) {
                 binding == b && allowed(app)
             }
+            GuardianHistoryAutoSync.schedule(account)
         }
         return enabled
     }
