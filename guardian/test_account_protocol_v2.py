@@ -9,6 +9,7 @@ from guardian.clerk_session import VerifiedSession, SessionDenied
 from guardian.device_protocol import b64, read_device_key
 from guardian.access_store import AccessDenied
 from guardian.membership_rules import MembershipDenied
+from guardian.cloud_store import RevisionConflict
 
 ISSUER = "https://example.clerk.accounts.dev"
 
@@ -53,7 +54,12 @@ class ProtocolTests(unittest.TestCase):
         data={"favorites":["track"],"playlists":[],"preferences":{}}
         self.assertEqual(self.call("cloud_write",{"revision":0,"library":data}),{"revision":1})
         self.assertEqual(self.call("cloud_read",{})["library"],data)
-        self.assertEqual(self.call("cloud_clear",{"revision":1}),{"revision":2})
+        empty={"favorites":[],"playlists":[],"preferences":{}}
+        with self.assertRaises(RevisionConflict):
+            self.call("cloud_write",{"revision":1,"library":empty})
+        self.assertEqual(self.call("cloud_replace_reviewed",{"revision":1,"library":empty}),{"revision":2})
+        self.assertEqual(self.call("cloud_read",{})["library"],empty)
+        self.assertEqual(self.call("cloud_clear",{"revision":2}),{"revision":3})
 
     def test_verified_sign_in_links_second_device_without_recovery(self):
         nonce=self.api.challenge("a",self.other_pub,"add_device",{})["nonce"]
