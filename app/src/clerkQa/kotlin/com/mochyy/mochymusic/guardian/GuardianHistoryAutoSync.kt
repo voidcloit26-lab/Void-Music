@@ -22,7 +22,7 @@ internal object GuardianHistoryAutoSync {
 
     private data class Config(
         val account: String,
-        val baseline: CloudSyncPolicy.Baseline,
+        var baseline: CloudSyncPolicy.Baseline,
         val cloud: GuardianExtendedLibraryCloud,
         val current: () -> Boolean,
         val app: Context,
@@ -145,7 +145,7 @@ internal object GuardianHistoryAutoSync {
                         if (selected.current()) {
                             check(updated.account == account && updated.revision > 0L)
                             GuardianSyncConsent.write(selected.app, updated, history = true)
-                            configuration = selected.copy(baseline = updated)
+                            selected.baseline = updated
                             state.value = Status.ENABLED
                         } else {
                             configuration = null
