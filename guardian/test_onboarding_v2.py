@@ -37,7 +37,8 @@ class OnboardingTests(unittest.TestCase):
         self.assertEqual(a,new)
         self.assertNotEqual(r,rotated)
         self.assertEqual(self.s.membership(a,"c"*64).kind,"lifetime")
-        self.assertEqual(self.s.resolve(self.issuer,"user_new","a"*64),a)
+        with self.assertRaises(MembershipDenied):
+            self.s.resolve(self.issuer,"user_new","a"*64)
         with self.assertRaises(MembershipDenied):
             self.s.recover_linked(self.issuer,"user_new",r,"d"*64)
 
