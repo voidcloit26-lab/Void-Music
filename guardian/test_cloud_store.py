@@ -151,7 +151,7 @@ class CloudStoreTests(unittest.TestCase):
         self.s.write_profile(self.a, "a"*64, 0, "VOID Listener")
         with self.assertRaisesRegex(RevisionConflict, "refresh profile"):
             self.s.write_profile(self.a, "a"*64, 0, "Different Name")
-        for bad in ("", "   ", "A"*33, "bad\\nname", "bad\\u202ename"):
+        for bad in ("", "   ", "A"*33, "bad\nname", "bad\u202ename"):
             with self.subTest(name=repr(bad)):
                 with self.assertRaises(ValueError):
                     self.s.write_profile(self.a, "a"*64, 1, bad)
