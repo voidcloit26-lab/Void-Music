@@ -7,6 +7,7 @@ from guardian.cloud_store import CloudStore, RevisionConflict
 from guardian.extended_library_v4 import DDL, EMPTY, ExtendedLibraryStore, normalize_extended
 from guardian.membership_rules import MembershipDenied
 
+
 class ExtendedLibraryTests(unittest.TestCase):
     def setUp(self):
         temporary = tempfile.TemporaryDirectory()
@@ -67,6 +68,33 @@ class ExtendedLibraryTests(unittest.TestCase):
         with self.assertRaises(RevisionConflict):
             self.store.clear_history(self.a, "a"*64, 2)
 
+    def test_history_upload_is_append_only_and_deduplicated(self):
+        self.store.write(self.a, "a"*64, 0, self.data)
+        second = {"song_id": "d"*11, "timestamp_ms": 2000, "played_ms": 450}
+        incoming = {**self.data, "history": [self.data["history"][0], second]}
+        self.assertEqual(self.store.write(self.a, "a"*64, 1, incoming), 2)
+        saved = self.store.read(self.a, "a"*64)
+        self.assertEqual(saved[0], 2)
+        self.assertEqual(saved[1]["history"], [self.data["history"][0], second])
+        # Replaying the same upload is idempotent and does not bump revision.
+        self.assertEqual(self.store.write(self.a, "a"*64, 2, incoming), 2)
+        # A history opt-out on another metadata write cannot erase saved events.
+        without_history = {**incoming, "history": None, "artists": []}
+        self.assertEqual(self.store.write(self.a, "a"*64, 2, without_history), 3)
+        self.assertEqual(self.store.read(self.a, "a"*64)[1]["history"], saved[1]["history"])
+
+    def test_history_union_over_limit_is_rejected_without_mutation(self):
+        history = [{"song_id": "c"*11, "timestamp_ms": ts, "played_ms": 200}
+                   for ts in range(1, 5001)]
+        full = {**EMPTY, "history": history}
+        self.assertEqual(self.store.write(self.a, "a"*64, 0, full), 1)
+        extra = {"song_id": "d"*11, "timestamp_ms": 6000, "played_ms": 200}
+        with self.assertRaisesRegex(ValueError, "exceeds the 5000-event limit"):
+            self.store.write(self.a, "a"*64, 1, {**EMPTY, "history": [extra]})
+        revision, saved = self.store.read(self.a, "a"*64)
+        self.assertEqual(revision, 1)
+        self.assertEqual(len(saved["history"]), 5000)
+
     def test_concurrent_updates(self):
         def attempt(_):
             try:
@@ -90,6 +118,7 @@ class ExtendedLibraryTests(unittest.TestCase):
         ):
             with self.assertRaises(ValueError):
                 normalize_extended(bad)
+
 
 if __name__ == "__main__":
     unittest.main()
