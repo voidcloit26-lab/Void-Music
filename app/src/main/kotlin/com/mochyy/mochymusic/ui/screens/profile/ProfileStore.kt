@@ -10,6 +10,7 @@ import android.net.Uri
 import androidx.datastore.preferences.core.edit
 import com.mochyy.mochymusic.constants.ProfilePicUriKey
 import com.mochyy.mochymusic.constants.ProfileCloudRevisionKey
+import com.mochyy.mochymusic.constants.ProfileSyncAccountKey
 import com.mochyy.mochymusic.constants.ProfileSyncBaseRevisionKey
 import com.mochyy.mochymusic.constants.ProfileSyncConflictRemoteNameKey
 import com.mochyy.mochymusic.constants.ProfileSyncConflictRemoteRevisionKey
@@ -79,9 +80,23 @@ object ProfileStore {
     suspend fun hasPendingSync(context: Context): Boolean =
         context.applicationContext.dataStore.data.first()[ProfileSyncPendingKey] == true
 
-    suspend fun applyCloudName(context: Context, name: String, revision: Long) {
-        require(name.isNotBlank() && revision >= 0L)
+    suspend fun syncAccount(context: Context): String? =
+        context.applicationContext.dataStore.data.first()[ProfileSyncAccountKey]
+
+    suspend fun bindPendingEditToAccount(context: Context, account: String, revision: Long) {
+        require(account.matches(Regex("[a-f0-9]{32}")) && revision >= 0L)
         context.applicationContext.dataStore.edit { prefs ->
+            if (prefs[ProfileSyncPendingKey] == true) {
+                prefs[ProfileSyncAccountKey] = account
+                prefs[ProfileSyncBaseRevisionKey] = revision
+            }
+        }
+    }
+
+    suspend fun applyCloudName(context: Context, account: String, name: String, revision: Long) {
+        require(account.matches(Regex("[a-f0-9]{32}")) && name.isNotBlank() && revision >= 0L)
+        context.applicationContext.dataStore.edit { prefs ->
+            prefs[ProfileSyncAccountKey] = account
             prefs[UsernameKey] = name
             prefs[ProfileCloudRevisionKey] = revision
             prefs[ProfileSyncBaseRevisionKey] = revision
@@ -91,9 +106,10 @@ object ProfileStore {
         }
     }
 
-    suspend fun markCloudSynced(context: Context, revision: Long, name: String? = null) {
-        require(revision >= 0L)
+    suspend fun markCloudSynced(context: Context, account: String, revision: Long, name: String? = null) {
+        require(account.matches(Regex("[a-f0-9]{32}")) && revision >= 0L)
         context.applicationContext.dataStore.edit { prefs ->
+            prefs[ProfileSyncAccountKey] = account
             if (name != null) prefs[UsernameKey] = name
             prefs[ProfileCloudRevisionKey] = revision
             prefs[ProfileSyncBaseRevisionKey] = revision
