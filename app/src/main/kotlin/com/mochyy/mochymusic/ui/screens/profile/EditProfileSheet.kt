@@ -54,6 +54,8 @@ import com.mochyy.mochymusic.ui.screens.setup.onboarding.PageBadge
 import kotlinx.coroutines.launch
 import com.mochyy.mochymusic.ui.component.RemoteFocus
 import com.mochyy.mochymusic.ui.component.sheetHandleRoom
+import com.mochyy.mochymusic.constants.ProfileSyncConflictRemoteNameKey
+import com.mochyy.mochymusic.utils.rememberPreference
 
 /** Opens the editor filled in with the name and picture the profile shows now. */
 fun PopupSheetState.showEditProfileSheet(currentName: String, currentPhoto: Any?) {
@@ -67,6 +69,7 @@ fun PopupSheetState.showEditProfileSheet(currentName: String, currentPhoto: Any?
 private fun EditProfileContent(currentName: String, currentPhoto: Any?, onSaved: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val (cloudConflictName) = rememberPreference(ProfileSyncConflictRemoteNameKey, "")
     var name by rememberSaveable { mutableStateOf(currentName) }
     // a picked picture goes through the cropper first; only the cropped copy is kept
     var uncropped by remember { mutableStateOf<Uri?>(null) }
@@ -101,6 +104,27 @@ private fun EditProfileContent(currentName: String, currentPhoto: Any?, onSaved:
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier.padding(start = 4.dp),
                 )
+                if (cloudConflictName.isNotBlank()) {
+                    Text(
+                        stringResource(R.string.profile_sync_conflict_message, cloudConflictName),
+                        color = Onb.Muted,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                    )
+                    OnbButton(
+                        text = stringResource(R.string.profile_sync_use_cloud_name),
+                        enabled = !saving,
+                        onClick = {
+                            saving = true
+                            scope.launch {
+                                ProfileStore.acceptCloudConflict(context)
+                                name = cloudConflictName
+                                saving = false
+                                onSaved()
+                            }
+                        },
+                    )
+                }
                 OnbButton(
                     text = stringResource(R.string.profile_done),
                     enabled = name.isNotBlank() && !saving,
