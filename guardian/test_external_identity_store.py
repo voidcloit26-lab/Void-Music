@@ -25,6 +25,18 @@ class ExternalIdentityTests(unittest.TestCase):
             with self.assertRaises(MembershipDenied):
                 self.store.link(account,device,self.issuer,subject)
 
+    def test_linked_identity_can_resolve_on_multiple_devices(self):
+        self.store.link(self.a,"a"*64,self.issuer,"user_multi")
+        self.store.recover_linked(self.issuer,"user_multi",self.recovery,"c"*64)
+        self.assertEqual(self.store.resolve(self.issuer,"user_multi","a"*64),self.a)
+        self.assertEqual(self.store.resolve(self.issuer,"user_multi","c"*64),self.a)
+
+    def test_device_cannot_be_added_to_two_accounts(self):
+        self.store.link(self.a,"a"*64,self.issuer,"user_a")
+        self.store.link(self.b,"b"*64,self.issuer,"user_b")
+        with self.assertRaises(MembershipDenied):
+            self.store.recover_linked(self.issuer,"user_a",self.recovery,"b"*64)
+
     def test_reject_other_issuer_and_unknown_identity(self):
         with self.assertRaises(MembershipDenied):
             self.store.link(self.a,"a"*64,"https://other.example","user_abc")
@@ -35,7 +47,6 @@ class ExternalIdentityTests(unittest.TestCase):
         self.store.link(self.a,"a"*64,self.issuer,"user_abc")
         original=self.store.redeem(self.a,"a"*64,self.store.issue_free(self.a,"lifetime"))
         self.store.recover(self.a,self.recovery,"c"*64)
-        with self.assertRaises(MembershipDenied):
-            self.store.resolve(self.issuer,"user_abc","a"*64)
+        self.assertEqual(self.store.resolve(self.issuer,"user_abc","a"*64),self.a)
         self.assertEqual(self.store.resolve(self.issuer,"user_abc","c"*64),self.a)
         self.assertEqual(self.store.membership(self.a,"c"*64),original)
