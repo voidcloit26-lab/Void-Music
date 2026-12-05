@@ -139,6 +139,7 @@ class ProtocolTests(unittest.TestCase):
         self.api.activation_codes = ActivationCodes(self.store)
         self.api.profile_lookup = lambda subject: {
             "id": subject, "primary_email_address_id": "id_1",
+            "first_name": "Ada", "last_name": "Lovelace",
             "email_addresses": [{"id": "id_1", "email_address": "member@example.com",
                                  "verification": {"status": "verified"}}]}
         with self.store.transaction() as db:
@@ -147,7 +148,8 @@ class ProtocolTests(unittest.TestCase):
                 db.execute("INSERT INTO activation_codes_v2 VALUES (?,?,NULL,NULL,NULL,?,?,NULL)",
                            (bytes([i])*32, kind, self.account, 1800000000+i))
         self.assertEqual(self.call("profile", {}), {
-            "account": self.account, "email": "member@example.com", "total_claims": 3, "renewals": 2})
+            "account": self.account, "email": "member@example.com", "display_name": "Ada Lovelace",
+            "total_claims": 3, "renewals": 2})
         with self.assertRaises(MembershipDenied):
             self.api.challenge("a", self.other_pub, "profile", {})
         with self.assertRaises(MembershipDenied):
