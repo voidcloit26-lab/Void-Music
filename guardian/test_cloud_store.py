@@ -62,7 +62,7 @@ class CloudStoreTests(unittest.TestCase):
     def test_empty_snapshot_cannot_replace_existing_library(self):
         self.s.write_library(self.a,"a"*64,0,self.data)
         empty={"favorites":[],"playlists":[],"preferences":{}}
-        with self.assertRaisesRegex(RevisionConflict,"empty snapshot cannot replace existing library"):
+        with self.assertRaisesRegex(RevisionConflict,"snapshot without music data cannot replace existing library"):
             self.s.write_library(self.a,"a"*64,1,empty)
         self.assertEqual(self.s.read_library(self.a,"a"*64),(1,self.data))
 
@@ -70,3 +70,16 @@ class CloudStoreTests(unittest.TestCase):
         self.s.write_library(self.a,"a"*64,0,self.data)
         self.assertEqual(self.s.clear_library(self.a,"a"*64,1),2)
         self.assertEqual(self.s.read_library(self.a,"a"*64),(2,{"favorites":[],"playlists":[],"preferences":{}}))
+    def test_default_preferences_do_not_bypass_empty_music_guard(self):
+        self.s.write_library(self.a,"a"*64,0,self.data)
+        empty_music={"favorites":[],"playlists":[],"preferences":{"theme":"system","repeat":"off","shuffle":False}}
+        with self.assertRaisesRegex(RevisionConflict,"snapshot without music data cannot replace existing library"):
+            self.s.write_library(self.a,"a"*64,1,empty_music)
+        self.assertEqual(self.s.read_library(self.a,"a"*64),(1,self.data))
+
+    def test_preferences_only_library_can_still_be_updated(self):
+        original={"favorites":[],"playlists":[],"preferences":{"theme":"dark"}}
+        updated={"favorites":[],"playlists":[],"preferences":{"theme":"light"}}
+        self.s.write_library(self.a,"a"*64,0,original)
+        self.assertEqual(self.s.write_library(self.a,"a"*64,1,updated),2)
+        self.assertEqual(self.s.read_library(self.a,"a"*64),(2,updated))
