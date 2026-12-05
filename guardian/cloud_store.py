@@ -77,7 +77,7 @@ class CloudStore(IdentityStore):
             row=db.execute("SELECT revision,payload FROM cloud_library_v2 WHERE account=?",(account,)).fetchone()
             return (row[0],json.loads(row[1])) if row else (0,None)
 
-    def write_library(self,account,verified_device,expected_revision,data):
+    def _write_library(self,account,verified_device,expected_revision,data,*,allow_replacement):
         if type(expected_revision) is not int or not 0<=expected_revision<2**63-1:
             raise ValueError("invalid revision")
         payload=normalize(data)
@@ -91,19 +91,37 @@ class CloudStore(IdentityStore):
             revision=row[0] if row else 0
             if revision!=expected_revision:
                 raise RevisionConflict("refresh library before saving")
-            # A newly linked device can legitimately have an empty local library.
-            # Never let that empty snapshot erase an existing cloud backup through
-            # the ordinary write route. Intentional full deletion must use the
-            # separately revisioned cloud_clear action.
-            if row is not None:
+            if row is not None and not allow_replacement:
                 existing=json.loads(row[1])
                 incoming=json.loads(payload)
-                incoming_has_no_music = not incoming["favorites"] and not incoming["playlists"]
-                existing_has_music = bool(existing["favorites"] or existing["playlists"])
-                if incoming_has_no_music and existing_has_music:
-                    raise RevisionConflict("snapshot without music data cannot replace existing library; use explicit cloud_clear")
+                # Ordinary writes may add metadata and update preferences, but
+                # must preserve existing music data. Deletions, renames and
+                # reorderings require the explicit reviewed-replacement action.
+                if not set(existing["favorites"]).issubset(incoming["favorites"]):
+                    raise RevisionConflict("review favorite removals before saving")
+                incoming_playlists={p["id"]:p for p in incoming["playlists"]}
+                old_playlist_ids=[p["id"] for p in existing["playlists"]]
+                incoming_playlist_ids=[p["id"] for p in incoming["playlists"]]
+                remaining_ids=iter(incoming_playlist_ids)
+                if not all(any(old_id==new_id for new_id in remaining_ids) for old_id in old_playlist_ids):
+                    raise RevisionConflict("review playlist removals or reordering before saving")
+                for playlist in existing["playlists"]:
+                    target=incoming_playlists.get(playlist["id"])
+                    if target is None or target["name"]!=playlist["name"]:
+                        raise RevisionConflict("review playlist changes before saving")
+                    remaining_tracks=iter(target["tracks"])
+                    if not all(any(track==current for current in remaining_tracks) for track in playlist["tracks"]):
+                        raise RevisionConflict("review playlist track removals or reordering before saving")
             db.execute("INSERT INTO cloud_library_v2 VALUES (?,?,?,?) ON CONFLICT(account) DO UPDATE SET revision=excluded.revision,payload=excluded.payload,updated_at=excluded.updated_at",(account,revision+1,payload,now))
             return revision+1
+
+    def write_library(self,account,verified_device,expected_revision,data):
+        """Additive-only cloud write; preference updates are allowed."""
+        return self._write_library(account,verified_device,expected_revision,data,allow_replacement=False)
+
+    def replace_library_reviewed(self,account,verified_device,expected_revision,data):
+        """Revision-checked full replacement, invoked only by reviewed client flow."""
+        return self._write_library(account,verified_device,expected_revision,data,allow_replacement=True)
 
     def backup_for_upgrade(self, account, verified_device, expected_revision, data):
         """Atomically save reviewed metadata and rotate the single-use device
