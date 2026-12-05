@@ -141,7 +141,7 @@ internal object GuardianV2Runtime {
                             mapOf("revision" to decision.expectedRevision, "display_name" to localName),
                         )
                         check(active()) { "Profile sync authorization changed" }
-                        ProfileStore.markCloudSynced(app, saved.getLong("revision"))
+                        ProfileStore.markCloudSynced(app, saved.getLong("revision"), localName)
                     }
                     is ProfileNameSyncPolicy.Decision.ApplyCloud ->
                         ProfileStore.applyCloudName(app, decision.name, decision.revision)
