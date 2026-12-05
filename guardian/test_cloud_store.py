@@ -22,7 +22,8 @@ class CloudStoreTests(unittest.TestCase):
         self.s.recover(self.a,self.recovery,"c"*64)
         reopened=CloudStore(self.path,b"x"*32,clock=lambda:self.now)
         self.assertEqual(reopened.read_library(self.a,"c"*64),(1,self.data))
-        self.assertEqual(reopened.read_library(self.a,"a"*64),(1,self.data))
+        with self.assertRaises(MembershipDenied):
+            reopened.read_library(self.a,"a"*64)
 
     def test_account_isolation(self):
         self.s.write_library(self.a,"a"*64,0,self.data)
