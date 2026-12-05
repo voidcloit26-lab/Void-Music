@@ -101,6 +101,7 @@ internal object GuardianV2Runtime {
         GuardianGate.changed()
         GuardianAutomaticSync.disable()
         GuardianExtendedAutoSync.disable(context.applicationContext, forget = false)
+        GuardianHistoryAutoSync.disable(context.applicationContext, forget = false)
     }
 
     /** Recheck under the same lock as lease publication so a stale observer
@@ -114,6 +115,7 @@ internal object GuardianV2Runtime {
         GuardianGate.changed()
         GuardianAutomaticSync.disable()
         GuardianExtendedAutoSync.disable(context.applicationContext, forget = false)
+        GuardianHistoryAutoSync.disable(context.applicationContext, forget = false)
         return true
     }
 
@@ -203,6 +205,7 @@ internal object GuardianV2Runtime {
                             GuardianGate.changed()
                             GuardianAutomaticSync.disable()
                             GuardianExtendedAutoSync.disable(context.applicationContext, forget = false)
+        GuardianHistoryAutoSync.disable(context.applicationContext, forget = false)
                         }
                     }
                     false
@@ -235,6 +238,8 @@ internal object GuardianV2Runtime {
                         catch (_: Exception) { /* Optional backup must not interrupt playback. */ }
                     }
                     GuardianExtendedAutoSync.schedule(b.account)
+                    resumeHistorySync(app, b)
+                    GuardianHistoryAutoSync.schedule(b.account)
                 }
             }
         } else clearStaleRefresh(context, attempt)
@@ -251,6 +256,7 @@ internal object GuardianV2Runtime {
             GuardianGate.changed()
             GuardianAutomaticSync.disable()
             GuardianExtendedAutoSync.disable(context.applicationContext, forget = false)
+        GuardianHistoryAutoSync.disable(context.applicationContext, forget = false)
         }
     }
 
@@ -261,6 +267,41 @@ internal object GuardianV2Runtime {
         return GuardianExtendedLibraryCloud({ (app as com.mochyy.mochymusic.App).musicDatabase }, client,
             ownsLibrary = { id -> GuardianLocalLibraryOwner.status(app, id) == LocalLibraryBinding.Status.MATCH },
             isCurrent = active)
+    }
+
+    private fun historyCloud(app: Context, b: Binding, syncTicket: Long): GuardianExtendedLibraryCloud {
+        val active = { GuardianHistoryAutoSync.ticket() == syncTicket && binding == b && current(b) && allowed(app) }
+        val client = GuardianAccountClient(origin, { ClerkQaBridge.currentSession() }, b.subject, b.session,
+            operationAllowed = active)
+        return GuardianExtendedLibraryCloud({ (app as com.mochyy.mochymusic.App).musicDatabase }, client,
+            ownsLibrary = { id -> GuardianLocalLibraryOwner.status(app, id) == LocalLibraryBinding.Status.MATCH },
+            isCurrent = active)
+    }
+
+    suspend fun enableHistorySync(context: Context, account: String,
+                                  approved: GuardianExtendedLibraryCloud.Remote): Boolean {
+        val app = context.applicationContext
+        val b = binding ?: return false
+        if (b.account != account || !allowed(app)) return false
+        val ticket = GuardianHistoryAutoSync.ticket()
+        return GuardianHistoryAutoSync.enable(app, account, historyCloud(app, b, ticket), approved,
+            { binding == b && allowed(app) }, ticket)
+    }
+
+    fun disableHistorySync(context: Context, account: String) {
+        if (!GuardianSyncConsent.owns(context, account)) return
+        GuardianHistoryAutoSync.disable(context.applicationContext, forget = true, account = account)
+    }
+
+    private suspend fun resumeHistorySync(context: Context, b: Binding) {
+        if (GuardianHistoryAutoSync.status.value != GuardianHistoryAutoSync.Status.DISABLED) return
+        val ticket = GuardianHistoryAutoSync.ticket()
+        try {
+            GuardianHistoryAutoSync.resume(context.applicationContext, b.account,
+                historyCloud(context.applicationContext, b, ticket),
+                { binding == b && allowed(context) }, ticket)
+        } catch (e: CancellationException) { throw e }
+        catch (_: Exception) { /* Optional history sync must never block playback startup. */ }
     }
 
     suspend fun enableExtendedSync(context: Context, account: String,
@@ -274,12 +315,16 @@ internal object GuardianV2Runtime {
     }
 
     private suspend fun resumeAutomaticSync(context: Context, b: Binding, syncTicket: Long) {
-        if (GuardianAutomaticSync.status.value != GuardianAutomaticSync.Status.DISABLED) return
-        val baseline = GuardianSyncConsent.read(context, b.account) ?: return
-        try {
-            configureAutomaticSync(context, b, baseline, syncTicket)
-        } catch (e: CancellationException) { throw e }
-        catch (_: Exception) { /* Playback never depends on optional synchronization. */ }
+        if (GuardianAutomaticSync.status.value == GuardianAutomaticSync.Status.DISABLED) {
+            val baseline = GuardianSyncConsent.read(context, b.account)
+            if (baseline != null) {
+                try {
+                    configureAutomaticSync(context, b, baseline, syncTicket)
+                } catch (e: CancellationException) { throw e }
+                catch (_: Exception) { /* Playback never depends on optional synchronization. */ }
+            }
+        }
+        resumeHistorySync(context, b)
     }
 
     fun disableAutomaticSync(context: Context, account: String) {
