@@ -133,6 +133,13 @@ object ProfileStore {
     suspend fun keepLocalConflict(context: Context, name: String): Boolean =
         GuardianV2Runtime.keepLocalProfileName(context, ProfileNameSyncPolicy.normalizeName(name))
 
+    suspend fun clearCloudConflict(context: Context) {
+        context.applicationContext.dataStore.edit { prefs ->
+            prefs.remove(ProfileSyncConflictRemoteNameKey)
+            prefs.remove(ProfileSyncConflictRemoteRevisionKey)
+        }
+    }
+
     suspend fun cloudConflictName(context: Context): String =
         context.applicationContext.dataStore.data.first()[ProfileSyncConflictRemoteNameKey].orEmpty()
 
