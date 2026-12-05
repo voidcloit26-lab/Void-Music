@@ -5,8 +5,9 @@ This is a manual end-to-end checklist for the QA-only Guardian V2 build. It is n
 ## Preconditions
 
 - Use a dedicated test account with non-sensitive test data.
-- Use two installations: Android phone and Android emulator/second Android device.
+- Use two installations: the Android phone and a second Android installation (another phone or an Android emulator running on the PC).
 - Both installations must use the same Guardian V2 staging environment and the same account.
+- The profile feature is in PR #5; the automatic history feature is in PR #7. Until a combined integration build exists, use the PR #5 QA artifact for section D and the PR #7 QA artifact for sections A–C and E–F. A single PR #7 APK does not verify PR #5 profile sync.
 - The staging account API must be deployed with PR #2, PR #4 and PR #6 changes, and the staging database migrations must have been reviewed and applied by the database owner.
 - Do not use production accounts or production data for this test.
 - Download only the Actions artifact named `void-guardian-v2-qa-apk-not-release`. It is a QA artifact, not a signed release APK, and is retained for three days.
