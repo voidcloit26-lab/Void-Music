@@ -86,7 +86,8 @@ class ProtocolTests(unittest.TestCase):
             self.api.execute("a",self.pub,nonce,sig,"status",{})
         nonce,sig=self.prepare("status",{})
         self.store.recover(self.account,self.recovery,self.other_fp)
-        self.assertEqual(self.api.execute("a",self.pub,nonce,sig,"status",{})["status"],"unactivated")
+        with self.assertRaises(MembershipDenied):
+            self.api.execute("a",self.pub,nonce,sig,"status",{})
         other_nonce=self.api.challenge("a",self.other_pub,"status",{})["nonce"]
         other_sig=b64(self.other.sign(message(other_nonce,self.other_fp,"sess_a","user_a","status",{}),ec.ECDSA(hashes.SHA256())))
         self.assertEqual(self.api.execute("a",self.other_pub,other_nonce,other_sig,"status",{})["status"],"unactivated")
