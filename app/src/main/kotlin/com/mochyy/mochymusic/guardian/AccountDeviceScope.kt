@@ -33,7 +33,7 @@ internal class SecondaryEnrollmentScope private constructor(
     override fun requireSubject(current: String) { require(current == subject) }
     override fun requireSession(current: String) { require(current == session) }
     override fun requireAction(action: String) {
-        require(action in setOf("identity_role", "register_with_code", "recover", "status"))
+        require(action in setOf("identity_role", "register_with_code", "recover", "add_device", "status"))
     }
 
     companion object {
