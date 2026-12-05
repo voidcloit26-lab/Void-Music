@@ -146,10 +146,14 @@ class ActivationCodes:
             now = self.store._now()
             if db.execute("SELECT 1 FROM external_identity_v2 WHERE identity=?",(identity,)).fetchone():
                 raise MembershipDenied("existing account requires sign in or recovery")
+            if db.execute("SELECT 1 FROM account_devices_v2 WHERE device=?",(device,)).fetchone():
+                raise MembershipDenied("device already registered")
             if db.execute("SELECT 1 FROM accounts_v2 WHERE device=?",(device,)).fetchone():
                 raise MembershipDenied("device already registered")
             db.execute("INSERT INTO accounts_v2 VALUES (?,?,?,?)",
                        (account,device,self.store._digest("recovery",recovery),now))
+            db.execute("INSERT INTO account_devices_v2(account,device,added_at) VALUES (?,?,?)",
+                       (account,device,now))
             db.execute("INSERT INTO external_identity_v2 VALUES (?,?)",(identity,account))
             member = self._claim(db,identity,account,code,now)
         return account,recovery,member
