@@ -46,8 +46,8 @@ class IdentityStore:
         with closing(sqlite3.connect(path)) as db:
             with db:
                 db.executescript(SCHEMA)
-            db.execute("""INSERT OR IGNORE INTO account_devices_v2(account,device,added_at)
-                          SELECT id,device,created_at FROM accounts_v2""")
+                db.execute("""INSERT OR IGNORE INTO account_devices_v2(account,device,added_at)
+                              SELECT id,device,created_at FROM accounts_v2""")
 
     @contextmanager
     def transaction(self):
