@@ -60,6 +60,7 @@ CREATE TABLE request_budget_v2 (
 REVOKE ALL ON SCHEMA guardian_v2_prod FROM PUBLIC;
 GRANT USAGE ON SCHEMA guardian_v2_prod TO guardian_v2_prod_runtime;
 GRANT SELECT, INSERT, UPDATE ON accounts_v2,memberships_v2,invitations_v2,cloud_library_v2,request_budget_v2 TO guardian_v2_prod_runtime;
+REVOKE ALL ON account_profile_v2 FROM PUBLIC,guardian_v2_prod_runtime,guardian_v2_prod_business;
 GRANT SELECT ON account_profile_v2 TO guardian_v2_prod_runtime;
 GRANT INSERT(account,revision,display_name,updated_at) ON account_profile_v2 TO guardian_v2_prod_runtime;
 GRANT UPDATE(revision,display_name,updated_at) ON account_profile_v2 TO guardian_v2_prod_runtime;
