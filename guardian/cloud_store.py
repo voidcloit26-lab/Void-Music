@@ -98,10 +98,10 @@ class CloudStore(IdentityStore):
             if row is not None:
                 existing=json.loads(row[1])
                 incoming=json.loads(payload)
-                incoming_is_empty = not incoming["favorites"] and not incoming["playlists"] and not incoming["preferences"]
-                existing_has_content = bool(existing["favorites"] or existing["playlists"] or existing["preferences"])
-                if incoming_is_empty and existing_has_content:
-                    raise RevisionConflict("empty snapshot cannot replace existing library; use explicit cloud_clear")
+                incoming_has_no_music = not incoming["favorites"] and not incoming["playlists"]
+                existing_has_music = bool(existing["favorites"] or existing["playlists"])
+                if incoming_has_no_music and existing_has_music:
+                    raise RevisionConflict("snapshot without music data cannot replace existing library; use explicit cloud_clear")
             db.execute("INSERT INTO cloud_library_v2 VALUES (?,?,?,?) ON CONFLICT(account) DO UPDATE SET revision=excluded.revision,payload=excluded.payload,updated_at=excluded.updated_at",(account,revision+1,payload,now))
             return revision+1
 
