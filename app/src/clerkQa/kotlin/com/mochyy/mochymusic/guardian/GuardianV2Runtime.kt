@@ -76,9 +76,13 @@ internal object GuardianV2Runtime {
             val syncTicket = GuardianAutomaticSync.ticket()
             (app as com.mochyy.mochymusic.App).applicationScope.launch(Dispatchers.IO) {
                 if (binding == restored && allowed(app)) {
-                    val localName = ProfileStore.currentName(app)
-                    syncProfileName(app, localName, explicitSave = false)
-                    if (binding == restored && allowed(app)) resumeAutomaticSync(app, restored, syncTicket)
+                    launch(Dispatchers.IO) {
+                        if (binding == restored && allowed(app)) {
+                            val localName = ProfileStore.currentName(app)
+                            syncProfileName(app, localName, explicitSave = false)
+                        }
+                    }
+                    resumeAutomaticSync(app, restored, syncTicket)
                 }
             }
             allowed(context)
@@ -255,9 +259,13 @@ internal object GuardianV2Runtime {
                         val syncTicket = GuardianAutomaticSync.ticket()
                         (app as com.mochyy.mochymusic.App).applicationScope.launch(Dispatchers.IO) {
                             if (binding == b && allowed(app)) {
-                                val localName = ProfileStore.currentName(app)
-                                syncProfileName(app, localName, explicitSave = false)
-                                if (binding == b && allowed(app)) resumeAutomaticSync(app, b, syncTicket)
+                                launch(Dispatchers.IO) {
+                                    if (binding == b && allowed(app)) {
+                                        val localName = ProfileStore.currentName(app)
+                                        syncProfileName(app, localName, explicitSave = false)
+                                    }
+                                }
+                                resumeAutomaticSync(app, b, syncTicket)
                             }
                         }
                     }
