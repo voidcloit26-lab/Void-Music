@@ -10,12 +10,22 @@ on:
       - 'gradle.properties'
       - 'build.gradle.kts'
       - 'settings.gradle.kts'
+  pull_request:
+    branches: [fix/multi-device-account-staging]
+    paths:
+      - '.github/workflows/void-guardian-v2-android-qa.yml'
+      - 'app/src/**'
+      - 'app/build.gradle.kts'
+      - 'gradle/**'
+      - 'gradle.properties'
+      - 'build.gradle.kts'
+      - 'settings.gradle.kts'
   workflow_dispatch:
 permissions:
   contents: read
 concurrency:
-  group: void-guardian-v2-android-qa
-  cancel-in-progress: false
+  group: void-guardian-v2-android-qa-${{ github.head_ref || github.ref_name }}
+  cancel-in-progress: true
 jobs:
   qa:
     runs-on: ubuntu-latest
