@@ -21,7 +21,8 @@ class IdentityStoreTests(unittest.TestCase):
         new = self.store.recover(self.a,self.recovery,"c"*64)
         self.assertNotEqual(new,self.recovery)
         self.assertEqual(self.store.membership(self.a,"c"*64),original)
-        self.assertEqual(self.store.membership(self.a,"a"*64),original)
+        with self.assertRaises(MembershipDenied):
+            self.store.membership(self.a,"a"*64)
         with self.assertRaises(MembershipDenied):
             self.store.recover(self.a,self.recovery,"d"*64)
 
