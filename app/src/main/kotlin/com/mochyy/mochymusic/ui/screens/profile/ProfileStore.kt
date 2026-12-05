@@ -16,6 +16,7 @@ import com.mochyy.mochymusic.constants.ProfileSyncConflictRemoteRevisionKey
 import com.mochyy.mochymusic.constants.ProfileSyncPendingKey
 import com.mochyy.mochymusic.constants.UsernameKey
 import com.mochyy.mochymusic.guardian.GuardianV2Runtime
+import com.mochyy.mochymusic.guardian.ProfileNameSyncPolicy
 import com.mochyy.mochymusic.utils.dataStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -45,10 +46,11 @@ object ProfileStore {
      */
     suspend fun save(context: Context, name: String, photo: Uri?) = withContext(NonCancellable + Dispatchers.IO) {
         val app = context.applicationContext
+        val normalizedName = ProfileNameSyncPolicy.normalizeName(name)
         val newPath = photo?.let { copyPhoto(app, it) }
         var oldPath: String? = null
         app.dataStore.edit { prefs ->
-            prefs[UsernameKey] = name
+            prefs[UsernameKey] = normalizedName
             val currentRevision = prefs[ProfileCloudRevisionKey] ?: 0L
             prefs[ProfileSyncBaseRevisionKey] = currentRevision
             prefs[ProfileSyncPendingKey] = true
@@ -59,11 +61,11 @@ object ProfileStore {
             }
         }
         oldPath?.let { deleteOldPhoto(app, it) }
-        if (name.isNotBlank()) {
+        if (normalizedName.isNotBlank()) {
             // Local edits are durable immediately; network synchronization must not
             // block closing the editor or depend on the current screen's lifecycle.
             (app as com.mochyy.mochymusic.App).applicationScope.launch(Dispatchers.IO) {
-                runCatching { GuardianV2Runtime.syncProfileName(app, name, explicitSave = true) }
+                runCatching { GuardianV2Runtime.syncProfileName(app, normalizedName, explicitSave = true) }
             }
         }
     }
