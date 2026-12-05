@@ -205,11 +205,24 @@ internal class GuardianExtendedLibraryCloud(
                 val database = localDatabase.get(account)
                 val plan = GuardianExtendedLibraryRestore.preview(database, batch, true, active)
                 check(plan.ready) { "Some history records conflict with private or unavailable local music" }
-                GuardianExtendedLibraryRestore.apply(
-                    database, batch, true, plan, active
-                ) {
-                    requireAccount(account, active = true, local = true)
-                    read(account) == remote && active()
+                var cloudChangedDuringRestore = false
+                try {
+                    GuardianExtendedLibraryRestore.apply(
+                        database, batch, true, plan, active
+                    ) {
+                        requireAccount(account, active = true, local = true)
+                        val latest = read(account)
+                        cloudChangedDuringRestore = latest != remote
+                        !cloudChangedDuringRestore && active()
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    if (cloudChangedDuringRestore && active()) {
+                        remote = read(account)
+                        return@repeat
+                    }
+                    throw e
                 }
             }
             check(active())
