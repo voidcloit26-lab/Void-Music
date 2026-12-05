@@ -62,6 +62,13 @@ class ProfileNameSyncPolicyTest {
         }.isFailure)
     }
     @Test
+    fun inputLimitCountsUnicodeCodePointsAndNeverSplitsSurrogatePairs() {
+        val limited = ProfileNameSyncPolicy.limitNameInput("😀".repeat(40))
+        check(limited == "😀".repeat(32))
+        check(limited.codePointCount(0, limited.length) == 32)
+    }
+
+    @Test
     fun normalizesNamesAndRejectsUnsafeCharacters() {
         check(ProfileNameSyncPolicy.normalizeName("  VOID Listener  ") == "VOID Listener")
         val decomposed = "A" + Char(0x030A)
