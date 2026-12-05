@@ -4,6 +4,13 @@ import java.text.Normalizer
 
 /** Pure conflict policy for the editable account profile name. */
 internal object ProfileNameSyncPolicy {
+    fun limitNameInput(value: String): String {
+        val normalized = Normalizer.normalize(value, Normalizer.Form.NFC)
+        val count = normalized.codePointCount(0, normalized.length)
+        return if (count <= 32) normalized
+        else normalized.substring(0, normalized.offsetByCodePoints(0, 32))
+    }
+
     fun normalizeName(value: String): String {
         val normalized = Normalizer.normalize(value.trim(), Normalizer.Form.NFC)
         require(normalized.codePointCount(0, normalized.length) in 1..32)
