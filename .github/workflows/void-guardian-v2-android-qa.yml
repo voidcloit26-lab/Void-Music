@@ -44,7 +44,17 @@ jobs:
             keytool -genkeypair -keystore "$HOME/.android/debug.keystore" -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=VOID Guardian V2 QA,O=Android,C=IN"
           fi
           chmod +x gradlew
-          ./gradlew --console=plain --no-configuration-cache :app:assembleUniversalGmsFast :app:testUniversalGmsFastUnitTest --warning-mode summary
+          ./gradlew --console=plain --no-configuration-cache :app:tasks --all > "$RUNNER_TEMP/void-gradle-tasks.txt"
+          task="$(awk '$1 == "testUniversalGmsFastUnitTest" {print $1; exit}' "$RUNNER_TEMP/void-gradle-tasks.txt")"
+          if [ -z "$task" ]; then
+            task="$(awk '$1 == "testUniversalGmsDebugUnitTest" {print $1; exit}' "$RUNNER_TEMP/void-gradle-tasks.txt")"
+          fi
+          if [ -z "$task" ]; then
+            echo "No supported Android unit-test task was generated:"
+            grep -E '^test.*UnitTest([[:space:]]|$)' "$RUNNER_TEMP/void-gradle-tasks.txt" || true
+            exit 1
+          fi
+          ./gradlew --console=plain --no-configuration-cache :app:assembleUniversalGmsFast ":app:$task" --warning-mode summary
       - uses: actions/upload-artifact@v4
         with:
           name: void-guardian-v2-qa-apk-not-release
