@@ -55,7 +55,7 @@ class ProductionGrantTests(unittest.TestCase):
 
     def test_inventory_size(self):
         t,c=self.rows('account')
-        self.assertEqual((len(t),len(c),len(TABLE_PRIVS),len(COLUMN_PRIVS)),(22,102,8,4))
+        self.assertEqual((len(t),len(c),len(TABLE_PRIVS),len(COLUMN_PRIVS)),(23,106,8,4))
 
     def test_owner_budget_isolation(self):
         for service in ('account','business'):
