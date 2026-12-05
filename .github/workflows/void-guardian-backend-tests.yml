@@ -1,0 +1,40 @@
+name: VOID Guardian Backend Tests
+
+on:
+  pull_request:
+    branches:
+      - fix/multi-device-account-staging
+    paths:
+      - 'guardian/**'
+      - '.github/workflows/void-guardian-backend-tests.yml'
+  push:
+    branches:
+      - fix/backend-empty-snapshot-guard-20261205
+    paths:
+      - 'guardian/**'
+      - '.github/workflows/void-guardian-backend-tests.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: void-guardian-backend-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  guardian-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: guardian/requirements-server.txt
+      - name: Install Guardian test dependencies
+        run: python -m pip install --upgrade pip && python -m pip install -r guardian/requirements-server.txt
+      - name: Run Guardian backend unit tests
+        env:
+          PYTHONPATH: ${{ github.workspace }}
+        run: python -m unittest discover -s guardian -p 'test_*.py' -v
