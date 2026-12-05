@@ -1,7 +1,6 @@
 package com.mochyy.mochymusic.guardian
 
-import kotlin.test.Test
-import kotlin.test.assertEquals
+import org.junit.Test
 
 class AccountProofV2Test {
     @Test
@@ -14,9 +13,9 @@ class AccountProofV2Test {
                 "preferences" to mapOf("theme" to "system")
             )
         )
-        assertEquals(
-            """{"library":{"favorites":[],"playlists":[],"preferences":{"theme":"system"}},"revision":7}""",
-            AccountProofV2.canonicalBody("cloud_replace_reviewed", body)
+        check(
+            AccountProofV2.canonicalBody("cloud_replace_reviewed", body) ==
+                """{"library":{"favorites":[],"playlists":[],"preferences":{"theme":"system"}},"revision":7}"""
         )
     }
 }
