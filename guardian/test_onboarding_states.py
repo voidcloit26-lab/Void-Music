@@ -27,6 +27,20 @@ class OnboardingStates(unittest.TestCase):
         self.assertEqual(self.role("a", self.fixture.key, self.fixture.pub, self.fixture.fp)["onboarding"], "linked")
         self.assertEqual(self.role("a", self.fixture.other, self.fixture.other_pub, self.fixture.other_fp)["onboarding"], "recovery_required")
 
+    def test_verified_identity_can_link_a_second_device_without_recovery(self):
+        self.assertEqual(self.role("a", self.fixture.other, self.fixture.other_pub,
+                                   self.fixture.other_fp)["onboarding"], "recovery_required")
+        nonce = self.api.challenge("a", self.fixture.other_pub, "add_device", {})["nonce"]
+        signature = b64(self.fixture.other.sign(
+            message(nonce, self.fixture.other_fp, "sess_a", "user_a", "add_device", {}),
+            ec.ECDSA(hashes.SHA256())))
+        result = self.api.execute("a", self.fixture.other_pub, nonce, signature, "add_device", {})
+        self.assertEqual(result, {"account": self.fixture.account, "device_linked": True})
+        self.assertEqual(self.role("a", self.fixture.other, self.fixture.other_pub,
+                                   self.fixture.other_fp)["onboarding"], "linked")
+        self.assertEqual(self.role("a", self.fixture.key, self.fixture.pub,
+                                   self.fixture.fp)["onboarding"], "linked")
+
     def test_missing_activation_config(self):
         role = self.role("b", self.fixture.other, self.fixture.other_pub, self.fixture.other_fp)
         self.assertEqual(role["onboarding"], "configuration_required")
