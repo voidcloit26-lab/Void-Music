@@ -1,6 +1,7 @@
 package com.mochyy.mochymusic.guardian
 
 import com.mochyy.mochymusic.db.MusicDatabase
+import kotlinx.coroutines.CancellationException
 import org.json.JSONArray
 import org.json.JSONObject
 
