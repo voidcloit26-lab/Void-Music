@@ -53,4 +53,15 @@ class ProfileNameSyncPolicyTest {
             ProfileNameSyncPolicy.decide("", false, 0L, 1L, null, false)
         }.isFailure)
     }
+    @Test
+    fun normalizesNamesAndRejectsUnsafeCharacters() {
+        check(ProfileNameSyncPolicy.normalizeName("  VOID Listener  ") == "VOID Listener")
+        val decomposed = "A" + '\\u030A'
+        check(ProfileNameSyncPolicy.normalizeName(decomposed) == "Å")
+        check(runCatching { ProfileNameSyncPolicy.normalizeName("bad\\nname") }.isFailure)
+        val bidi = "bad" + String(Character.toChars(0x202e)) + "name"
+        check(runCatching { ProfileNameSyncPolicy.normalizeName(bidi) }.isFailure)
+        check(runCatching { ProfileNameSyncPolicy.normalizeName("A".repeat(33)) }.isFailure)
+    }
+
 }
