@@ -4,6 +4,12 @@ import java.text.Normalizer
 
 /** Pure conflict policy for the editable account profile name. */
 internal object ProfileNameSyncPolicy {
+    fun localNameBelongsToAccount(storedAccount: String?, currentAccount: String): Boolean {
+        require(currentAccount.matches(Regex("[a-f0-9]{32}")))
+        require(storedAccount == null || storedAccount.matches(Regex("[a-f0-9]{32}")))
+        return storedAccount == null || storedAccount == currentAccount
+    }
+
     fun limitNameInput(value: String): String {
         val normalized = Normalizer.normalize(value, Normalizer.Form.NFC)
         val count = normalized.codePointCount(0, normalized.length)
