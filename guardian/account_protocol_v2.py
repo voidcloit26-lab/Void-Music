@@ -41,6 +41,7 @@ ACTIONS = {
     "register": set(),
     "register_with_code": {"code"},
     "identity_role": set(),
+    "add_device": set(),
     "register_owner": set(),
     "redeem_activation": {"code"},
     "recover": {"recovery"},
@@ -131,7 +132,7 @@ class AccountProtocol:
         # Except for registration and recovery, only the current linked device may allocate challenges.
         if action in ("register_with_code", "redeem_activation") and self.activation_codes is None:
             raise MembershipDenied("activation upgrade disabled")
-        if action not in ("register", "recover", "register_with_code", "identity_role", "register_owner"):
+        if action not in ("register", "recover", "register_with_code", "identity_role", "register_owner", "add_device"):
             self.store.resolve(session.issuer, session.subject, fingerprint)
         if self.challenges is not None:
             scope = DurableChallenges.scope(session.issuer, session.subject)
@@ -180,6 +181,9 @@ class AccountProtocol:
                 del self.pending[nonce]
         if self.require_activation and action in ("register", "redeem_free"):
             raise MembershipDenied("legacy activation disabled")
+        if action == "add_device":
+            account = self.store.register_device(session.issuer, session.subject, fingerprint)
+            return {"account": account, "device_linked": True}
         if action == "identity_role":
             role = self.owner_bootstrap.role(session) if self.owner_bootstrap is not None else "member"
             identity = self.store._identity(session.issuer, session.subject)
