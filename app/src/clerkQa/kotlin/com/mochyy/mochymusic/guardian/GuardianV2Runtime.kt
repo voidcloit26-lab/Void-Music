@@ -135,7 +135,7 @@ internal object GuardianV2Runtime {
                 if (ProfileStore.hasPendingSync(app)) {
                     val baseRevision = ProfileStore.pendingBaseRevision(app)
                     if (revision > baseRevision) {
-                        if (cloudName != null) ProfileStore.recordCloudConflict(app, cloudName)
+                        if (cloudName != null) ProfileStore.recordCloudConflict(app, cloudName, revision)
                         return@withContext false
                     }
                     if (revision < baseRevision) return@withContext false
