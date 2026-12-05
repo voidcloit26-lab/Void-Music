@@ -60,6 +60,7 @@ class ExternalIdentityTests(unittest.TestCase):
         self.store.link(self.a,"a"*64,self.issuer,"user_abc")
         original=self.store.redeem(self.a,"a"*64,self.store.issue_free(self.a,"lifetime"))
         self.store.recover(self.a,self.recovery,"c"*64)
-        self.assertEqual(self.store.resolve(self.issuer,"user_abc","a"*64),self.a)
+        with self.assertRaises(MembershipDenied):
+            self.store.resolve(self.issuer,"user_abc","a"*64)
         self.assertEqual(self.store.resolve(self.issuer,"user_abc","c"*64),self.a)
         self.assertEqual(self.store.membership(self.a,"c"*64),original)
