@@ -162,6 +162,37 @@ internal object GuardianV2Runtime {
             }
         }
 
+    suspend fun keepLocalProfileName(context: Context, localName: String): Boolean = withContext(Dispatchers.IO) {
+        val normalizedName = ProfileNameSyncPolicy.normalizeName(localName)
+        val app = context.applicationContext
+        val b = synchronized(stateLock) {
+            binding?.takeIf { allowed(app) && current(it) }
+        } ?: return@withContext false
+        val active = { binding == b && current(b) && allowed(app) }
+        val client = GuardianAccountClient(
+            origin,
+            { ClerkQaBridge.currentSession() },
+            b.subject,
+            b.session,
+            operationAllowed = active,
+        )
+        try {
+            val remote = client.request("profile_name_read", emptyMap())
+            check(active()) { "Profile sync authorization changed" }
+            val saved = client.request(
+                "profile_name_write",
+                mapOf("revision" to remote.getLong("revision"), "display_name" to normalizedName),
+            )
+            check(active()) { "Profile sync authorization changed" }
+            ProfileStore.markCloudSynced(app, saved.getLong("revision"), normalizedName)
+            true
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            false
+        }
+    }
+
     suspend fun acceptCloudProfileName(context: Context): Boolean = withContext(Dispatchers.IO) {
         val app = context.applicationContext
         val b = synchronized(stateLock) {
