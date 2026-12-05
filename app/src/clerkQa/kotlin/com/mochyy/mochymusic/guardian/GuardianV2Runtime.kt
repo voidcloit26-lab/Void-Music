@@ -171,6 +171,24 @@ internal object GuardianV2Runtime {
                 true
             } catch (e: CancellationException) {
                 throw e
+            } catch (e: GuardianAccountClient.RequestFailed) {
+                if (e.status == 409 && active()) {
+                    try {
+                        val latest = client.request("profile_name_read", emptyMap())
+                        val latestRevision = latest.getLong("revision")
+                        val latestName = latest.opt("display_name").let {
+                            if (it == null || it == JSONObject.NULL) null else it as? String
+                        }?.takeIf { it.isNotBlank() }
+                        if (latestName != null && active()) {
+                            ProfileStore.recordCloudConflict(app, latestName, latestRevision)
+                        }
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        // Keep the durable local pending edit; the next account refresh retries.
+                    }
+                }
+                false
             } catch (_: Exception) {
                 false
             }
