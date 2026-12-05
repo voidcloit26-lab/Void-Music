@@ -71,6 +71,20 @@ class ProtocolTests(unittest.TestCase):
         proof=b64(self.other.sign(message(second,self.other_fp,"sess_a","user_a","status",{}),ec.ECDSA(hashes.SHA256())))
         self.assertEqual(self.api.execute("a",self.other_pub,second,proof,"status",{})["account"],self.account)
 
+        self.call("redeem_free",{"code":self.store.issue_free(self.account,"lifetime")})
+        library={"favorites":["shared_track"],"playlists":[],"preferences":{"theme":"dark"}}
+        self.assertEqual(self.call("cloud_write",{"revision":0,"library":library}),{"revision":1})
+
+        read_nonce=self.api.challenge("a",self.other_pub,"cloud_read",{})["nonce"]
+        read_proof=b64(self.other.sign(message(read_nonce,self.other_fp,"sess_a","user_a","cloud_read",{}),ec.ECDSA(hashes.SHA256())))
+        self.assertEqual(self.api.execute("a",self.other_pub,read_nonce,read_proof,"cloud_read",{})["library"],library)
+
+        empty={"favorites":[],"playlists":[],"preferences":{"theme":"system"}}
+        write_nonce=self.api.challenge("a",self.other_pub,"cloud_write",{"revision":1,"library":empty})["nonce"]
+        write_proof=b64(self.other.sign(message(write_nonce,self.other_fp,"sess_a","user_a","cloud_write",{"revision":1,"library":empty}),ec.ECDSA(hashes.SHA256())))
+        with self.assertRaises(RevisionConflict):
+            self.api.execute("a",self.other_pub,write_nonce,write_proof,"cloud_write",{"revision":1,"library":empty})
+
     def test_invalid_token_device_and_identity(self):
         for token,pub in (("bad",self.pub),("b",self.pub),("a",self.other_pub)):
             with self.assertRaises((SessionDenied,MembershipDenied)):
