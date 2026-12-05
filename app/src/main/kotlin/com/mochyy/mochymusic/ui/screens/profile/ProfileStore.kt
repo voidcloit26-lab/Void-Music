@@ -12,6 +12,7 @@ import com.mochyy.mochymusic.constants.ProfilePicUriKey
 import com.mochyy.mochymusic.constants.ProfileCloudRevisionKey
 import com.mochyy.mochymusic.constants.ProfileSyncBaseRevisionKey
 import com.mochyy.mochymusic.constants.ProfileSyncConflictRemoteNameKey
+import com.mochyy.mochymusic.constants.ProfileSyncConflictRemoteRevisionKey
 import com.mochyy.mochymusic.constants.ProfileSyncPendingKey
 import com.mochyy.mochymusic.constants.UsernameKey
 import com.mochyy.mochymusic.guardian.GuardianV2Runtime
@@ -81,6 +82,7 @@ object ProfileStore {
             prefs[ProfileSyncBaseRevisionKey] = revision
             prefs[ProfileSyncPendingKey] = false
             prefs.remove(ProfileSyncConflictRemoteNameKey)
+            prefs.remove(ProfileSyncConflictRemoteRevisionKey)
         }
     }
 
@@ -91,14 +93,23 @@ object ProfileStore {
             prefs[ProfileSyncBaseRevisionKey] = revision
             prefs[ProfileSyncPendingKey] = false
             prefs.remove(ProfileSyncConflictRemoteNameKey)
+            prefs.remove(ProfileSyncConflictRemoteRevisionKey)
         }
     }
 
-    suspend fun recordCloudConflict(context: Context, remoteName: String) {
-        require(remoteName.isNotBlank())
+    suspend fun recordCloudConflict(context: Context, remoteName: String, revision: Long) {
+        require(remoteName.isNotBlank() && revision > 0L)
         context.applicationContext.dataStore.edit { prefs ->
             prefs[ProfileSyncConflictRemoteNameKey] = remoteName
+            prefs[ProfileSyncConflictRemoteRevisionKey] = revision
         }
+    }
+
+    suspend fun acceptCloudConflict(context: Context) {
+        val prefs = context.applicationContext.dataStore.data.first()
+        val remoteName = prefs[ProfileSyncConflictRemoteNameKey].orEmpty()
+        val revision = prefs[ProfileSyncConflictRemoteRevisionKey] ?: 0L
+        if (remoteName.isNotBlank() && revision > 0L) applyCloudName(context, remoteName, revision)
     }
 
     suspend fun cloudConflictName(context: Context): String =
