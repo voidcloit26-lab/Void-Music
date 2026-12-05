@@ -38,10 +38,11 @@ class ExternalIdentityTests(unittest.TestCase):
         with self.assertRaises(MembershipDenied):
             self.store.register_device(self.issuer,"user_a","b"*64)
 
-    def test_linked_identity_can_resolve_on_multiple_devices(self):
+    def test_recovery_revokes_old_device_and_preserves_identity_link(self):
         self.store.link(self.a,"a"*64,self.issuer,"user_multi")
         self.store.recover_linked(self.issuer,"user_multi",self.recovery,"c"*64)
-        self.assertEqual(self.store.resolve(self.issuer,"user_multi","a"*64),self.a)
+        with self.assertRaises(MembershipDenied):
+            self.store.resolve(self.issuer,"user_multi","a"*64)
         self.assertEqual(self.store.resolve(self.issuer,"user_multi","c"*64),self.a)
 
     def test_device_cannot_be_added_to_two_accounts(self):
