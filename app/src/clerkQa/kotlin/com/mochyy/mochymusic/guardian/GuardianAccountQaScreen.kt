@@ -599,7 +599,7 @@ internal fun GuardianAccountQaScreen(client: GuardianAccountClient, lease: Guard
     if (confirmRecovery) AlertDialog(
         onDismissRequest = { confirmRecovery = false },
         title = { Text("Recover this device?") },
-        text = { Text("This adds the current device to your account. Your other devices remain authorized. Save the replacement recovery code.") },
+        text = { Text("This replaces the device registrations with the current device. Other devices will lose online authorization. Save the replacement recovery code.") },
         confirmButton = {
             TextButton(onClick = {
                 confirmRecovery = false
