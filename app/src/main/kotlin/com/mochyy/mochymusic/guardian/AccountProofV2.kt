@@ -1,6 +1,7 @@
 package com.mochyy.mochymusic.guardian
 
 import java.security.MessageDigest
+import java.text.Normalizer
 
 /** Canonical request bytes shared with Guardian's Python V2 protocol. */
 internal object AccountProofV2 {
@@ -82,6 +83,7 @@ internal object AccountProofV2 {
             val name = body["display_name"] as? String
                 ?: throw IllegalArgumentException("Display name required")
             require(name == name.trim() && name.length in 1..32)
+            require(Normalizer.normalize(name, Normalizer.Form.NFC) == name)
             require(name.none { it.code < 32 || it in "\\u061c\\u200e\\u200f\\u202a\\u202b\\u202c\\u202d\\u202e\\u2066\\u2067\\u2068\\u2069" })
         }
         return encode(body).also { require(it.length <= 600 * 1024) }
