@@ -82,9 +82,15 @@ internal object AccountProofV2 {
         if (action == "profile_name_write") {
             val name = body["display_name"] as? String
                 ?: throw IllegalArgumentException("Display name required")
-            require(name == name.trim() && name.length in 1..32)
+            require(name == name.trim() && name.codePointCount(0, name.length) in 1..32)
             require(Normalizer.normalize(name, Normalizer.Form.NFC) == name)
-            require(name.none { it.code < 32 || it in "\\u061c\\u200e\\u200f\\u202a\\u202b\\u202c\\u202d\\u202e\\u2066\\u2067\\u2068\\u2069" })
+            val bidiControls = setOf(0x061c, 0x200e, 0x200f, 0x202a, 0x202b, 0x202c,
+                0x202d, 0x202e, 0x2066, 0x2067, 0x2068, 0x2069)
+            require(name.codePoints().toArray().none { codePoint ->
+                Character.getType(codePoint) == Character.CONTROL.toInt() ||
+                    Character.getType(codePoint) == Character.SURROGATE.toInt() ||
+                    codePoint in bidiControls
+            })
         }
         return encode(body).also { require(it.length <= 600 * 1024) }
     }
