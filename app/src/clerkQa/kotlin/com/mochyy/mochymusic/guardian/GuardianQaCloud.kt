@@ -185,7 +185,8 @@ internal class GuardianQaCloud(
         check(current == approved && isCurrent() && ownsLibrary(approved.account)) {
             "Library or backup changed; preview again"
         }
-        val response = client.request("cloud_write",
+        // This is a user-reviewed replacement; ordinary cloud_write is additive-only.
+        val response = client.request("cloud_replace_reviewed",
             mapOf("revision" to approved.revision, "library" to approved.local.body))
         check(isCurrent() && ownsLibrary(approved.account))
         return response.getLong("revision").also { check(it == approved.revision + 1) }

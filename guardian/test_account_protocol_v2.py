@@ -9,6 +9,7 @@ from guardian.clerk_session import VerifiedSession, SessionDenied
 from guardian.device_protocol import b64, read_device_key
 from guardian.access_store import AccessDenied
 from guardian.membership_rules import MembershipDenied
+from guardian.cloud_store import RevisionConflict
 
 ISSUER = "https://example.clerk.accounts.dev"
 
@@ -53,17 +54,39 @@ class ProtocolTests(unittest.TestCase):
         data={"favorites":["track"],"playlists":[],"preferences":{}}
         self.assertEqual(self.call("cloud_write",{"revision":0,"library":data}),{"revision":1})
         self.assertEqual(self.call("cloud_read",{})["library"],data)
-        self.assertEqual(self.call("cloud_clear",{"revision":1}),{"revision":2})
+        empty={"favorites":[],"playlists":[],"preferences":{}}
+        with self.assertRaises(RevisionConflict):
+            self.call("cloud_write",{"revision":1,"library":empty})
+        self.assertEqual(self.call("cloud_replace_reviewed",{"revision":1,"library":empty}),{"revision":2})
+        self.assertEqual(self.call("cloud_read",{})["library"],empty)
+        self.assertEqual(self.call("cloud_clear",{"revision":2}),{"revision":3})
 
     def test_verified_sign_in_links_second_device_without_recovery(self):
         nonce=self.api.challenge("a",self.other_pub,"add_device",{})["nonce"]
         signature=b64(self.other.sign(message(nonce,self.other_fp,"sess_a","user_a","add_device",{}),ec.ECDSA(hashes.SHA256())))
         self.assertEqual(self.api.execute("a",self.other_pub,nonce,signature,"add_device",{}),
                          {"account":self.account,"device_linked":True})
-        self.assertEqual(self.api.challenge("a",self.pub,"status",{})["expires_in"],60)
+        first=self.api.challenge("a",self.pub,"status",{})
+        self.assertEqual(first["expires_in"],60)
+        first_proof=b64(self.key.sign(message(first["nonce"],self.fp,"sess_a","user_a","status",{}),ec.ECDSA(hashes.SHA256())))
+        self.assertEqual(self.api.execute("a",self.pub,first["nonce"],first_proof,"status",{})["account"],self.account)
         second=self.api.challenge("a",self.other_pub,"status",{})["nonce"]
         proof=b64(self.other.sign(message(second,self.other_fp,"sess_a","user_a","status",{}),ec.ECDSA(hashes.SHA256())))
         self.assertEqual(self.api.execute("a",self.other_pub,second,proof,"status",{})["account"],self.account)
+
+        self.call("redeem_free",{"code":self.store.issue_free(self.account,"lifetime")})
+        library={"favorites":["shared_track"],"playlists":[],"preferences":{"theme":"dark"}}
+        self.assertEqual(self.call("cloud_write",{"revision":0,"library":library}),{"revision":1})
+
+        read_nonce=self.api.challenge("a",self.other_pub,"cloud_read",{})["nonce"]
+        read_proof=b64(self.other.sign(message(read_nonce,self.other_fp,"sess_a","user_a","cloud_read",{}),ec.ECDSA(hashes.SHA256())))
+        self.assertEqual(self.api.execute("a",self.other_pub,read_nonce,read_proof,"cloud_read",{})["library"],library)
+
+        empty={"favorites":[],"playlists":[],"preferences":{"theme":"system"}}
+        write_nonce=self.api.challenge("a",self.other_pub,"cloud_write",{"revision":1,"library":empty})["nonce"]
+        write_proof=b64(self.other.sign(message(write_nonce,self.other_fp,"sess_a","user_a","cloud_write",{"revision":1,"library":empty}),ec.ECDSA(hashes.SHA256())))
+        with self.assertRaises(RevisionConflict):
+            self.api.execute("a",self.other_pub,write_nonce,write_proof,"cloud_write",{"revision":1,"library":empty})
 
     def test_invalid_token_device_and_identity(self):
         for token,pub in (("bad",self.pub),("b",self.pub),("a",self.other_pub)):

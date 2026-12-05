@@ -53,6 +53,7 @@ ACTIONS = {
     "redeem_free": {"code"},
     "cloud_read": set(),
     "cloud_write": {"revision", "library"},
+    "cloud_replace_reviewed": {"revision", "library"},
     "backup_for_upgrade": {"revision", "library"},
     "cloud_clear": {"revision"},
     "extended_read": set(),
@@ -335,6 +336,8 @@ class AccountProtocol:
             return {"revision": revision, "recovery": recovery}
         if action == "cloud_write":
             return {"revision": self.store.write_library(account, fingerprint, body["revision"], body["library"])}
+        if action == "cloud_replace_reviewed":
+            return {"revision": self.store.replace_library_reviewed(account, fingerprint, body["revision"], body["library"])}
         if action == "cloud_clear":
             return {"revision": self.store.clear_library(account, fingerprint, body["revision"])}
         raise MembershipDenied("action unavailable")
