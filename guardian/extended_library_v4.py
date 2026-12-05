@@ -12,6 +12,7 @@ ALBUM = re.compile(r"MPREb[A-Za-z0-9_-]{1,64}")
 ARTIST = re.compile(r"UC[A-Za-z0-9_-]{22}")
 SONG = re.compile(r"[A-Za-z0-9_-]{11}")
 MAX_BYTES = 512 * 1024
+MAX_HISTORY = 5000
 EMPTY = {"albums": [], "artists": [], "history": None}
 DDL = """CREATE TABLE IF NOT EXISTS extended_library_v4 (
     account TEXT PRIMARY KEY REFERENCES accounts_v2(id),
@@ -19,9 +20,11 @@ DDL = """CREATE TABLE IF NOT EXISTS extended_library_v4 (
     payload TEXT NOT NULL, updated_at BIGINT NOT NULL
 )"""
 
+
 def normalize_extended(data):
     if not isinstance(data, dict) or set(data) != {"albums", "artists", "history"}:
         raise ValueError("invalid extended library")
+
     def identifiers(values, pattern):
         if not isinstance(values, list) or len(values) > 1000:
             raise ValueError("invalid identifier list")
@@ -30,11 +33,12 @@ def normalize_extended(data):
         if len(set(values)) != len(values):
             raise ValueError("duplicate identifier")
         return sorted(values)
+
     albums = identifiers(data["albums"], ALBUM)
     artists = identifiers(data["artists"], ARTIST)
     history = data["history"]
     if history is not None:
-        if not isinstance(history, list) or len(history) > 5000:
+        if not isinstance(history, list) or len(history) > MAX_HISTORY:
             raise ValueError("invalid listening history")
         seen = set()
         for item in history:
@@ -56,6 +60,26 @@ def normalize_extended(data):
     if len(payload) > MAX_BYTES:
         raise ValueError("extended library too large")
     return payload
+
+
+def merge_history(remote, incoming):
+    """Append-only union. None means no history upload, not an empty replacement.
+
+    Events are deduplicated by the complete persisted event tuple. Never truncate
+    to fit the cap: reject the write so the caller can review/export old history.
+    """
+    if incoming is None:
+        return remote
+    if remote is None:
+        return incoming
+    by_key = {}
+    for item in remote + incoming:
+        key = (item["timestamp_ms"], item["song_id"], item["played_ms"])
+        by_key[key] = item
+    if len(by_key) > MAX_HISTORY:
+        raise ValueError("combined listening history exceeds the 5000-event limit")
+    return [by_key[key] for key in sorted(by_key)]
+
 
 class ExtendedLibraryStore:
     def __init__(self, identity):
@@ -88,12 +112,13 @@ class ExtendedLibraryStore:
                 current = json.loads(row[1]) if row else dict(EMPTY)
                 current["history"] = None
                 payload = normalize_extended(current)
-            elif not clearing and row and data["history"] is None:
-                # Opting out of history collection must not silently remove
-                # previously saved history when albums/artists are updated.
-                current = json.loads(payload)
-                current["history"] = json.loads(row[1])["history"]
-                payload = normalize_extended(current)
+            elif not clearing and row:
+                # Ordinary writes cannot erase already-backed-up history. A
+                # supplied history list is merged as an append-only event union.
+                current = json.loads(row[1])
+                incoming = json.loads(payload)
+                incoming["history"] = merge_history(current["history"], incoming["history"])
+                payload = normalize_extended(incoming)
             if not clearing and row and row[1] == payload:
                 return revision
             db.execute("""INSERT INTO extended_library_v4 (account,revision,payload,updated_at)
