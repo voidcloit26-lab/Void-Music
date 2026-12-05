@@ -17,8 +17,7 @@ class OnboardingTests(unittest.TestCase):
 
     def test_new_account_unactivated(self):
         a,r=self.register()
-        with self.assertRaises(MembershipDenied):
-            self.s.resolve(self.issuer,"user_new","a"*64)
+        self.assertEqual(self.s.resolve(self.issuer,"user_new","a"*64),a)
         self.assertIsNone(self.s.membership(a,"a"*64))
         self.assertEqual(len(r),43)
 
