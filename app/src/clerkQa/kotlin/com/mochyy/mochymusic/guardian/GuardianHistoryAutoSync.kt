@@ -165,6 +165,9 @@ internal object GuardianHistoryAutoSync {
                             state.value = Status.ENABLED
                         } else {
                             configuration = null
+                            observer?.cancel()
+                            observer = null
+                            pending = false
                             GuardianSyncConsent.clear(selected.app, selected.account, history = true)
                             state.value = Status.REVIEW_REQUIRED
                         }
