@@ -125,10 +125,23 @@ internal object GuardianV2Runtime {
                     if (it == null || it == JSONObject.NULL) null else it as? String
                 }?.takeIf { it.isNotBlank() }
 
-                val pending = ProfileStore.hasPendingSync(app)
-                val baseRevision = ProfileStore.pendingBaseRevision(app)
+                var savedAccount = ProfileStore.syncAccount(app)
+                if (explicitSave && savedAccount != null && savedAccount != b.account) {
+                    // A deliberate save after switching accounts adopts the
+                    // current remote revision, not the previous account's revision.
+                    ProfileStore.bindPendingEditToAccount(app, b.account, revision)
+                    savedAccount = b.account
+                }
+                val localBelongsToAccount = savedAccount == null || savedAccount == b.account
+                if (!localBelongsToAccount && cloudName == null && !explicitSave) {
+                    // Never seed a new account from the previous account's local name.
+                    return@withContext false
+                }
+                val effectiveLocalName = if (localBelongsToAccount || explicitSave) localName else ""
+                val pending = (localBelongsToAccount || explicitSave) && ProfileStore.hasPendingSync(app)
+                val baseRevision = if (savedAccount == b.account) ProfileStore.pendingBaseRevision(app) else revision
                 when (val decision = ProfileNameSyncPolicy.decide(
-                    localName = localName,
+                    localName = effectiveLocalName,
                     pendingLocalEdit = pending,
                     baseRevision = baseRevision,
                     cloudRevision = revision,
@@ -138,13 +151,13 @@ internal object GuardianV2Runtime {
                     is ProfileNameSyncPolicy.Decision.Upload -> {
                         val saved = client.request(
                             "profile_name_write",
-                            mapOf("revision" to decision.expectedRevision, "display_name" to localName),
+                            mapOf("revision" to decision.expectedRevision, "display_name" to effectiveLocalName),
                         )
                         check(active()) { "Profile sync authorization changed" }
-                        ProfileStore.markCloudSynced(app, saved.getLong("revision"), localName)
+                        ProfileStore.markCloudSynced(app, b.account, saved.getLong("revision"), effectiveLocalName)
                     }
                     is ProfileNameSyncPolicy.Decision.ApplyCloud ->
-                        ProfileStore.applyCloudName(app, decision.name, decision.revision)
+                        ProfileStore.applyCloudName(app, b.account, decision.name, decision.revision)
                     is ProfileNameSyncPolicy.Decision.Conflict -> {
                         if (decision.remoteName != null) {
                             ProfileStore.recordCloudConflict(app, decision.remoteName, revision)
@@ -152,7 +165,7 @@ internal object GuardianV2Runtime {
                         return@withContext false
                     }
                     is ProfileNameSyncPolicy.Decision.MarkSynced ->
-                        ProfileStore.markCloudSynced(app, decision.revision)
+                        ProfileStore.markCloudSynced(app, b.account, decision.revision)
                 }
                 true
             } catch (e: CancellationException) {
@@ -184,7 +197,7 @@ internal object GuardianV2Runtime {
                 mapOf("revision" to remote.getLong("revision"), "display_name" to normalizedName),
             )
             check(active()) { "Profile sync authorization changed" }
-            ProfileStore.markCloudSynced(app, saved.getLong("revision"), normalizedName)
+            ProfileStore.markCloudSynced(app, b.account, saved.getLong("revision"), normalizedName)
             true
         } catch (e: CancellationException) {
             throw e
@@ -213,7 +226,7 @@ internal object GuardianV2Runtime {
             val name = remote.opt("display_name").let {
                 if (it == null || it == JSONObject.NULL) null else it as? String
             }?.takeIf { it.isNotBlank() } ?: return@withContext false
-            ProfileStore.applyCloudName(app, name, revision)
+            ProfileStore.applyCloudName(app, b.account, name, revision)
             true
         } catch (e: CancellationException) {
             throw e
