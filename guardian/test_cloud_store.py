@@ -139,3 +139,28 @@ class CloudStoreTests(unittest.TestCase):
         with self.assertRaisesRegex(RevisionConflict,"review playlist removals or reordering"):
             self.s.write_library(self.a,"a"*64,1,reordered)
         self.assertEqual(self.s.read_library(self.a,"a"*64),(1,original))
+
+    def test_profile_name_is_revisioned_and_account_scoped(self):
+        self.assertEqual(self.s.read_profile(self.a, "a"*64), (0, None))
+        revision, name = self.s.write_profile(self.a, "a"*64, 0, "  VOID Listener  ")
+        self.assertEqual((revision, name), (1, "VOID Listener"))
+        self.assertEqual(self.s.read_profile(self.a, "a"*64), (1, "VOID Listener"))
+        self.assertEqual(self.s.read_profile(self.b, "b"*64), (0, None))
+
+    def test_profile_name_rejects_stale_writes_and_invalid_values(self):
+        self.s.write_profile(self.a, "a"*64, 0, "VOID Listener")
+        with self.assertRaisesRegex(RevisionConflict, "refresh profile"):
+            self.s.write_profile(self.a, "a"*64, 0, "Different Name")
+        for bad in ("", "   ", "A"*33, "bad\nname", "bad\u202ename"):
+            with self.subTest(name=repr(bad)):
+                with self.assertRaises(ValueError):
+                    self.s.write_profile(self.a, "a"*64, 1, bad)
+        self.assertEqual(self.s.read_profile(self.a, "a"*64), (1, "VOID Listener"))
+
+    def test_profile_name_requires_active_membership_and_linked_device(self):
+        self.now += 86400
+        with self.assertRaises(MembershipDenied):
+            self.s.write_profile(self.a, "a"*64, 0, "VOID Listener")
+        with self.assertRaises(MembershipDenied):
+            self.s.read_profile(self.a, "b"*64)
+

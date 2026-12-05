@@ -18,6 +18,13 @@ DDL = """CREATE TABLE IF NOT EXISTS cloud_library_v2 (
 );"""
 ID = re.compile(r"[A-Za-z0-9_-]{1,128}")
 MAX_BYTES = 512 * 1024
+PROFILE_DDL = """CREATE TABLE IF NOT EXISTS account_profile_v2 (
+    account TEXT PRIMARY KEY REFERENCES accounts_v2(id),
+    revision INTEGER NOT NULL CHECK(revision>0),
+    display_name TEXT NOT NULL CHECK(length(display_name) BETWEEN 1 AND 32),
+    updated_at INTEGER NOT NULL
+);"""
+
 
 class RevisionConflict(ValueError):
     pass
@@ -69,6 +76,60 @@ class CloudStore(IdentityStore):
         with closing(sqlite3.connect(path)) as db:
             with db:
                 db.execute(DDL)
+                db.execute(PROFILE_DDL)
+
+    @staticmethod
+    def normalize_display_name(value):
+        import unicodedata
+        if not isinstance(value, str):
+            raise ValueError("invalid display name")
+        value = unicodedata.normalize("NFC", value.strip())
+        if not 1 <= len(value) <= 32:
+            raise ValueError("display name must contain 1 to 32 characters")
+        if any(unicodedata.category(char) in ("Cc", "Cs") or
+               char in "\u061c\u200e\u200f\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069"
+               for char in value):
+            raise ValueError("display name contains unsupported control characters")
+        return value
+
+    def read_profile(self, account, verified_device):
+        account = self._account(account)
+        device = self._device(verified_device)
+        with self.transaction() as db:
+            self._require_device(db, account, device)
+            row = db.execute(
+                "SELECT revision,display_name FROM account_profile_v2 WHERE account=?",
+                (account,)).fetchone()
+            return (row[0], row[1]) if row else (0, None)
+
+    def write_profile(self, account, verified_device, expected_revision, display_name):
+        account = self._account(account)
+        device = self._device(verified_device)
+        if type(expected_revision) is not int or not 0 <= expected_revision < 2**63-1:
+            raise ValueError("invalid profile revision")
+        name = self.normalize_display_name(display_name)
+        with self.transaction() as db:
+            self._require_device(db, account, device)
+            member = self._membership(db, account)
+            now = self._now()
+            if member is None or member.status(now) != "active":
+                raise MembershipDenied("active membership required")
+            row = db.execute(
+                "SELECT revision FROM account_profile_v2 WHERE account=?",
+                (account,)).fetchone()
+            revision = row[0] if row else 0
+            if revision != expected_revision:
+                raise RevisionConflict("refresh profile before saving")
+            next_revision = revision + 1
+            db.execute(
+                """INSERT INTO account_profile_v2(account,revision,display_name,updated_at)
+                   VALUES (?,?,?,?)
+                   ON CONFLICT(account) DO UPDATE SET
+                     revision=excluded.revision,
+                     display_name=excluded.display_name,
+                     updated_at=excluded.updated_at""",
+                (account, next_revision, name, now))
+            return next_revision, name
 
     def read_library(self,account,verified_device):
         # Expired members can still export their metadata. No membership bypass.

@@ -44,6 +44,12 @@ CREATE TABLE cloud_library_v2 (
  account TEXT PRIMARY KEY REFERENCES accounts_v2(id),
  revision BIGINT NOT NULL CHECK(revision>0), payload TEXT NOT NULL, updated_at BIGINT NOT NULL
 );
+CREATE TABLE account_profile_v2 (
+ account TEXT PRIMARY KEY REFERENCES accounts_v2(id),
+ revision BIGINT NOT NULL CHECK(revision>0),
+ display_name TEXT NOT NULL CHECK(length(display_name) BETWEEN 1 AND 32),
+ updated_at BIGINT NOT NULL
+);
 CREATE TABLE proof_challenges_v2 (
  nonce TEXT PRIMARY KEY, scope TEXT NOT NULL, device TEXT NOT NULL,
  digest TEXT NOT NULL, expires_at BIGINT NOT NULL, UNIQUE(scope, device)
@@ -54,6 +60,10 @@ CREATE TABLE request_budget_v2 (
 REVOKE ALL ON SCHEMA guardian_v2_prod FROM PUBLIC;
 GRANT USAGE ON SCHEMA guardian_v2_prod TO guardian_v2_prod_runtime;
 GRANT SELECT, INSERT, UPDATE ON accounts_v2,memberships_v2,invitations_v2,cloud_library_v2,request_budget_v2 TO guardian_v2_prod_runtime;
+REVOKE ALL ON account_profile_v2 FROM PUBLIC,guardian_v2_prod_runtime,guardian_v2_prod_business;
+GRANT SELECT ON account_profile_v2 TO guardian_v2_prod_runtime;
+GRANT INSERT(account,revision,display_name,updated_at) ON account_profile_v2 TO guardian_v2_prod_runtime;
+GRANT UPDATE(revision,display_name,updated_at) ON account_profile_v2 TO guardian_v2_prod_runtime;
 GRANT SELECT, INSERT ON external_identity_v2 TO guardian_v2_prod_runtime;
 GRANT SELECT, INSERT, DELETE ON proof_challenges_v2 TO guardian_v2_prod_runtime;
 

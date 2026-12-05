@@ -50,6 +50,8 @@ ACTIONS = {
     "lease_versioned": {"version_code", "signer_sha256"},
     "status": set(),
     "profile": set(),
+    "profile_name_read": set(),
+    "profile_name_write": {"revision", "display_name"},
     "redeem_free": {"code"},
     "cloud_read": set(),
     "cloud_write": {"revision", "library"},
@@ -79,6 +81,10 @@ def canonical_body(action, body):
             raise ValueError("invalid installed signer")
     if "revision" in body and (type(body["revision"]) is not int or not 0 <= body["revision"] < 2**63-1):
         raise ValueError("invalid revision")
+    if action == "profile_name_write":
+        normalized = CloudStore.normalize_display_name(body["display_name"])
+        if normalized != body["display_name"]:
+            raise ValueError("display name must be trimmed and normalized")
     if "recovery" in body and (not isinstance(body["recovery"], str) or len(body["recovery"]) != 43):
         raise ValueError("invalid recovery credential")
     if "code" in body and (not isinstance(body["code"], str) or len(body["code"]) != 43):
@@ -303,6 +309,13 @@ class AccountProtocol:
                 counts[kind] = counts.get(kind, 0) + int(count)
             return {"account": account, "email": email, "total_claims": sum(counts.values()),
                     "renewals": counts.get("renewal", 0)}
+        if action == "profile_name_read":
+            revision, display_name = self.store.read_profile(account, fingerprint)
+            return {"revision": revision, "display_name": display_name}
+        if action == "profile_name_write":
+            revision, display_name = self.store.write_profile(
+                account, fingerprint, body["revision"], body["display_name"])
+            return {"revision": revision, "display_name": display_name}
         if action == "status":
             member = self.store.membership(account, fingerprint)
             now = self.store._now()

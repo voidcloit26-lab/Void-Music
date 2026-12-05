@@ -18,4 +18,22 @@ class AccountProofV2Test {
                 """{"library":{"favorites":[],"playlists":[],"preferences":{"theme":"system"}},"revision":7}"""
         )
     }
+    @Test
+    fun profileNameUsesCanonicalRevisionBody() {
+        val body = mapOf<String, Any?>("revision" to 0L, "display_name" to "VOID Listener")
+        check(AccountProofV2.canonicalBody("profile_name_write", body) ==
+            """{"display_name":"VOID Listener","revision":0}""")
+    }
+
+    @Test
+    fun profileNameRejectsUntrimmedOrOversizedValues() {
+        check(runCatching {
+            AccountProofV2.canonicalBody("profile_name_write",
+                mapOf("revision" to 0L, "display_name" to " VOID "))
+        }.isFailure)
+        check(runCatching {
+            AccountProofV2.canonicalBody("profile_name_write",
+                mapOf("revision" to 0L, "display_name" to "A".repeat(33)))
+        }.isFailure)
+    }
 }

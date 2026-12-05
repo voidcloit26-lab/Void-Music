@@ -1,6 +1,7 @@
 package com.mochyy.mochymusic.guardian
 
 import java.security.MessageDigest
+import java.text.Normalizer
 
 /** Canonical request bytes shared with Guardian's Python V2 protocol. */
 internal object AccountProofV2 {
@@ -10,7 +11,9 @@ internal object AccountProofV2 {
         "identity_role" to emptySet(), "register_owner" to emptySet(),
         "rotate_recovery" to emptySet(), "lease" to emptySet(),
         "lease_versioned" to setOf("version_code", "signer_sha256"),
-        "status" to emptySet(), "profile" to emptySet(), "redeem_free" to setOf("code"),
+        "status" to emptySet(), "profile" to emptySet(),
+        "profile_name_read" to emptySet(), "profile_name_write" to setOf("revision", "display_name"),
+        "redeem_free" to setOf("code"),
         "cloud_read" to emptySet(), "cloud_write" to setOf("revision", "library"),
         "cloud_replace_reviewed" to setOf("revision", "library"),
         "cloud_clear" to setOf("revision"), "release_policy" to emptySet(),
@@ -76,6 +79,19 @@ internal object AccountProofV2 {
         }
         if ("recovery" in body) require((body["recovery"] as? String)?.length == 43)
         if ("code" in body) require((body["code"] as? String)?.length == 43)
+        if (action == "profile_name_write") {
+            val name = body["display_name"] as? String
+                ?: throw IllegalArgumentException("Display name required")
+            require(name == name.trim() && name.codePointCount(0, name.length) in 1..32)
+            require(Normalizer.normalize(name, Normalizer.Form.NFC) == name)
+            val bidiControls = setOf(0x061c, 0x200e, 0x200f, 0x202a, 0x202b, 0x202c,
+                0x202d, 0x202e, 0x2066, 0x2067, 0x2068, 0x2069)
+            require(name.codePoints().toArray().none { codePoint ->
+                Character.getType(codePoint) == Character.CONTROL.toInt() ||
+                    Character.getType(codePoint) == Character.SURROGATE.toInt() ||
+                    codePoint in bidiControls
+            })
+        }
         return encode(body).also { require(it.length <= 600 * 1024) }
     }
 

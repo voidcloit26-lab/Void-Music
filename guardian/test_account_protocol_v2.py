@@ -88,6 +88,36 @@ class ProtocolTests(unittest.TestCase):
         with self.assertRaises(RevisionConflict):
             self.api.execute("a",self.other_pub,write_nonce,write_proof,"cloud_write",{"revision":1,"library":empty})
 
+    def test_profile_name_syncs_across_linked_devices_with_revision_checks(self):
+        self.call("redeem_free", {"code": self.store.issue_free(self.account, "lifetime")})
+        add_nonce = self.api.challenge("a", self.other_pub, "add_device", {})["nonce"]
+        add_signature = b64(self.other.sign(
+            message(add_nonce, self.other_fp, "sess_a", "user_a", "add_device", {}),
+            ec.ECDSA(hashes.SHA256())))
+        self.assertEqual(
+            self.api.execute("a", self.other_pub, add_nonce, add_signature, "add_device", {}),
+            {"account": self.account, "device_linked": True})
+
+        saved = self.call("profile_name_write", {"revision": 0, "display_name": "VOID Listener"})
+        self.assertEqual(saved, {"revision": 1, "display_name": "VOID Listener"})
+
+        read_body = {}
+        read_nonce = self.api.challenge("a", self.other_pub, "profile_name_read", read_body)["nonce"]
+        read_signature = b64(self.other.sign(
+            message(read_nonce, self.other_fp, "sess_a", "user_a", "profile_name_read", read_body),
+            ec.ECDSA(hashes.SHA256())))
+        self.assertEqual(
+            self.api.execute("a", self.other_pub, read_nonce, read_signature, "profile_name_read", read_body),
+            {"revision": 1, "display_name": "VOID Listener"})
+
+        stale_body = {"revision": 0, "display_name": "Stale Device Name"}
+        stale_nonce = self.api.challenge("a", self.other_pub, "profile_name_write", stale_body)["nonce"]
+        stale_signature = b64(self.other.sign(
+            message(stale_nonce, self.other_fp, "sess_a", "user_a", "profile_name_write", stale_body),
+            ec.ECDSA(hashes.SHA256())))
+        with self.assertRaises(RevisionConflict):
+            self.api.execute("a", self.other_pub, stale_nonce, stale_signature, "profile_name_write", stale_body)
+
     def test_invalid_token_device_and_identity(self):
         for token,pub in (("bad",self.pub),("b",self.pub),("a",self.other_pub)):
             with self.assertRaises((SessionDenied,MembershipDenied)):
