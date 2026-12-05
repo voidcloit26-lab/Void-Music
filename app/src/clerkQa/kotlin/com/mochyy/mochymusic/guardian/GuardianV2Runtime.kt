@@ -284,8 +284,14 @@ internal object GuardianV2Runtime {
         val b = binding ?: return false
         if (b.account != account || !allowed(app)) return false
         val ticket = GuardianHistoryAutoSync.ticket()
-        return GuardianHistoryAutoSync.enable(app, account, historyCloud(app, b, ticket), approved,
+        val enabled = GuardianHistoryAutoSync.enable(app, account, historyCloud(app, b, ticket), approved,
             { binding == b && allowed(app) }, ticket)
+        if (enabled) {
+            GuardianHistoryAutoSync.watch(account, (app as com.mochyy.mochymusic.App).musicDatabase.historyChanges()) {
+                binding == b && allowed(app)
+            }
+        }
+        return enabled
     }
 
     fun disableHistorySync(context: Context, account: String) {
@@ -297,9 +303,16 @@ internal object GuardianV2Runtime {
         if (GuardianHistoryAutoSync.status.value != GuardianHistoryAutoSync.Status.DISABLED) return
         val ticket = GuardianHistoryAutoSync.ticket()
         try {
-            GuardianHistoryAutoSync.resume(context.applicationContext, b.account,
-                historyCloud(context.applicationContext, b, ticket),
-                { binding == b && allowed(context) }, ticket)
+            val app = context.applicationContext
+            val resumed = GuardianHistoryAutoSync.resume(
+                app, b.account, historyCloud(app, b, ticket),
+                { binding == b && allowed(app) }, ticket
+            )
+            if (resumed) {
+                GuardianHistoryAutoSync.watch(b.account, (app as com.mochyy.mochymusic.App).musicDatabase.historyChanges()) {
+                    binding == b && allowed(app)
+                }
+            }
         } catch (e: CancellationException) { throw e }
         catch (_: Exception) { /* Optional history sync must never block playback startup. */ }
     }
