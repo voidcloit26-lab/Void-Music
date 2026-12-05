@@ -55,6 +55,16 @@ class ProtocolTests(unittest.TestCase):
         self.assertEqual(self.call("cloud_read",{})["library"],data)
         self.assertEqual(self.call("cloud_clear",{"revision":1}),{"revision":2})
 
+    def test_verified_sign_in_links_second_device_without_recovery(self):
+        nonce=self.api.challenge("a",self.other_pub,"add_device",{})["nonce"]
+        signature=b64(self.other.sign(message(nonce,self.other_fp,"sess_a","user_a","add_device",{}),ec.ECDSA(hashes.SHA256())))
+        self.assertEqual(self.api.execute("a",self.other_pub,nonce,signature,"add_device",{}),
+                         {"account":self.account,"device_linked":True})
+        self.assertEqual(self.api.challenge("a",self.pub,"status",{})["expires_in"],60)
+        second=self.api.challenge("a",self.other_pub,"status",{})["nonce"]
+        proof=b64(self.other.sign(message(second,self.other_fp,"sess_a","user_a","status",{}),ec.ECDSA(hashes.SHA256())))
+        self.assertEqual(self.api.execute("a",self.other_pub,second,proof,"status",{})["account"],self.account)
+
     def test_invalid_token_device_and_identity(self):
         for token,pub in (("bad",self.pub),("b",self.pub),("a",self.other_pub)):
             with self.assertRaises((SessionDenied,MembershipDenied)):
@@ -76,8 +86,10 @@ class ProtocolTests(unittest.TestCase):
             self.api.execute("a",self.pub,nonce,sig,"status",{})
         nonce,sig=self.prepare("status",{})
         self.store.recover(self.account,self.recovery,self.other_fp)
-        with self.assertRaises(MembershipDenied):
-            self.api.execute("a",self.pub,nonce,sig,"status",{})
+        self.assertEqual(self.api.execute("a",self.pub,nonce,sig,"status",{})["status"],"unactivated")
+        other_nonce=self.api.challenge("a",self.other_pub,"status",{})["nonce"]
+        other_sig=b64(self.other.sign(message(other_nonce,self.other_fp,"sess_a","user_a","status",{}),ec.ECDSA(hashes.SHA256())))
+        self.assertEqual(self.api.execute("a",self.other_pub,other_nonce,other_sig,"status",{})["status"],"unactivated")
 
     def test_pending_challenges_are_retryable_and_do_not_replace_proofs(self):
         from guardian.durable_challenges import DDL, DurableChallenges
