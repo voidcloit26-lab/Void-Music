@@ -28,19 +28,32 @@ internal fun GuardianExtendedLibraryControls(
     var export by remember(cloud, account) { mutableStateOf<GuardianExtendedLibraryCloud.Remote?>(null) }
     var exporting by remember(cloud, account) { mutableStateOf<GuardianExtendedLibraryCloud.Remote?>(null) }
     var automatic by remember(cloud, account) { mutableStateOf<GuardianExtendedLibraryCloud.Remote?>(null) }
+    var automaticHistory by remember(cloud, account) { mutableStateOf<GuardianExtendedLibraryCloud.Remote?>(null) }
     val autoStatus by GuardianExtendedAutoSync.status.collectAsState()
+    val historyAutoStatus by GuardianHistoryAutoSync.status.collectAsState()
     var consented by remember(cloud, account) {
         mutableStateOf(GuardianSyncConsent.read(context, account, extended = true) != null)
+    }
+    var historyConsented by remember(cloud, account) {
+        mutableStateOf(GuardianSyncConsent.read(context, account, history = true) != null)
     }
     LaunchedEffect(autoStatus) {
         consented = GuardianSyncConsent.read(context, account, extended = true) != null
     }
+    LaunchedEffect(historyAutoStatus) {
+        historyConsented = GuardianSyncConsent.read(context, account, history = true) != null
+    }
     val idle = !parentBusy && !busy && save == null && restore == null && clear == null &&
-        export == null && exporting == null && automatic == null
+        export == null && exporting == null && automatic == null && automaticHistory == null
 
     fun stopAutomatic() {
         GuardianExtendedAutoSync.disable(context, forget = true, account = account)
         consented = false
+    }
+
+    fun stopHistoryAutomatic() {
+        GuardianV2Runtime.disableHistorySync(context, account)
+        historyConsented = false
     }
 
     fun perform(action: suspend () -> Unit) {
@@ -111,6 +124,32 @@ internal fun GuardianExtendedLibraryControls(
     if (autoStatus == GuardianExtendedAutoSync.Status.REVIEW_REQUIRED)
         Text("Automatic backup paused: review your cloud data before enabling again.", style = MaterialTheme.typography.bodySmall)
 
+    if (historyConsented) {
+        Text("Automatic listening-history sync on this device: " +
+            if (historyAutoStatus == GuardianHistoryAutoSync.Status.SYNCING) "syncing" else "enabled",
+            style = MaterialTheme.typography.bodySmall)
+        OutlinedButton(onClick = {
+            stopHistoryAutomatic()
+            message = "Automatic listening-history sync disabled."
+        }, enabled = !parentBusy && !busy, modifier = Modifier.fillMaxWidth()) {
+            Text("Disable on this device")
+        }
+    } else if (canModifyLocal && GuardianV2Runtime.authorizedAccount(context) == account) {
+        OutlinedButton(onClick = { perform {
+            val remote = cloud.inspect(account)
+            if (remote.snapshot?.history == null) {
+                message = "Save a reviewed listening-history backup first."
+            } else {
+                automaticHistory = remote
+            }
+        } }, enabled = idle, modifier = Modifier.fillMaxWidth()) {
+            Text("Review automatic listening-history sync")
+        }
+    }
+    if (historyAutoStatus == GuardianHistoryAutoSync.Status.REVIEW_REQUIRED)
+        Text("Automatic history sync paused. Cloud history was cleared, changed incompatibly, or exceeded a safety limit. Review and back up history again before re-enabling.",
+            style = MaterialTheme.typography.bodySmall)
+
     OutlinedButton(onClick = { perform {
         clear = cloud.previewClear(account, GuardianExtendedLibraryCloud.ClearScope.HISTORY_ONLY)
         if (clear == null) message = "No saved listening history."
@@ -136,6 +175,21 @@ internal fun GuardianExtendedLibraryControls(
                 }
             }, enabled = !busy && !parentBusy && canModifyLocal) { Text("Enable") } },
             dismissButton = { TextButton(onClick = { automatic = null }) { Text("Cancel") } })
+    }
+    automaticHistory?.let { approved ->
+        val snapshot = requireNotNull(approved.snapshot)
+        AlertDialog(onDismissRequest = { automaticHistory = null },
+            title = { Text("Enable automatic listening-history sync?") },
+            text = { Text("VOID Music will append new eligible listening events from this device to your account and restore missing cloud events here in bounded background batches. This consent is stored on this device; every linked device must opt in separately. This includes playback timestamps and durations, but never audio files or local file paths. Existing events are preserved; the 5,000-event cloud limit is not silently truncated. Clearing history only on this device will not delete the cloud copy and may be restored. To remove it across devices, clear cloud history; syncing then pauses. Sync also pauses if a safety limit is reached. Current cloud history: ${snapshot.history?.size ?: 0} events. You can disable this at any time.") },
+            confirmButton = { TextButton(onClick = {
+                automaticHistory = null
+                perform {
+                    check(GuardianV2Runtime.enableHistorySync(context, account, approved))
+                    historyConsented = true
+                    message = "Automatic listening-history sync enabled."
+                }
+            }, enabled = !busy && !parentBusy && canModifyLocal) { Text("Enable on this device") } },
+            dismissButton = { TextButton(onClick = { automaticHistory = null }) { Text("Cancel") } })
     }
     export?.let { approved ->
         val snapshot = requireNotNull(approved.snapshot)
@@ -173,7 +227,7 @@ internal fun GuardianExtendedLibraryControls(
             text = { Text("${plan.albums.size} albums, ${plan.artists.size} artists, ${plan.history.size} listening events to add. " +
                 "${plan.missingAlbums.size + plan.missingArtists.size + plan.missingSongs.size} catalog records need fetching. " +
                 "$conflicts private-data conflicts. Existing local items will not be replaced. " +
-                "Audio is not downloaded, and saved history restores events, not aggregate play counters.") },
+                "Audio is not downloaded. Restored history adds missing events and updates listening-time totals plus monthly and lifetime play counts.") },
             confirmButton = { TextButton(onClick = {
                 restore = null
                 perform { cloud.confirmRestore(approved, confirmed = true); message = "Extended library restored." }
@@ -188,7 +242,12 @@ internal fun GuardianExtendedLibraryControls(
                 else "This removes saved albums, artists and listening history from the extended cloud backup. Local files, favorites, playlists and membership stay.") },
             confirmButton = { TextButton(onClick = {
                 clear = null
-                perform { stopAutomatic(); cloud.confirmClear(approved, confirmed = true); message = "Selected cloud data cleared." }
+                perform {
+                    stopAutomatic()
+                    stopHistoryAutomatic()
+                    cloud.confirmClear(approved, confirmed = true)
+                    message = "Selected cloud data cleared."
+                }
             }, enabled = !busy && !parentBusy) { Text("Clear", color = MaterialTheme.colorScheme.error) } },
             dismissButton = { TextButton(onClick = { clear = null }) { Text("Cancel") } })
     }
