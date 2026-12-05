@@ -11,6 +11,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.collectLatest
 import java.io.IOException
 
 /** Separate, explicit opt-in for append-only listening-history upload and restore. */
@@ -32,9 +35,21 @@ internal object GuardianHistoryAutoSync {
     private var configuration: Config? = null
     private var generation = 0L
     private var preparing = false
+    private var pending = false
     private var job: Job? = null
+    private var observer: Job? = null
 
     fun ticket(): Long = synchronized(lock) { generation }
+
+    fun watch(account: String, changes: Flow<Set<String>>, current: () -> Boolean) = synchronized(lock) {
+        observer?.cancel()
+        observer = scope.launch {
+            changes.collectLatest {
+                delay(5_000L)
+                if (current()) schedule(account)
+            }
+        }
+    }
 
     suspend fun enable(
         context: Context,
@@ -105,6 +120,9 @@ internal object GuardianHistoryAutoSync {
         if (forget && (account == null || !GuardianSyncConsent.owns(context, account))) return@synchronized
         generation++
         configuration = null
+        observer?.cancel()
+        observer = null
+        pending = false
         job?.cancel()
         if (forget) GuardianSyncConsent.clear(context, requireNotNull(account), history = true)
         state.value = Status.DISABLED
@@ -112,7 +130,12 @@ internal object GuardianHistoryAutoSync {
 
     fun schedule(account: String) = synchronized(lock) {
         val selected = configuration ?: return@synchronized
-        if (selected.account != account || job?.isCompleted == false) return@synchronized
+        if (selected.account != account) return@synchronized
+        if (job?.isCompleted == false) {
+            pending = true
+            return@synchronized
+        }
+        pending = false
         val next = scope.launch(start = CoroutineStart.LAZY) {
             try {
                 check(selected.current())
@@ -150,6 +173,18 @@ internal object GuardianHistoryAutoSync {
             }
         }
         job = next
+        next.invokeOnCompletion {
+            val runAgain = synchronized(lock) {
+                if (configuration === selected && pending && selected.current()) {
+                    pending = false
+                    true
+                } else {
+                    pending = false
+                    false
+                }
+            }
+            if (runAgain) schedule(account)
+        }
         state.value = Status.SYNCING
         next.start()
     }
