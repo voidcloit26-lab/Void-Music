@@ -91,7 +91,7 @@ class ExtendedProtocolTests(unittest.TestCase):
     def test_device_addition_preserves_existing_device_and_prepared_request(self):
         self.activate()
         nonce, sig = self.prepare("extended_read", {})
-        _, replacement_pub, replacement = device()
+        _, _, replacement = device()
         self.store.recover(self.account, self.recovery, replacement)
         self.assertEqual(self.api.execute("a", self.pub, nonce, sig, "extended_read", {}),
                          {"revision": 0, "library": None})
