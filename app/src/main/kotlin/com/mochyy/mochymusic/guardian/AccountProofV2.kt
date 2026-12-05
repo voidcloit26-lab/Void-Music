@@ -12,6 +12,7 @@ internal object AccountProofV2 {
         "lease_versioned" to setOf("version_code", "signer_sha256"),
         "status" to emptySet(), "profile" to emptySet(), "redeem_free" to setOf("code"),
         "cloud_read" to emptySet(), "cloud_write" to setOf("revision", "library"),
+        "cloud_replace_reviewed" to setOf("revision", "library"),
         "cloud_clear" to setOf("revision"), "release_policy" to emptySet(),
         "extended_read" to emptySet(), "extended_write" to setOf("revision", "library"),
         "extended_clear" to setOf("revision"), "extended_history_clear" to setOf("revision"),
