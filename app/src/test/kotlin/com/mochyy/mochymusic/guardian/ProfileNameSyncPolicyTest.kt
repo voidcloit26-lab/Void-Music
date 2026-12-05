@@ -32,9 +32,17 @@ class ProfileNameSyncPolicyTest {
     }
 
     @Test
-    fun explicitSaveUsesTheLatestObservedRevision() {
+    fun ordinarySaveUsesItsBaseRevisionAndCannotSilentlyOverwriteAnotherDevice() {
         check(
             ProfileNameSyncPolicy.decide("Chosen name", true, 1L, 5L, "Other device name", true) ==
+                ProfileNameSyncPolicy.Decision.Upload(1L)
+        )
+    }
+
+    @Test
+    fun explicitSaveWithoutPendingEditUsesCurrentCloudRevision() {
+        check(
+            ProfileNameSyncPolicy.decide("Chosen name", false, 1L, 5L, "Other device name", true) ==
                 ProfileNameSyncPolicy.Decision.Upload(5L)
         )
     }
