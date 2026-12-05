@@ -91,9 +91,10 @@ object ProfileStore {
         }
     }
 
-    suspend fun markCloudSynced(context: Context, revision: Long) {
+    suspend fun markCloudSynced(context: Context, revision: Long, name: String? = null) {
         require(revision >= 0L)
         context.applicationContext.dataStore.edit { prefs ->
+            if (name != null) prefs[UsernameKey] = name
             prefs[ProfileCloudRevisionKey] = revision
             prefs[ProfileSyncBaseRevisionKey] = revision
             prefs[ProfileSyncPendingKey] = false
