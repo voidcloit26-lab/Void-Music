@@ -75,7 +75,11 @@ internal object GuardianV2Runtime {
             // Optional cloud work must never delay the returning user's entry.
             val syncTicket = GuardianAutomaticSync.ticket()
             (app as com.mochyy.mochymusic.App).applicationScope.launch(Dispatchers.IO) {
-                if (binding == restored && allowed(app)) resumeAutomaticSync(app, restored, syncTicket)
+                if (binding == restored && allowed(app)) {
+                    val localName = ProfileStore.currentName(app)
+                    syncProfileName(app, localName, explicitSave = false)
+                    if (binding == restored && allowed(app)) resumeAutomaticSync(app, restored, syncTicket)
+                }
             }
             allowed(context)
         }
@@ -266,7 +270,11 @@ internal object GuardianV2Runtime {
                         }
                         val syncTicket = GuardianAutomaticSync.ticket()
                         (app as com.mochyy.mochymusic.App).applicationScope.launch(Dispatchers.IO) {
-                            if (binding == b && allowed(app)) resumeAutomaticSync(app, b, syncTicket)
+                            if (binding == b && allowed(app)) {
+                                val localName = ProfileStore.currentName(app)
+                                syncProfileName(app, localName, explicitSave = false)
+                                if (binding == b && allowed(app)) resumeAutomaticSync(app, b, syncTicket)
+                            }
                         }
                     }
                     saved
