@@ -37,7 +37,9 @@ internal object ProfileNameSyncPolicy {
 
         if (explicitSave) {
             require(localName.isNotBlank())
-            return Decision.Upload(cloudRevision)
+            // An ordinary Save must not silently overwrite a name changed on
+            // another device since this local edit was made.
+            return Decision.Upload(if (pendingLocalEdit) baseRevision else cloudRevision)
         }
 
         if (pendingLocalEdit) {
