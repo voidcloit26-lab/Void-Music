@@ -21,6 +21,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import timber.log.Timber
 import java.io.File
 
@@ -59,9 +60,11 @@ object ProfileStore {
         }
         oldPath?.let { deleteOldPhoto(app, it) }
         if (name.isNotBlank()) {
-            // Local edits are durable even when the account is offline or not linked yet.
-            // Guardian will synchronize them after the next verified account authorization.
-            runCatching { GuardianV2Runtime.syncProfileName(app, name, explicitSave = true) }
+            // Local edits are durable immediately; network synchronization must not
+            // block closing the editor or depend on the current screen's lifecycle.
+            (app as com.mochyy.mochymusic.App).applicationScope.launch(Dispatchers.IO) {
+                runCatching { GuardianV2Runtime.syncProfileName(app, name, explicitSave = true) }
+            }
         }
     }
 
