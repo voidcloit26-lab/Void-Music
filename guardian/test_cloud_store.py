@@ -59,3 +59,14 @@ class CloudStoreTests(unittest.TestCase):
         for bad in ({**self.data,"history":[]},{**self.data,"favorites":["/local/file.mp3"]},{**self.data,"favorites":["https://example.com"]},{**self.data,"favorites":["a","a"]},{**self.data,"preferences":{"token":"secret"}},{**self.data,"preferences":{"shuffle":1}}):
             with self.assertRaises(ValueError):
                 normalize(bad)
+    def test_empty_snapshot_cannot_replace_existing_library(self):
+        self.s.write_library(self.a,"a"*64,0,self.data)
+        empty={"favorites":[],"playlists":[],"preferences":{}}
+        with self.assertRaisesRegex(RevisionConflict,"empty snapshot cannot replace existing library"):
+            self.s.write_library(self.a,"a"*64,1,empty)
+        self.assertEqual(self.s.read_library(self.a,"a"*64),(1,self.data))
+
+    def test_explicit_clear_remains_available(self):
+        self.s.write_library(self.a,"a"*64,0,self.data)
+        self.assertEqual(self.s.clear_library(self.a,"a"*64,1),2)
+        self.assertEqual(self.s.read_library(self.a,"a"*64),(2,{"favorites":[],"playlists":[],"preferences":{}}))
