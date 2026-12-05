@@ -5,6 +5,7 @@ import android.content.Intent
 import android.util.Base64
 import com.clerk.api.Clerk
 import com.mochyy.mochymusic.MainActivity
+import com.mochyy.mochymusic.ui.screens.profile.ProfileStore
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -74,7 +75,15 @@ internal object GuardianV2Runtime {
             // Optional cloud work must never delay the returning user's entry.
             val syncTicket = GuardianAutomaticSync.ticket()
             (app as com.mochyy.mochymusic.App).applicationScope.launch(Dispatchers.IO) {
-                if (binding == restored && allowed(app)) resumeAutomaticSync(app, restored, syncTicket)
+                if (binding == restored && allowed(app)) {
+                    launch(Dispatchers.IO) {
+                        if (binding == restored && allowed(app)) {
+                            val localName = ProfileStore.currentName(app)
+                            syncProfileName(app, localName, explicitSave = false)
+                        }
+                    }
+                    resumeAutomaticSync(app, restored, syncTicket)
+                }
             }
             allowed(context)
         }
@@ -87,6 +96,162 @@ internal object GuardianV2Runtime {
 
     fun authorizedWorkTicket(context: Context): Any? = synchronized(stateLock) {
         if (allowed(context)) workEpoch.current() else null
+    }
+
+    /**
+     * Synchronize the editable app profile name after account authorization.
+     * A pending offline edit is uploaded only if its base revision is still current;
+     * otherwise the cloud value is recorded for explicit user review.
+     */
+    suspend fun syncProfileName(context: Context, localName: String, explicitSave: Boolean): Boolean =
+        withContext(Dispatchers.IO) {
+            val app = context.applicationContext
+            val b = synchronized(stateLock) {
+                binding?.takeIf { allowed(app) && current(it) }
+            } ?: return@withContext false
+            val active = { binding == b && current(b) && allowed(app) }
+            val client = GuardianAccountClient(
+                origin,
+                { ClerkQaBridge.currentSession() },
+                b.subject,
+                b.session,
+                operationAllowed = active,
+            )
+            try {
+                val remote = client.request("profile_name_read", emptyMap())
+                check(active()) { "Profile sync authorization changed" }
+                val revision = remote.getLong("revision")
+                val cloudName = remote.opt("display_name").let {
+                    if (it == null || it == JSONObject.NULL) null else it as? String
+                }?.takeIf { it.isNotBlank() }
+
+                var savedAccount = ProfileStore.syncAccount(app)
+                if (explicitSave && savedAccount != null && savedAccount != b.account) {
+                    // A deliberate save after switching accounts adopts the
+                    // current remote revision, not the previous account's revision.
+                    ProfileStore.bindPendingEditToAccount(app, b.account, revision)
+                    savedAccount = b.account
+                }
+                val localBelongsToAccount = ProfileNameSyncPolicy.localNameBelongsToAccount(savedAccount, b.account)
+                if (!localBelongsToAccount) ProfileStore.clearCloudConflict(app)
+                if (!localBelongsToAccount && cloudName == null && !explicitSave) {
+                    // Never seed a new account from the previous account's local name.
+                    return@withContext false
+                }
+                val effectiveLocalName = if (localBelongsToAccount || explicitSave) localName else ""
+                val pending = (localBelongsToAccount || explicitSave) && ProfileStore.hasPendingSync(app)
+                val baseRevision = if (savedAccount == b.account) ProfileStore.pendingBaseRevision(app) else revision
+                when (val decision = ProfileNameSyncPolicy.decide(
+                    localName = effectiveLocalName,
+                    pendingLocalEdit = pending,
+                    baseRevision = baseRevision,
+                    cloudRevision = revision,
+                    cloudName = cloudName,
+                    explicitSave = explicitSave,
+                )) {
+                    is ProfileNameSyncPolicy.Decision.Upload -> {
+                        val saved = client.request(
+                            "profile_name_write",
+                            mapOf("revision" to decision.expectedRevision, "display_name" to effectiveLocalName),
+                        )
+                        check(active()) { "Profile sync authorization changed" }
+                        ProfileStore.markCloudSynced(app, b.account, saved.getLong("revision"), effectiveLocalName)
+                    }
+                    is ProfileNameSyncPolicy.Decision.ApplyCloud ->
+                        ProfileStore.applyCloudName(app, b.account, decision.name, decision.revision)
+                    is ProfileNameSyncPolicy.Decision.Conflict -> {
+                        if (decision.remoteName != null) {
+                            ProfileStore.recordCloudConflict(app, decision.remoteName, revision)
+                        }
+                        return@withContext false
+                    }
+                    is ProfileNameSyncPolicy.Decision.MarkSynced ->
+                        ProfileStore.markCloudSynced(app, b.account, decision.revision)
+                }
+                true
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: GuardianAccountClient.RequestFailed) {
+                if (e.status == 409 && active()) {
+                    try {
+                        val latest = client.request("profile_name_read", emptyMap())
+                        val latestRevision = latest.getLong("revision")
+                        val latestName = latest.opt("display_name").let {
+                            if (it == null || it == JSONObject.NULL) null else it as? String
+                        }?.takeIf { it.isNotBlank() }
+                        if (latestName != null && active()) {
+                            ProfileStore.recordCloudConflict(app, latestName, latestRevision)
+                        }
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        // Keep the durable local pending edit; the next account refresh retries.
+                    }
+                }
+                false
+            } catch (_: Exception) {
+                false
+            }
+        }
+
+    suspend fun keepLocalProfileName(context: Context, localName: String): Boolean = withContext(Dispatchers.IO) {
+        val normalizedName = ProfileNameSyncPolicy.normalizeName(localName)
+        val app = context.applicationContext
+        val b = synchronized(stateLock) {
+            binding?.takeIf { allowed(app) && current(it) }
+        } ?: return@withContext false
+        val active = { binding == b && current(b) && allowed(app) }
+        val client = GuardianAccountClient(
+            origin,
+            { ClerkQaBridge.currentSession() },
+            b.subject,
+            b.session,
+            operationAllowed = active,
+        )
+        try {
+            val remote = client.request("profile_name_read", emptyMap())
+            check(active()) { "Profile sync authorization changed" }
+            val saved = client.request(
+                "profile_name_write",
+                mapOf("revision" to remote.getLong("revision"), "display_name" to normalizedName),
+            )
+            check(active()) { "Profile sync authorization changed" }
+            ProfileStore.markCloudSynced(app, b.account, saved.getLong("revision"), normalizedName)
+            true
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    suspend fun acceptCloudProfileName(context: Context): Boolean = withContext(Dispatchers.IO) {
+        val app = context.applicationContext
+        val b = synchronized(stateLock) {
+            binding?.takeIf { allowed(app) && current(it) }
+        } ?: return@withContext false
+        val active = { binding == b && current(b) && allowed(app) }
+        val client = GuardianAccountClient(
+            origin,
+            { ClerkQaBridge.currentSession() },
+            b.subject,
+            b.session,
+            operationAllowed = active,
+        )
+        try {
+            val remote = client.request("profile_name_read", emptyMap())
+            check(active()) { "Profile sync authorization changed" }
+            val revision = remote.getLong("revision")
+            val name = remote.opt("display_name").let {
+                if (it == null || it == JSONObject.NULL) null else it as? String
+            }?.takeIf { it.isNotBlank() } ?: return@withContext false
+            ProfileStore.applyCloudName(app, b.account, name, revision)
+            true
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            false
+        }
     }
 
     private fun revokeLocked(context: Context) {
@@ -185,7 +350,15 @@ internal object GuardianV2Runtime {
                         }
                         val syncTicket = GuardianAutomaticSync.ticket()
                         (app as com.mochyy.mochymusic.App).applicationScope.launch(Dispatchers.IO) {
-                            if (binding == b && allowed(app)) resumeAutomaticSync(app, b, syncTicket)
+                            if (binding == b && allowed(app)) {
+                                launch(Dispatchers.IO) {
+                                    if (binding == b && allowed(app)) {
+                                        val localName = ProfileStore.currentName(app)
+                                        syncProfileName(app, localName, explicitSave = false)
+                                    }
+                                }
+                                resumeAutomaticSync(app, b, syncTicket)
+                            }
                         }
                     }
                     saved
