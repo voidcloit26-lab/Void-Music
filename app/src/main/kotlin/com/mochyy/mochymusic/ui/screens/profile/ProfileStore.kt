@@ -114,6 +114,9 @@ object ProfileStore {
     suspend fun acceptCloudConflict(context: Context): Boolean =
         GuardianV2Runtime.acceptCloudProfileName(context)
 
+    suspend fun keepLocalConflict(context: Context, name: String): Boolean =
+        GuardianV2Runtime.keepLocalProfileName(context, ProfileNameSyncPolicy.normalizeName(name))
+
     suspend fun cloudConflictName(context: Context): String =
         context.applicationContext.dataStore.data.first()[ProfileSyncConflictRemoteNameKey].orEmpty()
 
