@@ -110,10 +110,15 @@ class IdentityStore:
                 raise MembershipDenied("device already assigned")
             if db.execute("SELECT 1 FROM accounts_v2 WHERE device=? AND id<>?", (device, account)).fetchone():
                 raise MembershipDenied("device already assigned")
-            db.execute("INSERT INTO account_devices_v2(account,device,added_at) VALUES (?,?,?) ON CONFLICT(account,device) DO NOTHING",
-                       (account, device, self._now()))
-            db.execute("UPDATE accounts_v2 SET recovery=? WHERE id=?",
-                       (self._digest("recovery", replacement), account))
+            now = self._now()
+            db.execute("UPDATE account_devices_v2 SET revoked_at=? WHERE account=? AND revoked_at IS NULL AND device<>?",
+                       (now, account, device))
+            db.execute("""INSERT INTO account_devices_v2(account,device,added_at,revoked_at)
+                          VALUES (?,?,?,NULL)
+                          ON CONFLICT(account,device) DO UPDATE SET added_at=excluded.added_at,revoked_at=NULL""",
+                       (account, device, now))
+            db.execute("UPDATE accounts_v2 SET device=?, recovery=? WHERE id=?",
+                       (device, self._digest("recovery", replacement), account))
         return replacement
 
     @staticmethod
