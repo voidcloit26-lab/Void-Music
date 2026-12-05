@@ -254,6 +254,14 @@ val InfiniteQueueKey = booleanPreferencesKey("infiniteQueue")
 val SetupCompletedKey = booleanPreferencesKey("setupCompleted")
 val UsernameKey = stringPreferencesKey("username")
 val ProfilePicUriKey = stringPreferencesKey("profilePicUri")
+/** Last server revision applied to this installation's app profile name. */
+val ProfileCloudRevisionKey = longPreferencesKey("profileCloudRevision")
+/** A local profile-name edit that has not yet been accepted by Guardian. */
+val ProfileSyncPendingKey = booleanPreferencesKey("profileSyncPending")
+/** Server revision observed when the pending local edit was made. */
+val ProfileSyncBaseRevisionKey = longPreferencesKey("profileSyncBaseRevision")
+/** A newer cloud name that needs the user's review before resolving a local offline edit. */
+val ProfileSyncConflictRemoteNameKey = stringPreferencesKey("profileSyncConflictRemoteName")
 val AutoDownloadOnLikeKey = booleanPreferencesKey("autoDownloadOnLike")
 val SimilarContent = booleanPreferencesKey("similarContent")
 val DontSkipOnFailureKey = booleanPreferencesKey("dontSkipOnFailure")
