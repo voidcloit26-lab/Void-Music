@@ -62,6 +62,18 @@ class ProfileNameSyncPolicyTest {
         }.isFailure)
     }
     @Test
+    fun localProfileNameIsNotReusedAcrossDifferentAccounts() {
+        val accountA = "a".repeat(32)
+        val accountB = "b".repeat(32)
+        check(ProfileNameSyncPolicy.localNameBelongsToAccount(null, accountA))
+        check(ProfileNameSyncPolicy.localNameBelongsToAccount(accountA, accountA))
+        check(!ProfileNameSyncPolicy.localNameBelongsToAccount(accountA, accountB))
+        check(runCatching {
+            ProfileNameSyncPolicy.localNameBelongsToAccount("invalid", accountB)
+        }.isFailure)
+    }
+
+    @Test
     fun inputLimitCountsUnicodeCodePointsAndNeverSplitsSurrogatePairs() {
         val limited = ProfileNameSyncPolicy.limitNameInput("😀".repeat(40))
         check(limited == "😀".repeat(32))
