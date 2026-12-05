@@ -1,0 +1,53 @@
+name: VOID Guardian V2 Android QA
+on:
+  push:
+    branches: [fix/multi-device-account-staging]
+    paths:
+      - '.github/workflows/void-guardian-v2-android-qa.yml'
+      - 'app/src/**'
+      - 'app/build.gradle.kts'
+      - 'gradle/**'
+      - 'gradle.properties'
+      - 'build.gradle.kts'
+      - 'settings.gradle.kts'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: void-guardian-v2-android-qa
+  cancel-in-progress: false
+jobs:
+  qa:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      VOID_CLERK_QA_ENABLED: 'true'
+      VOID_CLERK_QA_PUBLISHABLE_KEY: pk_test_bGl2aW5nLXRhZHBvbGUtNTE4Mi5jbGVyay5hY2NvdW50cy5kZXYk
+      VOID_GUARDIAN_V2_ENFORCED: 'true'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Install Android build dependencies
+        run: sdkmanager --channel=3 'platforms;android-37.0' 'build-tools;36.0.0' 'ndk;27.0.12077973' 'cmake;3.22.1'
+      - name: Build QA-only V2 APK and run Kotlin unit tests
+        run: |
+          set -euo pipefail
+          mkdir -p "$HOME/.android"
+          if [ ! -e "$HOME/.android/debug.keystore" ]; then
+            keytool -genkeypair -keystore "$HOME/.android/debug.keystore" -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=VOID Guardian V2 QA,O=Android,C=IN"
+          fi
+          chmod +x gradlew
+          ./gradlew --console=plain --no-configuration-cache :app:assembleUniversalGmsFast :app:testUniversalGmsFastUnitTest --warning-mode summary
+      - uses: actions/upload-artifact@v4
+        with:
+          name: void-guardian-v2-qa-apk-not-release
+          path: app/build/outputs/apk/universalGms/fast/*.apk
+          retention-days: 3
+          if-no-files-found: error
