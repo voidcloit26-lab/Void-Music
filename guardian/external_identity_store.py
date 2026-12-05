@@ -64,6 +64,27 @@ class ExternalIdentityStore(IdentityStore):
             self._require_device(db,row[0],device)
             return row[0]
 
+    def register_device(self, verified_issuer, verified_subject, verified_device):
+        """Add a verified new device without revoking any existing device."""
+        identity=self._identity(verified_issuer,verified_subject)
+        device=self._device(verified_device)
+        with self.transaction() as db:
+            row=db.execute("SELECT account FROM external_identity_v2 WHERE identity=?",(identity,)).fetchone()
+            if not row:
+                raise MembershipDenied("identity not linked")
+            account=row[0]
+            assigned=db.execute("SELECT account,revoked_at FROM account_devices_v2 WHERE device=?",(device,)).fetchone()
+            if assigned:
+                if assigned[0]!=account or assigned[1] is not None:
+                    raise MembershipDenied("device unavailable")
+                return account
+            legacy=db.execute("SELECT id FROM accounts_v2 WHERE device=?",(device,)).fetchone()
+            if legacy and legacy[0]!=account:
+                raise MembershipDenied("device already assigned")
+            db.execute("INSERT INTO account_devices_v2(account,device,added_at) VALUES (?,?,?)",
+                       (account,device,self._now()))
+            return account
+
     def register(self, verified_issuer, verified_subject, verified_device):
         """Create a new unactivated account atomically after device proof.
 
