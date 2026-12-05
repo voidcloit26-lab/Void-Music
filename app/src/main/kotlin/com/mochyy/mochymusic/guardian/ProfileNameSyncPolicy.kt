@@ -1,7 +1,22 @@
 package com.mochyy.mochymusic.guardian
 
+import java.text.Normalizer
+
 /** Pure conflict policy for the editable account profile name. */
 internal object ProfileNameSyncPolicy {
+    fun normalizeName(value: String): String {
+        val normalized = Normalizer.normalize(value.trim(), Normalizer.Form.NFC)
+        require(normalized.codePointCount(0, normalized.length) in 1..32)
+        val bidiControls = setOf(0x061c, 0x200e, 0x200f, 0x202a, 0x202b, 0x202c,
+            0x202d, 0x202e, 0x2066, 0x2067, 0x2068, 0x2069)
+        require(normalized.codePoints().toArray().none { codePoint ->
+            Character.getType(codePoint) == Character.CONTROL.toInt() ||
+                Character.getType(codePoint) == Character.SURROGATE.toInt() ||
+                codePoint in bidiControls
+        })
+        return normalized
+    }
+
     sealed interface Decision {
         data class Upload(val expectedRevision: Long) : Decision
         data class ApplyCloud(val name: String, val revision: Long) : Decision
