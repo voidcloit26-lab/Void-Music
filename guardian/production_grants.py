@@ -33,7 +33,7 @@ TABLES = {
     'business': {'memberships_v2':'S','invitations_v2':'I','business_settings_v2':'S','business_audit_v2':'SI','business_session_v2':'SIUD','business_login_budget_v2':'SIU','owner_request_budget_v2':'SIU','activation_codes_v2':'SI','collective_codes_v3':'SI','collective_redemptions_v3':'S','claim_history_v6':'S'},
 }
 EXTRAS = {
-    'account': {'account_devices_v2':{'I':('account','device','added_at'),'U':('revoked_at')},'activation_codes_v2':{'U':('redeemed_account','redeemed_at')},'collective_codes_v3':{'U':('used_count',)},'extended_library_v4':{'U':('revision','payload','updated_at')}},
+    'account': {'account_profile_v2':{'I':('account','revision','display_name','updated_at'),'U':('revision','display_name','updated_at')},'account_devices_v2':{'I':('account','device','added_at'),'U':('revoked_at')},'activation_codes_v2':{'U':('redeemed_account','redeemed_at')},'collective_codes_v3':{'U':('used_count',)},'extended_library_v4':{'U':('revision','payload','updated_at')}},
     'business': {'accounts_v2':{'S':('id','created_at')},'memberships_v2':{'U':('state',)},'business_settings_v2':{'U':('usd_cents',)},'activation_codes_v2':{'U':('cancelled_at',)},'collective_codes_v3':{'U':('cancelled_at',)}},
 }
 LETTERS = dict(zip(TABLE_PRIVS, 'SIUDTRGM'))
