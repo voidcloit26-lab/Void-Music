@@ -310,6 +310,9 @@ internal fun GuardianAccountQaScreen(client: GuardianAccountClient, lease: Guard
         if (account != null) {
             Text("VOID Membership", style = MaterialTheme.typography.headlineSmall)
             profile?.let { info ->
+                (info.opt("display_name") as? String)?.takeIf { it.isNotBlank() }?.let { name ->
+                    Text(name, style = MaterialTheme.typography.titleMedium)
+                }
                 Text(info.getString("email"), style = MaterialTheme.typography.bodyMedium)
                 Text("Activation claims: ${info.getInt("total_claims")} · Renewals: ${info.getInt("renewals")}", style = MaterialTheme.typography.bodySmall)
             }

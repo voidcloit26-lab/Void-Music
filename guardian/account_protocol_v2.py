@@ -23,7 +23,7 @@ from guardian.membership_rules import MembershipDenied
 from guardian.external_identity_store import ExternalIdentityStore
 from guardian.cloud_store import CloudStore
 from guardian.durable_challenges import DurableChallenges, ChallengeDenied
-from guardian.clerk_profile import verified_primary_email
+from guardian.clerk_profile import verified_primary_email, verified_display_name
 from guardian.version_gate import UpdateRequired
 from guardian.release_policy import verify_policy
 from guardian.release_download import DownloadUnavailable
@@ -284,7 +284,9 @@ class AccountProtocol:
         if action == "profile":
             if self.profile_lookup is None or self.activation_codes is None:
                 raise MembershipDenied("profile unavailable")
-            email = verified_primary_email(session.subject, self.profile_lookup(session.subject))
+            clerk_profile = self.profile_lookup(session.subject)
+            email = verified_primary_email(session.subject, clerk_profile)
+            display_name = verified_display_name(session.subject, clerk_profile)
             with self.store.transaction() as db:
                 self.store._require_device(db, account, self.store._device(fingerprint))
                 if self.activation_codes.archive_history:
@@ -300,8 +302,8 @@ class AccountProtocol:
             counts = {kind: int(count) for kind, count in rows}
             for kind, count in collective_rows:
                 counts[kind] = counts.get(kind, 0) + int(count)
-            return {"account": account, "email": email, "total_claims": sum(counts.values()),
-                    "renewals": counts.get("renewal", 0)}
+            return {"account": account, "email": email, "display_name": display_name,
+                    "total_claims": sum(counts.values()), "renewals": counts.get("renewal", 0)}
         if action == "status":
             member = self.store.membership(account, fingerprint)
             now = self.store._now()

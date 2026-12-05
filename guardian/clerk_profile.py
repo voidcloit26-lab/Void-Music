@@ -87,3 +87,24 @@ def verified_primary_email(subject, profile):
             not isinstance(verification,dict) or verification.get("status")!="verified"):
         raise SessionDenied("verified email required")
     return email
+
+def verified_display_name(subject, profile):
+    """Return a bounded display name from the authenticated user's Clerk profile."""
+    if (not isinstance(profile, dict) or profile.get("id") != subject or
+            profile.get("banned") is True or profile.get("locked") is True):
+        raise SessionDenied("verified profile required")
+
+    def clean(value, limit):
+        if not isinstance(value, str):
+            return None
+        value = " ".join(value.split())
+        if not value or len(value) > limit or any(ord(char) < 32 or 127 <= ord(char) < 160 for char in value):
+            return None
+        return value
+
+    first = clean(profile.get("first_name"), 80)
+    last = clean(profile.get("last_name"), 80)
+    full = " ".join(part for part in (first, last) if part)
+    if full and len(full) <= 120:
+        return full
+    return clean(profile.get("username"), 64)
