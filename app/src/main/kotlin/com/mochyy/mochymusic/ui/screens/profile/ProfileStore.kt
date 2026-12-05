@@ -9,11 +9,17 @@ import android.content.Context
 import android.net.Uri
 import androidx.datastore.preferences.core.edit
 import com.mochyy.mochymusic.constants.ProfilePicUriKey
+import com.mochyy.mochymusic.constants.ProfileCloudRevisionKey
+import com.mochyy.mochymusic.constants.ProfileSyncBaseRevisionKey
+import com.mochyy.mochymusic.constants.ProfileSyncConflictRemoteNameKey
+import com.mochyy.mochymusic.constants.ProfileSyncPendingKey
 import com.mochyy.mochymusic.constants.UsernameKey
+import com.mochyy.mochymusic.guardian.GuardianV2Runtime
 import com.mochyy.mochymusic.utils.dataStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.flow.first
 import timber.log.Timber
 import java.io.File
 
@@ -41,13 +47,62 @@ object ProfileStore {
         var oldPath: String? = null
         app.dataStore.edit { prefs ->
             prefs[UsernameKey] = name
+            val currentRevision = prefs[ProfileCloudRevisionKey] ?: 0L
+            prefs[ProfileSyncBaseRevisionKey] = currentRevision
+            prefs[ProfileSyncPendingKey] = true
+            prefs.remove(ProfileSyncConflictRemoteNameKey)
             if (newPath != null) {
                 oldPath = prefs[ProfilePicUriKey]
                 prefs[ProfilePicUriKey] = newPath
             }
         }
         oldPath?.let { deleteOldPhoto(app, it) }
+        if (name.isNotBlank()) {
+            // Local edits are durable even when the account is offline or not linked yet.
+            // Guardian will synchronize them after the next verified account authorization.
+            runCatching { GuardianV2Runtime.syncProfileName(app, name, explicitSave = true) }
+        }
     }
+
+    suspend fun currentName(context: Context): String =
+        context.applicationContext.dataStore.data.first()[UsernameKey].orEmpty()
+
+    suspend fun pendingBaseRevision(context: Context): Long =
+        context.applicationContext.dataStore.data.first()[ProfileSyncBaseRevisionKey] ?: 0L
+
+    suspend fun hasPendingSync(context: Context): Boolean =
+        context.applicationContext.dataStore.data.first()[ProfileSyncPendingKey] == true
+
+    suspend fun applyCloudName(context: Context, name: String, revision: Long) {
+        require(name.isNotBlank() && revision >= 0L)
+        context.applicationContext.dataStore.edit { prefs ->
+            prefs[UsernameKey] = name
+            prefs[ProfileCloudRevisionKey] = revision
+            prefs[ProfileSyncBaseRevisionKey] = revision
+            prefs[ProfileSyncPendingKey] = false
+            prefs.remove(ProfileSyncConflictRemoteNameKey)
+        }
+    }
+
+    suspend fun markCloudSynced(context: Context, revision: Long) {
+        require(revision >= 0L)
+        context.applicationContext.dataStore.edit { prefs ->
+            prefs[ProfileCloudRevisionKey] = revision
+            prefs[ProfileSyncBaseRevisionKey] = revision
+            prefs[ProfileSyncPendingKey] = false
+            prefs.remove(ProfileSyncConflictRemoteNameKey)
+        }
+    }
+
+    suspend fun recordCloudConflict(context: Context, remoteName: String) {
+        require(remoteName.isNotBlank())
+        context.applicationContext.dataStore.edit { prefs ->
+            prefs[ProfileSyncConflictRemoteNameKey] = remoteName
+        }
+    }
+
+    suspend fun cloudConflictName(context: Context): String =
+        context.applicationContext.dataStore.data.first()[ProfileSyncConflictRemoteNameKey].orEmpty()
 
     /** Removes a picture this class copied earlier; anything else (a content uri, someone else's file) stays. */
     private fun deleteOldPhoto(context: Context, path: String) {
