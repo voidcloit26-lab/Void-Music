@@ -129,7 +129,7 @@ class AccountProtocol:
             raise MembershipDenied("release download disabled")
         if action == "release_policy" and self.release_registry is None:
             raise MembershipDenied("release checks disabled")
-        # Except for registration and recovery, only the current linked device may allocate challenges.
+        # Registration, recovery and verified secondary-device enrollment may begin before device linkage.
         if action in ("register_with_code", "redeem_activation") and self.activation_codes is None:
             raise MembershipDenied("activation upgrade disabled")
         if action not in ("register", "recover", "register_with_code", "identity_role", "register_owner", "add_device"):
