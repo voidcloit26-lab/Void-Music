@@ -128,7 +128,7 @@ internal object GuardianHistoryAutoSync {
         state.value = Status.DISABLED
     }
 
-    fun schedule(account: String) = synchronized(lock) {
+    fun schedule(account: String): Unit = synchronized(lock) {
         val selected = configuration ?: return@synchronized
         if (selected.account != account) return@synchronized
         if (job?.isCompleted == false) {
@@ -174,7 +174,7 @@ internal object GuardianHistoryAutoSync {
         }
         job = next
         next.invokeOnCompletion {
-            val runAgain = synchronized(lock) {
+            val runAgain: Boolean = synchronized(lock) {
                 if (configuration === selected && pending && selected.current()) {
                     pending = false
                     true
