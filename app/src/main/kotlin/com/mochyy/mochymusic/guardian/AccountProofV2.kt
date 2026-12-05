@@ -10,7 +10,9 @@ internal object AccountProofV2 {
         "identity_role" to emptySet(), "register_owner" to emptySet(),
         "rotate_recovery" to emptySet(), "lease" to emptySet(),
         "lease_versioned" to setOf("version_code", "signer_sha256"),
-        "status" to emptySet(), "profile" to emptySet(), "redeem_free" to setOf("code"),
+        "status" to emptySet(), "profile" to emptySet(),
+        "profile_name_read" to emptySet(), "profile_name_write" to setOf("revision", "display_name"),
+        "redeem_free" to setOf("code"),
         "cloud_read" to emptySet(), "cloud_write" to setOf("revision", "library"),
         "cloud_replace_reviewed" to setOf("revision", "library"),
         "cloud_clear" to setOf("revision"), "release_policy" to emptySet(),
@@ -76,6 +78,12 @@ internal object AccountProofV2 {
         }
         if ("recovery" in body) require((body["recovery"] as? String)?.length == 43)
         if ("code" in body) require((body["code"] as? String)?.length == 43)
+        if (action == "profile_name_write") {
+            val name = body["display_name"] as? String
+                ?: throw IllegalArgumentException("Display name required")
+            require(name == name.trim() && name.length in 1..32)
+            require(name.none { it.code < 32 || it in "\\u061c\\u200e\\u200f\\u202a\\u202b\\u202c\\u202d\\u202e\\u2066\\u2067\\u2068\\u2069" })
+        }
         return encode(body).also { require(it.length <= 600 * 1024) }
     }
 
