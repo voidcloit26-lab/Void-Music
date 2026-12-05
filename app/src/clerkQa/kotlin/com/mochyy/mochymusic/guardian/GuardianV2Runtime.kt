@@ -325,6 +325,7 @@ internal object GuardianV2Runtime {
             }
         }
         resumeHistorySync(context, b)
+        GuardianHistoryAutoSync.schedule(b.account)
     }
 
     fun disableAutomaticSync(context: Context, account: String) {
