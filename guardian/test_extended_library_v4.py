@@ -106,7 +106,8 @@ class ExtendedLibraryTests(unittest.TestCase):
         self.assertEqual(self.store.write(self.a, "a"*64, 0, self.data), 1)
         self.assertEqual(self.store.clear_history(self.a, "a"*64, 1), 2)
         self.assertIsNone(self.store.read(self.a, "a"*64)[1]["history"])
-        metadata_only = {"albums": [], "artists": [], "history": None}
+        cleared = self.store.read(self.a, "a"*64)[1]
+        metadata_only = {"albums": cleared["albums"], "artists": cleared["artists"], "history": None}
         self.assertEqual(self.store.write(self.a, "a"*64, 2, metadata_only), 2)
         self.assertIsNone(self.store.read(self.a, "a"*64)[1]["history"])
 
