@@ -67,6 +67,49 @@ class ExtendedLibraryTests(unittest.TestCase):
         with self.assertRaises(RevisionConflict):
             self.store.clear_history(self.a, "a"*64, 2)
 
+    def test_ordinary_writes_union_history_without_deleting_existing_events(self):
+        first = self.data["history"][0]
+        second = {"song_id": "d"*11, "timestamp_ms": 2000, "played_ms": 350}
+        self.assertEqual(self.store.write(self.a, "a"*64, 0, self.data), 1)
+
+        # A second device may upload only its new events. The server unions
+        # them with the existing account history rather than replacing it.
+        second_device_snapshot = {"albums": [], "artists": [], "history": [second]}
+        self.assertEqual(self.store.write(self.a, "a"*64, 1, second_device_snapshot), 2)
+        saved = self.store.read(self.a, "a"*64)[1]
+        self.assertEqual(saved["history"], [
+            {"song_id": first["song_id"], "timestamp_ms": first["timestamp_ms"],
+             "played_ms": first["played_ms"]},
+            second,
+        ])
+
+        # Empty and omitted history are both non-destructive on ordinary writes.
+        empty_history = {"albums": saved["albums"], "artists": saved["artists"], "history": []}
+        self.assertEqual(self.store.write(self.a, "a"*64, 2, empty_history), 2)
+        omitted_history = {"albums": saved["albums"], "artists": saved["artists"], "history": None}
+        self.assertEqual(self.store.write(self.a, "a"*64, 2, omitted_history), 2)
+        self.assertEqual(self.store.read(self.a, "a"*64)[1]["history"], [first, second])
+
+    def test_history_union_over_limit_is_rejected_atomically(self):
+        initial_history = [
+            {"song_id": f"{index:011d}", "timestamp_ms": index + 1, "played_ms": 1000}
+            for index in range(5000)
+        ]
+        initial = {"albums": [], "artists": [], "history": initial_history}
+        self.assertEqual(self.store.write(self.a, "a"*64, 0, initial), 1)
+        extra = {"song_id": "99999999999", "timestamp_ms": 6000, "played_ms": 1000}
+        with self.assertRaisesRegex(ValueError, "invalid listening history"):
+            self.store.write(self.a, "a"*64, 1, {"albums": [], "artists": [], "history": [extra]})
+        self.assertEqual(self.store.read(self.a, "a"*64), (1, initial))
+
+    def test_explicit_history_clear_remains_separate_from_append_only_write(self):
+        self.assertEqual(self.store.write(self.a, "a"*64, 0, self.data), 1)
+        self.assertEqual(self.store.clear_history(self.a, "a"*64, 1), 2)
+        self.assertIsNone(self.store.read(self.a, "a"*64)[1]["history"])
+        metadata_only = {"albums": [], "artists": [], "history": None}
+        self.assertEqual(self.store.write(self.a, "a"*64, 2, metadata_only), 2)
+        self.assertIsNone(self.store.read(self.a, "a"*64)[1]["history"])
+
     def test_concurrent_updates(self):
         def attempt(_):
             try:
