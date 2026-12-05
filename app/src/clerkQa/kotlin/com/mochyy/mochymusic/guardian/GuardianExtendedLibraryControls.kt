@@ -44,7 +44,7 @@ internal fun GuardianExtendedLibraryControls(
         historyConsented = GuardianSyncConsent.read(context, account, history = true) != null
     }
     val idle = !parentBusy && !busy && save == null && restore == null && clear == null &&
-        export == null && exporting == null && automatic == null
+        export == null && exporting == null && automatic == null && automaticHistory == null
 
     fun stopAutomatic() {
         GuardianExtendedAutoSync.disable(context, forget = true, account = account)
