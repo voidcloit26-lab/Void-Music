@@ -25,6 +25,19 @@ class ExternalIdentityTests(unittest.TestCase):
             with self.assertRaises(MembershipDenied):
                 self.store.link(account,device,self.issuer,subject)
 
+    def test_verified_sign_in_adds_device_without_recovery_or_revocation(self):
+        self.store.link(self.a,"a"*64,self.issuer,"user_multi")
+        self.assertEqual(self.store.register_device(self.issuer,"user_multi","c"*64),self.a)
+        self.assertEqual(self.store.resolve(self.issuer,"user_multi","a"*64),self.a)
+        self.assertEqual(self.store.resolve(self.issuer,"user_multi","c"*64),self.a)
+        self.assertEqual(self.store.register_device(self.issuer,"user_multi","c"*64),self.a)
+
+    def test_device_cannot_be_added_to_another_account(self):
+        self.store.link(self.a,"a"*64,self.issuer,"user_a")
+        self.store.link(self.b,"b"*64,self.issuer,"user_b")
+        with self.assertRaises(MembershipDenied):
+            self.store.register_device(self.issuer,"user_a","b"*64)
+
     def test_linked_identity_can_resolve_on_multiple_devices(self):
         self.store.link(self.a,"a"*64,self.issuer,"user_multi")
         self.store.recover_linked(self.issuer,"user_multi",self.recovery,"c"*64)
