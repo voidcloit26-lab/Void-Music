@@ -133,6 +133,7 @@ internal object GuardianV2Runtime {
                     savedAccount = b.account
                 }
                 val localBelongsToAccount = ProfileNameSyncPolicy.localNameBelongsToAccount(savedAccount, b.account)
+                if (!localBelongsToAccount) ProfileStore.clearCloudConflict(app)
                 if (!localBelongsToAccount && cloudName == null && !explicitSave) {
                     // Never seed a new account from the previous account's local name.
                     return@withContext false
