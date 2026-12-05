@@ -88,12 +88,29 @@ class ExtendedLibraryStore:
                 current = json.loads(row[1]) if row else dict(EMPTY)
                 current["history"] = None
                 payload = normalize_extended(current)
-            elif not clearing and row and data["history"] is None:
-                # Opting out of history collection must not silently remove
-                # previously saved history when albums/artists are updated.
-                current = json.loads(payload)
-                current["history"] = json.loads(row[1])["history"]
-                payload = normalize_extended(current)
+            elif not clearing and row:
+                # History is append-only through ordinary writes. A null history
+                # means the caller did not collect it; an empty list means the
+                # caller collected no new events. Neither may erase prior events.
+                current = json.loads(row[1])
+                incoming = json.loads(payload)
+                previous_history = current["history"]
+                incoming_history = incoming["history"]
+                if previous_history is None:
+                    incoming["history"] = incoming_history
+                elif incoming_history is None:
+                    incoming["history"] = previous_history
+                else:
+                    events = {
+                        (item["song_id"], item["timestamp_ms"], item["played_ms"]): item
+                        for item in previous_history
+                    }
+                    events.update({
+                        (item["song_id"], item["timestamp_ms"], item["played_ms"]): item
+                        for item in incoming_history
+                    })
+                    incoming["history"] = list(events.values())
+                payload = normalize_extended(incoming)
             if not clearing and row and row[1] == payload:
                 return revision
             db.execute("""INSERT INTO extended_library_v4 (account,revision,payload,updated_at)
