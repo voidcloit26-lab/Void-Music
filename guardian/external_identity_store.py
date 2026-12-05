@@ -133,7 +133,7 @@ class ExternalIdentityStore(IdentityStore):
                        (now,account,device))
             db.execute("""INSERT INTO account_devices_v2(account,device,added_at,revoked_at)
                           VALUES (?,?,?,NULL)
-                          ON CONFLICT(account,device) DO UPDATE SET added_at=excluded.added_at,revoked_at=NULL""",
+                          ON CONFLICT(account,device) DO UPDATE SET revoked_at=NULL""",
                        (account,device,now))
             db.execute("UPDATE accounts_v2 SET device=?, recovery=? WHERE id=?",
                        (device,self._digest("recovery",replacement),account))
