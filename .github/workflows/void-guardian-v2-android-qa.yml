@@ -24,8 +24,8 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: void-guardian-v2-android-qa
-  cancel-in-progress: false
+  group: void-guardian-v2-android-qa-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 jobs:
   qa:
     runs-on: ubuntu-latest
