@@ -119,3 +119,23 @@ class CloudStoreTests(unittest.TestCase):
         self.s.write_library(self.a,"a"*64,0,self.data)
         self.assertEqual(self.s.replace_library_reviewed(self.a,"a"*64,1,replacement),2)
         self.assertEqual(self.s.read_library(self.a,"a"*64),(2,replacement))
+    def test_preferences_only_update_preserves_existing_music(self):
+        updated={**self.data,"preferences":{"theme":"light","repeat":"all","shuffle":False}}
+        self.s.write_library(self.a,"a"*64,0,self.data)
+        self.assertEqual(self.s.write_library(self.a,"a"*64,1,updated),2)
+        self.assertEqual(self.s.read_library(self.a,"a"*64),(2,updated))
+
+    def test_ordinary_write_rejects_playlist_reordering(self):
+        original={
+            "favorites":["song_a"],
+            "playlists":[
+                {"id":"p1","name":"First","tracks":["song_a"]},
+                {"id":"p2","name":"Second","tracks":["song_a"]}
+            ],
+            "preferences":{}
+        }
+        reordered={**original,"playlists":list(reversed(original["playlists"]))}
+        self.s.write_library(self.a,"a"*64,0,original)
+        with self.assertRaisesRegex(RevisionConflict,"review playlist removals or reordering"):
+            self.s.write_library(self.a,"a"*64,1,reordered)
+        self.assertEqual(self.s.read_library(self.a,"a"*64),(1,original))
