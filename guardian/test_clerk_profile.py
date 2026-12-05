@@ -2,7 +2,7 @@ import io
 import unittest
 from unittest.mock import patch
 from urllib.error import HTTPError, URLError
-from guardian.clerk_profile import ClerkProfileLookup, verified_primary_email, ProfileUnavailable
+from guardian.clerk_profile import ClerkProfileLookup, verified_primary_email, verified_display_name, ProfileUnavailable
 from guardian.clerk_session import SessionDenied
 
 class ProfileTests(unittest.TestCase):
@@ -67,5 +67,26 @@ class ProfileTests(unittest.TestCase):
                 with self.assertRaises(ProfileUnavailable):
                     lookup("user_test")
             self.assertNotIn("private test URL", logs.output[0])
+
+    def test_verified_display_name_uses_first_and_last_name(self):
+        profile=dict(self.profile, first_name="  Ada  ", last_name="Lovelace")
+        self.assertEqual(verified_display_name("user_test",profile),"Ada Lovelace")
+
+    def test_verified_display_name_falls_back_to_username(self):
+        profile=dict(self.profile, username="ada_l")
+        self.assertEqual(verified_display_name("user_test",profile),"ada_l")
+
+    def test_verified_display_name_is_optional_and_bounded(self):
+        self.assertIsNone(verified_display_name("user_test",self.profile))
+        profile=dict(self.profile, first_name="A"*81, username="safe_name")
+        self.assertEqual(verified_display_name("user_test",profile),"safe_name")
+        profile=dict(self.profile, first_name="\u0001bad", last_name="Name")
+        self.assertEqual(verified_display_name("user_test",profile),"Name")
+
+    def test_verified_display_name_rejects_mismatched_or_locked_profile(self):
+        with self.assertRaises(SessionDenied):
+            verified_display_name("user_other",dict(self.profile,first_name="Ada"))
+        with self.assertRaises(SessionDenied):
+            verified_display_name("user_test",dict(self.profile,locked=True,first_name="Ada"))
 
 if __name__=="__main__": unittest.main()
