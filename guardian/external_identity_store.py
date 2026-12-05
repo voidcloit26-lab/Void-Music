@@ -79,8 +79,11 @@ class ExternalIdentityStore(IdentityStore):
                 raise MembershipDenied("existing identity requires recovery")
             if db.execute("SELECT 1 FROM accounts_v2 WHERE device=?",(device,)).fetchone():
                 raise MembershipDenied("existing device requires linking")
+            now=self._now()
             db.execute("INSERT INTO accounts_v2 VALUES (?,?,?,?)",
-                       (account,device,self._digest("recovery",recovery),self._now()))
+                       (account,device,self._digest("recovery",recovery),now))
+            db.execute("INSERT INTO account_devices_v2(account,device,added_at) VALUES (?,?,?)",
+                       (account,device,now))
             db.execute("INSERT INTO external_identity_v2 VALUES (?,?)",(identity,account))
         return account,recovery
 
@@ -96,13 +99,18 @@ class ExternalIdentityStore(IdentityStore):
             if not row or not hmac.compare_digest(row[1],digest):
                 raise MembershipDenied("recovery denied")
             account=row[0]
+            assigned=db.execute("SELECT account FROM account_devices_v2 WHERE device=?",(device,)).fetchone()
+            if assigned and assigned[0]!=account:
+                raise MembershipDenied("device already assigned")
             if db.execute("SELECT 1 FROM accounts_v2 WHERE device=? AND id<>?",(device,account)).fetchone():
                 raise MembershipDenied("device already assigned")
             member=self._membership(db,account)
             if member and member.state=="revoked":
                 raise MembershipDenied("owner review required")
-            db.execute("UPDATE accounts_v2 SET device=?, recovery=? WHERE id=?",
-                       (device,self._digest("recovery",replacement),account))
+            db.execute("INSERT INTO account_devices_v2(account,device,added_at) VALUES (?,?,?) ON CONFLICT(account,device) DO NOTHING",
+                       (account,device,self._now()))
+            db.execute("UPDATE accounts_v2 SET recovery=? WHERE id=?",
+                       (self._digest("recovery",replacement),account))
         return account,replacement
 
     def rotate_linked_recovery(self, verified_issuer, verified_subject, verified_device):
