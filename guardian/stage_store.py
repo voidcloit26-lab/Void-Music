@@ -23,6 +23,7 @@ class StageStore(ExternalIdentityStore, CloudStore):
         with self.transaction() as db:
             tables = {
                 'accounts_v2': 'id,device,recovery,created_at',
+                'account_devices_v2': 'account,device,added_at,revoked_at',
                 'memberships_v2': 'account,kind,expires_at,state',
                 'invitations_v2': 'digest,account,kind,days,expires_at,redeemed_at',
                 'external_identity_v2': 'identity,account',
@@ -33,11 +34,20 @@ class StageStore(ExternalIdentityStore, CloudStore):
             for table, columns in tables.items():
                 db.execute('SELECT ' + columns + ' FROM ' + table + ' LIMIT 0')
                 privileges = ('SELECT','INSERT','DELETE') if table == 'proof_challenges_v2' else (
+                    ('SELECT',) if table == 'account_devices_v2' else
                     ('SELECT','INSERT') if table == 'external_identity_v2' else ('SELECT','INSERT','UPDATE'))
                 for privilege in privileges:
                     if not db.execute('SELECT has_table_privilege(current_user, ?, ?)',
                                       (SCHEMA + '.' + table, privilege)).fetchone()[0]:
                         raise PermissionError('staging table grants incomplete')
+            for column, privilege, expected in (
+                ('account','INSERT',True),('device','INSERT',True),('added_at','INSERT',True),
+                ('revoked_at','UPDATE',True),('account','UPDATE',False),('device','UPDATE',False),
+                ('added_at','UPDATE',False)):
+                actual = db.execute('SELECT has_column_privilege(current_user, ?, ?, ?)',
+                                    (SCHEMA + '.account_devices_v2', column, privilege)).fetchone()[0]
+                if actual is not expected:
+                    raise PermissionError('staging device registry column grants incomplete')
 
     @contextmanager
     def transaction(self):
