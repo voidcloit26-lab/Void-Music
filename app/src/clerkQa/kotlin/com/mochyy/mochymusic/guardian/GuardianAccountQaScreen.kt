@@ -572,7 +572,7 @@ internal fun GuardianAccountQaScreen(client: GuardianAccountClient, lease: Guard
                     }
                 }
                 if (onboarding == "recovery_required" || onboarding.isEmpty()) {
-                    Text("Alternatively, use your existing recovery code to add this device. This will not sign out your other devices.")
+                    Text("Alternatively, use your existing recovery code to recover this device. This revokes online authorization on your other devices.")
                     OutlinedTextField(recovery, { recovery = it.take(43) }, label = { Text("Existing recovery code") },
                         singleLine = true, enabled = !busy, visualTransformation = PasswordVisualTransformation(),
                         modifier = Modifier.fillMaxWidth())
