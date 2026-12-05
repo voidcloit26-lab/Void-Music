@@ -13,15 +13,15 @@ internal object GuardianSyncConsent {
     fun owns(context: Context, account: String): Boolean =
         GuardianLocalLibraryOwner.status(context, account) == LocalLibraryBinding.Status.MATCH
 
-    private fun storage(context: Context, account: String, extended: Boolean): AtomicFile {
+    private fun storage(context: Context, account: String, extended: Boolean, history: Boolean = false): AtomicFile {
         val verifiedOwner = account.takeIf { owns(context, it) }
-        val name = SyncConsentRecord.fileName(account, verifiedOwner, extended)
+        val name = SyncConsentRecord.fileName(account, verifiedOwner, extended, history)
         return AtomicFile(File(context.applicationContext.noBackupFilesDir, name))
     }
 
-    fun read(context: Context, account: String, extended: Boolean = false): CloudSyncPolicy.Baseline? = synchronized(lock) {
+    fun read(context: Context, account: String, extended: Boolean = false, history: Boolean = false): CloudSyncPolicy.Baseline? = synchronized(lock) {
         runCatching {
-            val raw = storage(context, account, extended).openRead().use { input ->
+            val raw = storage(context, account, extended, history).openRead().use { input ->
                 require(input.channel.size() <= 128)
                 String(input.readBytes(), Charsets.US_ASCII)
             }
@@ -30,9 +30,9 @@ internal object GuardianSyncConsent {
         }.getOrNull()
     }
 
-    fun write(context: Context, value: CloudSyncPolicy.Baseline, extended: Boolean = false) = synchronized(lock) {
+    fun write(context: Context, value: CloudSyncPolicy.Baseline, extended: Boolean = false, history: Boolean = false) = synchronized(lock) {
         val record = SyncConsentRecord.Record(value.account, value.revision, value.digest)
-        val file = storage(context, value.account, extended)
+        val file = storage(context, value.account, extended, history)
         val stream = file.startWrite()
         try {
             stream.write(record.encode().toByteArray(Charsets.US_ASCII))
@@ -45,8 +45,8 @@ internal object GuardianSyncConsent {
 
     /** Only the selected local owner can clear its consent; a different account
      * may clear its own remote backup without touching this installation's files. */
-    fun clear(context: Context, account: String, extended: Boolean = false) = synchronized(lock) {
+    fun clear(context: Context, account: String, extended: Boolean = false, history: Boolean = false) = synchronized(lock) {
         if (!owns(context, account)) return@synchronized
-        storage(context, account, extended).delete()
+        storage(context, account, extended, history).delete()
     }
 }
