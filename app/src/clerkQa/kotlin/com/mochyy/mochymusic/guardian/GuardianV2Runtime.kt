@@ -121,50 +121,34 @@ internal object GuardianV2Runtime {
                     if (it == null || it == JSONObject.NULL) null else it as? String
                 }?.takeIf { it.isNotBlank() }
 
-                if (explicitSave) {
-                    require(localName.isNotBlank())
-                    val saved = client.request(
-                        "profile_name_write",
-                        mapOf("revision" to revision, "display_name" to localName),
-                    )
-                    check(active()) { "Profile sync authorization changed" }
-                    ProfileStore.markCloudSynced(app, saved.getLong("revision"))
-                    return@withContext true
-                }
-
-                if (ProfileStore.hasPendingSync(app)) {
-                    val baseRevision = ProfileStore.pendingBaseRevision(app)
-                    if (revision > baseRevision) {
-                        if (cloudName != null) ProfileStore.recordCloudConflict(app, cloudName, revision)
-                        return@withContext false
-                    }
-                    if (revision < baseRevision) return@withContext false
-                    if (localName.isNotBlank()) {
+                val pending = ProfileStore.hasPendingSync(app)
+                val baseRevision = ProfileStore.pendingBaseRevision(app)
+                when (val decision = ProfileNameSyncPolicy.decide(
+                    localName = localName,
+                    pendingLocalEdit = pending,
+                    baseRevision = baseRevision,
+                    cloudRevision = revision,
+                    cloudName = cloudName,
+                    explicitSave = explicitSave,
+                )) {
+                    is ProfileNameSyncPolicy.Decision.Upload -> {
                         val saved = client.request(
                             "profile_name_write",
-                            mapOf("revision" to revision, "display_name" to localName),
+                            mapOf("revision" to decision.expectedRevision, "display_name" to localName),
                         )
                         check(active()) { "Profile sync authorization changed" }
                         ProfileStore.markCloudSynced(app, saved.getLong("revision"))
-                    } else if (cloudName != null) {
-                        ProfileStore.applyCloudName(app, cloudName, revision)
-                    } else {
-                        ProfileStore.markCloudSynced(app, revision)
                     }
-                    return@withContext true
-                }
-
-                if (cloudName != null) {
-                    ProfileStore.applyCloudName(app, cloudName, revision)
-                } else if (localName.isNotBlank()) {
-                    val saved = client.request(
-                        "profile_name_write",
-                        mapOf("revision" to revision, "display_name" to localName),
-                    )
-                    check(active()) { "Profile sync authorization changed" }
-                    ProfileStore.markCloudSynced(app, saved.getLong("revision"))
-                } else {
-                    ProfileStore.markCloudSynced(app, revision)
+                    is ProfileNameSyncPolicy.Decision.ApplyCloud ->
+                        ProfileStore.applyCloudName(app, decision.name, decision.revision)
+                    is ProfileNameSyncPolicy.Decision.Conflict -> {
+                        if (decision.remoteName != null) {
+                            ProfileStore.recordCloudConflict(app, decision.remoteName, revision)
+                        }
+                        return@withContext false
+                    }
+                    is ProfileNameSyncPolicy.Decision.MarkSynced ->
+                        ProfileStore.markCloudSynced(app, decision.revision)
                 }
                 true
             } catch (e: CancellationException) {
