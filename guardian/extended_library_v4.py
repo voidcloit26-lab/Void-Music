@@ -1,7 +1,8 @@
 """Account-scoped extended metadata, independent of the V2 library revision.
 
 Only a trusted device-proof adapter may call this store. No audio, paths,
-credentials, provider account identifiers, or automatic history collection.
+credentials or provider account identifiers. Ordinary history writes are
+append-only; collection remains separately opt-in at the client.
 """
 import json
 import re
