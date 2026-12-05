@@ -87,10 +87,21 @@ class CloudStore(IdentityStore):
             now=self._now()
             if member is None or member.status(now)!="active":
                 raise MembershipDenied("active membership required")
-            row=db.execute("SELECT revision FROM cloud_library_v2 WHERE account=?",(account,)).fetchone()
+            row=db.execute("SELECT revision,payload FROM cloud_library_v2 WHERE account=?",(account,)).fetchone()
             revision=row[0] if row else 0
             if revision!=expected_revision:
                 raise RevisionConflict("refresh library before saving")
+            # A newly linked device can legitimately have an empty local library.
+            # Never let that empty snapshot erase an existing cloud backup through
+            # the ordinary write route. Intentional full deletion must use the
+            # separately revisioned cloud_clear action.
+            if row is not None:
+                existing=json.loads(row[1])
+                incoming=json.loads(payload)
+                incoming_is_empty = not incoming["favorites"] and not incoming["playlists"] and not incoming["preferences"]
+                existing_has_content = bool(existing["favorites"] or existing["playlists"] or existing["preferences"])
+                if incoming_is_empty and existing_has_content:
+                    raise RevisionConflict("empty snapshot cannot replace existing library; use explicit cloud_clear")
             db.execute("INSERT INTO cloud_library_v2 VALUES (?,?,?,?) ON CONFLICT(account) DO UPDATE SET revision=excluded.revision,payload=excluded.payload,updated_at=excluded.updated_at",(account,revision+1,payload,now))
             return revision+1
 
