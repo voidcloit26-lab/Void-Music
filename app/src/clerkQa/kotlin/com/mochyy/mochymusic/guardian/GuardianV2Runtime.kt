@@ -5,6 +5,7 @@ import android.content.Intent
 import android.util.Base64
 import com.clerk.api.Clerk
 import com.mochyy.mochymusic.MainActivity
+import com.mochyy.mochymusic.ui.screens.profile.ProfileStore
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -88,6 +89,86 @@ internal object GuardianV2Runtime {
     fun authorizedWorkTicket(context: Context): Any? = synchronized(stateLock) {
         if (allowed(context)) workEpoch.current() else null
     }
+
+    /**
+     * Synchronize the editable app profile name after account authorization.
+     * A pending offline edit is uploaded only if its base revision is still current;
+     * otherwise the cloud value is recorded for explicit user review.
+     */
+    suspend fun syncProfileName(context: Context, localName: String, explicitSave: Boolean): Boolean =
+        withContext(Dispatchers.IO) {
+            val app = context.applicationContext
+            val b = synchronized(stateLock) {
+                binding?.takeIf { allowed(app) && current(it) }
+            } ?: return@withContext false
+            val active = { binding == b && current(b) && allowed(app) }
+            val client = GuardianAccountClient(
+                origin,
+                { ClerkQaBridge.currentSession() },
+                b.subject,
+                b.session,
+                operationAllowed = active,
+            )
+            try {
+                val remote = client.request("profile_name_read", emptyMap())
+                check(active()) { "Profile sync authorization changed" }
+                val revision = remote.getLong("revision")
+                val cloudName = remote.opt("display_name").let {
+                    if (it == null || it == JSONObject.NULL) null else it as? String
+                }?.takeIf { it.isNotBlank() }
+
+                if (explicitSave) {
+                    require(localName.isNotBlank())
+                    val saved = client.request(
+                        "profile_name_write",
+                        mapOf("revision" to revision, "display_name" to localName),
+                    )
+                    check(active()) { "Profile sync authorization changed" }
+                    ProfileStore.markCloudSynced(app, saved.getLong("revision"))
+                    return@withContext true
+                }
+
+                if (ProfileStore.hasPendingSync(app)) {
+                    val baseRevision = ProfileStore.pendingBaseRevision(app)
+                    if (revision > baseRevision) {
+                        if (cloudName != null) ProfileStore.recordCloudConflict(app, cloudName)
+                        return@withContext false
+                    }
+                    if (revision < baseRevision) return@withContext false
+                    if (localName.isNotBlank()) {
+                        val saved = client.request(
+                            "profile_name_write",
+                            mapOf("revision" to revision, "display_name" to localName),
+                        )
+                        check(active()) { "Profile sync authorization changed" }
+                        ProfileStore.markCloudSynced(app, saved.getLong("revision"))
+                    } else if (cloudName != null) {
+                        ProfileStore.applyCloudName(app, cloudName, revision)
+                    } else {
+                        ProfileStore.markCloudSynced(app, revision)
+                    }
+                    return@withContext true
+                }
+
+                if (cloudName != null) {
+                    ProfileStore.applyCloudName(app, cloudName, revision)
+                } else if (localName.isNotBlank()) {
+                    val saved = client.request(
+                        "profile_name_write",
+                        mapOf("revision" to revision, "display_name" to localName),
+                    )
+                    check(active()) { "Profile sync authorization changed" }
+                    ProfileStore.markCloudSynced(app, saved.getLong("revision"))
+                } else {
+                    ProfileStore.markCloudSynced(app, revision)
+                }
+                true
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                false
+            }
+        }
 
     private fun revokeLocked(context: Context) {
         generation++
