@@ -117,10 +117,12 @@ private fun EditProfileContent(currentName: String, currentPhoto: Any?, onSaved:
                         onClick = {
                             saving = true
                             scope.launch {
-                                ProfileStore.acceptCloudConflict(context)
-                                name = cloudConflictName
+                                val accepted = ProfileStore.acceptCloudConflict(context)
+                                if (accepted) {
+                                    name = ProfileStore.currentName(context)
+                                    onSaved()
+                                }
                                 saving = false
-                                onSaved()
                             }
                         },
                     )
