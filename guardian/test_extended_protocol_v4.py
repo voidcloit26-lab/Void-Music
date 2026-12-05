@@ -70,6 +70,41 @@ class ExtendedProtocolTests(unittest.TestCase):
             self.call("extended_clear", {"revision": 1})
         self.assertEqual(self.call("extended_clear", {"revision": 2}), {"revision": 3})
 
+    def test_linked_second_device_appends_history_without_erasing_first_device_events(self):
+        self.activate()
+        first_event = self.data["history"][0]
+        self.assertEqual(
+            self.call("extended_write", {"revision": 0, "library": self.data}),
+            {"revision": 1},
+        )
+
+        second_key, second_pub, second_fp = device()
+        link_nonce = self.api.challenge("a", second_pub, "add_device", {})["nonce"]
+        link_signature = b64(second_key.sign(
+            message(link_nonce, second_fp, "sess_a", "user_a", "add_device", {}),
+            ec.ECDSA(hashes.SHA256())))
+        self.assertEqual(
+            self.api.execute("a", second_pub, link_nonce, link_signature, "add_device", {}),
+            {"account": self.account, "device_linked": True},
+        )
+
+        second_event = {"song_id": "y"*11, "timestamp_ms": 2000, "played_ms": 500}
+        second_snapshot = {"albums": [], "artists": [], "history": [second_event]}
+        write_nonce = self.api.challenge("a", second_pub, "extended_write", {
+            "revision": 1, "library": second_snapshot,
+        })["nonce"]
+        write_signature = b64(second_key.sign(
+            message(write_nonce, second_fp, "sess_a", "user_a", "extended_write",
+                    {"revision": 1, "library": second_snapshot}),
+            ec.ECDSA(hashes.SHA256())))
+        self.assertEqual(
+            self.api.execute("a", second_pub, write_nonce, write_signature,
+                             "extended_write", {"revision": 1, "library": second_snapshot}),
+            {"revision": 2},
+        )
+        saved = self.call("extended_read", {})["library"]
+        self.assertEqual(saved["history"], [first_event, second_event])
+
     def test_wrong_session_body_replay_and_cross_account_denied(self):
         self.activate()
         body = {"revision": 0, "library": self.data}
