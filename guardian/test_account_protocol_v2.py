@@ -66,7 +66,10 @@ class ProtocolTests(unittest.TestCase):
         signature=b64(self.other.sign(message(nonce,self.other_fp,"sess_a","user_a","add_device",{}),ec.ECDSA(hashes.SHA256())))
         self.assertEqual(self.api.execute("a",self.other_pub,nonce,signature,"add_device",{}),
                          {"account":self.account,"device_linked":True})
-        self.assertEqual(self.api.challenge("a",self.pub,"status",{})["expires_in"],60)
+        first=self.api.challenge("a",self.pub,"status",{})
+        self.assertEqual(first["expires_in"],60)
+        first_proof=b64(self.key.sign(message(first["nonce"],self.fp,"sess_a","user_a","status",{}),ec.ECDSA(hashes.SHA256())))
+        self.assertEqual(self.api.execute("a",self.pub,first["nonce"],first_proof,"status",{})["account"],self.account)
         second=self.api.challenge("a",self.other_pub,"status",{})["nonce"]
         proof=b64(self.other.sign(message(second,self.other_fp,"sess_a","user_a","status",{}),ec.ECDSA(hashes.SHA256())))
         self.assertEqual(self.api.execute("a",self.other_pub,second,proof,"status",{})["account"],self.account)
