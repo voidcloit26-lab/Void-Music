@@ -80,6 +80,10 @@ class MusicDatabase(
     fun libraryChanges(): kotlinx.coroutines.flow.Flow<Set<String>> =
         delegate.invalidationTracker.createFlow("song", "playlist", "playlist_song_map", emitInitialState = false)
 
+    /** Observe playback-event inserts independently from playlist/library changes. */
+    fun historyChanges(): kotlinx.coroutines.flow.Flow<Set<String>> =
+        delegate.invalidationTracker.createFlow("event", emitInitialState = false)
+
     fun query(block: MusicDatabase.() -> Unit) =
         with(delegate) {
             queryExecutor.execute {
