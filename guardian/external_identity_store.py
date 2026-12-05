@@ -128,10 +128,15 @@ class ExternalIdentityStore(IdentityStore):
             member=self._membership(db,account)
             if member and member.state=="revoked":
                 raise MembershipDenied("owner review required")
-            db.execute("INSERT INTO account_devices_v2(account,device,added_at) VALUES (?,?,?) ON CONFLICT(account,device) DO NOTHING",
-                       (account,device,self._now()))
-            db.execute("UPDATE accounts_v2 SET recovery=? WHERE id=?",
-                       (self._digest("recovery",replacement),account))
+            now=self._now()
+            db.execute("UPDATE account_devices_v2 SET revoked_at=? WHERE account=? AND revoked_at IS NULL AND device<>?",
+                       (now,account,device))
+            db.execute("""INSERT INTO account_devices_v2(account,device,added_at,revoked_at)
+                          VALUES (?,?,?,NULL)
+                          ON CONFLICT(account,device) DO UPDATE SET added_at=excluded.added_at,revoked_at=NULL""",
+                       (account,device,now))
+            db.execute("UPDATE accounts_v2 SET device=?, recovery=? WHERE id=?",
+                       (device,self._digest("recovery",replacement),account))
         return account,replacement
 
     def rotate_linked_recovery(self, verified_issuer, verified_subject, verified_device):
