@@ -41,7 +41,8 @@ class ExtendedLibraryTests(unittest.TestCase):
             self.store.clear(self.a, "b"*64, 1)
         self.identity.recover(self.a, self.recovery, "c"*64)
         self.assertEqual(self.store.read(self.a, "c"*64), (1, self.data))
-        self.assertEqual(self.store.read(self.a, "a"*64), (1, self.data))
+        with self.assertRaises(MembershipDenied):
+            self.store.read(self.a, "a"*64)
 
     def test_expiry_read_and_clear_but_not_write(self):
         self.store.write(self.a, "a"*64, 0, self.data)
