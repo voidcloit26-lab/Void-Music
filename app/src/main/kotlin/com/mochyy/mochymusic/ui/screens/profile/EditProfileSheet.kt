@@ -126,6 +126,18 @@ private fun EditProfileContent(currentName: String, currentPhoto: Any?, onSaved:
                             }
                         },
                     )
+                    OnbButton(
+                        text = stringResource(R.string.profile_sync_keep_local_name),
+                        enabled = !saving && name.isNotBlank(),
+                        onClick = {
+                            saving = true
+                            scope.launch {
+                                val accepted = ProfileStore.keepLocalConflict(context, name)
+                                if (accepted) onSaved()
+                                saving = false
+                            }
+                        },
+                    )
                 }
                 OnbButton(
                     text = stringResource(R.string.profile_done),
