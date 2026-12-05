@@ -185,10 +185,12 @@ class AccountProtocol:
             identity = self.store._identity(session.issuer, session.subject)
             device = self.store._device(fingerprint)
             with self.store.transaction() as db:
-                row = db.execute("SELECT a.device FROM accounts_v2 a JOIN external_identity_v2 e ON e.account=a.id WHERE e.identity=?", (identity,)).fetchone()
-                if row:
-                    onboarding = "linked" if row[0] == device else "recovery_required"
-                elif db.execute("SELECT 1 FROM accounts_v2 WHERE device=?", (device,)).fetchone():
+                row = db.execute("SELECT 1 FROM external_identity_v2 e JOIN account_devices_v2 d ON d.account=e.account WHERE e.identity=? AND d.device=? AND d.revoked_at IS NULL",
+                                 (identity,device)).fetchone()
+                linked = db.execute("SELECT 1 FROM external_identity_v2 WHERE identity=?",(identity,)).fetchone()
+                if linked:
+                    onboarding = "linked" if row else "recovery_required"
+                elif db.execute("SELECT 1 FROM account_devices_v2 WHERE device=?",(device,)).fetchone() or db.execute("SELECT 1 FROM accounts_v2 WHERE device=?",(device,)).fetchone():
                     onboarding = "device_conflict"
                 elif role == "owner":
                     onboarding = "owner_setup"
