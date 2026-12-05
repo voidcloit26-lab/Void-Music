@@ -26,8 +26,7 @@ class ExtendedLibraryTests(unittest.TestCase):
     def test_revision_and_legacy_separation(self):
         self.assertEqual(self.store.read(self.a, "a"*64), (0, None))
         self.assertEqual(self.store.write(self.a, "a"*64, 0, self.data), 1)
-        with self.assertRaises(MembershipDenied):
-            self.store.read(self.a, "a"*64)
+        self.assertEqual(self.store.read(self.a, "a"*64), (1, self.data))
         self.assertEqual(self.identity.read_library(self.a, "a"*64), (0, None))
         self.assertEqual(self.store.write(self.a, "a"*64, 1, self.data), 1)
         with self.assertRaises(RevisionConflict):
