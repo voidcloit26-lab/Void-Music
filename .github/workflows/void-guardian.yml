@@ -1,7 +1,7 @@
 name: VOID Guardian Core Tests
 on:
   push:
-    branches: [feat/void-guardian-access-20261125]
+    branches: [feat/void-guardian-access-20261125, fix/multi-device-account-staging]
     paths: ['guardian/**', '.github/workflows/void-guardian.yml']
   workflow_dispatch:
 permissions:
