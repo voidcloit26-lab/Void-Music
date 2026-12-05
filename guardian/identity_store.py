@@ -17,6 +17,13 @@ CREATE TABLE IF NOT EXISTS accounts_v2 (
     id TEXT PRIMARY KEY, device TEXT UNIQUE NOT NULL,
     recovery BLOB UNIQUE NOT NULL, created_at INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS account_devices_v2 (
+    account TEXT NOT NULL REFERENCES accounts_v2(id),
+    device TEXT NOT NULL UNIQUE,
+    added_at INTEGER NOT NULL,
+    revoked_at INTEGER,
+    PRIMARY KEY (account, device)
+);
 CREATE TABLE IF NOT EXISTS memberships_v2 (
     account TEXT PRIMARY KEY REFERENCES accounts_v2(id),
     kind TEXT NOT NULL, expires_at INTEGER, state TEXT NOT NULL
@@ -39,6 +46,8 @@ class IdentityStore:
         with closing(sqlite3.connect(path)) as db:
             with db:
                 db.executescript(SCHEMA)
+            db.execute("""INSERT OR IGNORE INTO account_devices_v2(account,device,added_at)
+                          SELECT id,device,created_at FROM accounts_v2""")
 
     @contextmanager
     def transaction(self):
@@ -81,8 +90,11 @@ class IdentityStore:
         with self.transaction() as db:
             if db.execute("SELECT 1 FROM accounts_v2 WHERE device=?", (device,)).fetchone():
                 raise MembershipDenied("device already assigned")
+            now = self._now()
             db.execute("INSERT INTO accounts_v2 VALUES (?,?,?,?)",
-                       (account, device, self._digest("recovery", recovery), self._now()))
+                       (account, device, self._digest("recovery", recovery), now))
+            db.execute("INSERT INTO account_devices_v2(account,device,added_at) VALUES (?,?,?)",
+                       (account, device, now))
         return account, recovery
 
     def recover(self, account, recovery, verified_new_device):
@@ -93,10 +105,15 @@ class IdentityStore:
             row = db.execute("SELECT recovery FROM accounts_v2 WHERE id=?", (account,)).fetchone()
             if row is None or not hmac.compare_digest(row[0], digest):
                 raise MembershipDenied("recovery denied")
+            assigned = db.execute("SELECT account FROM account_devices_v2 WHERE device=?", (device,)).fetchone()
+            if assigned and assigned[0] != account:
+                raise MembershipDenied("device already assigned")
             if db.execute("SELECT 1 FROM accounts_v2 WHERE device=? AND id<>?", (device, account)).fetchone():
                 raise MembershipDenied("device already assigned")
-            db.execute("UPDATE accounts_v2 SET device=?, recovery=? WHERE id=?",
-                       (device, self._digest("recovery", replacement), account))
+            db.execute("INSERT INTO account_devices_v2(account,device,added_at) VALUES (?,?,?) ON CONFLICT(account,device) DO NOTHING",
+                       (account, device, self._now()))
+            db.execute("UPDATE accounts_v2 SET recovery=? WHERE id=?",
+                       (self._digest("recovery", replacement), account))
         return replacement
 
     @staticmethod
@@ -107,7 +124,7 @@ class IdentityStore:
 
     @staticmethod
     def _require_device(db, account, device):
-        if not db.execute("SELECT 1 FROM accounts_v2 WHERE id=? AND device=?",
+        if not db.execute("SELECT 1 FROM account_devices_v2 WHERE account=? AND device=? AND revoked_at IS NULL",
                           (account, device)).fetchone():
             raise MembershipDenied("device not authorized")
 
