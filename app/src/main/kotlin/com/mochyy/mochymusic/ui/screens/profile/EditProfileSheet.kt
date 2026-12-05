@@ -51,9 +51,13 @@ import com.mochyy.mochymusic.ui.screens.setup.onboarding.OnbButton
 import com.mochyy.mochymusic.ui.screens.setup.onboarding.OnbTextField
 import com.mochyy.mochymusic.ui.screens.setup.onboarding.OnboardingPage
 import com.mochyy.mochymusic.ui.screens.setup.onboarding.PageBadge
+import com.mochyy.mochymusic.guardian.ProfileNameSyncPolicy
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import com.mochyy.mochymusic.ui.component.RemoteFocus
 import com.mochyy.mochymusic.ui.component.sheetHandleRoom
+import com.mochyy.mochymusic.constants.ProfileSyncConflictRemoteNameKey
+import com.mochyy.mochymusic.utils.rememberPreference
 
 /** Opens the editor filled in with the name and picture the profile shows now. */
 fun PopupSheetState.showEditProfileSheet(currentName: String, currentPhoto: Any?) {
@@ -67,11 +71,14 @@ fun PopupSheetState.showEditProfileSheet(currentName: String, currentPhoto: Any?
 private fun EditProfileContent(currentName: String, currentPhoto: Any?, onSaved: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val (cloudConflictName) = rememberPreference(ProfileSyncConflictRemoteNameKey, "")
     var name by rememberSaveable { mutableStateOf(currentName) }
     // a picked picture goes through the cropper first; only the cropped copy is kept
     var uncropped by remember { mutableStateOf<Uri?>(null) }
     var cropped by remember { mutableStateOf<Uri?>(null) }
     var saving by remember { mutableStateOf(false) }
+    var nameError by remember { mutableStateOf(false) }
+    var syncError by remember { mutableStateOf(false) }
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { picked ->
         if (picked != null) uncropped = picked
@@ -101,14 +108,98 @@ private fun EditProfileContent(currentName: String, currentPhoto: Any?, onSaved:
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier.padding(start = 4.dp),
                 )
+                if (nameError) {
+                    Text(
+                        stringResource(R.string.profile_sync_name_invalid),
+                        color = Color(0xFFFF8A80),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                    )
+                }
+                if (syncError) {
+                    Text(
+                        stringResource(R.string.profile_sync_retry),
+                        color = Color(0xFFFF8A80),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                    )
+                }
+                if (cloudConflictName.isNotBlank()) {
+                    Text(
+                        stringResource(R.string.profile_sync_conflict_message, cloudConflictName),
+                        color = Onb.Muted,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                    )
+                    OnbButton(
+                        text = stringResource(R.string.profile_sync_use_cloud_name),
+                        enabled = !saving,
+                        onClick = {
+                            saving = true
+                            syncError = false
+                            scope.launch {
+                                try {
+                                    val accepted = ProfileStore.acceptCloudConflict(context)
+                                    if (accepted) {
+                                        name = ProfileStore.currentName(context)
+                                        onSaved()
+                                    } else {
+                                        syncError = true
+                                    }
+                                } catch (e: CancellationException) {
+                                    throw e
+                                } catch (_: Exception) {
+                                    syncError = true
+                                } finally {
+                                    saving = false
+                                }
+                            }
+                        },
+                    )
+                    OnbButton(
+                        text = stringResource(R.string.profile_sync_keep_local_name),
+                        enabled = !saving && name.isNotBlank(),
+                        onClick = {
+                            saving = true
+                            nameError = false
+                            syncError = false
+                            scope.launch {
+                                try {
+                                    val accepted = ProfileStore.keepLocalConflict(context, name)
+                                    if (accepted) onSaved() else syncError = true
+                                } catch (e: CancellationException) {
+                                    throw e
+                                } catch (_: IllegalArgumentException) {
+                                    nameError = true
+                                } catch (_: Exception) {
+                                    syncError = true
+                                } finally {
+                                    saving = false
+                                }
+                            }
+                        },
+                    )
+                }
                 OnbButton(
                     text = stringResource(R.string.profile_done),
                     enabled = name.isNotBlank() && !saving,
                     onClick = {
                         saving = true
+                        nameError = false
+                        syncError = false
                         scope.launch {
-                            ProfileStore.save(context, name.trim(), cropped)
-                            onSaved()
+                            try {
+                                ProfileStore.save(context, name.trim(), cropped)
+                                onSaved()
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (_: IllegalArgumentException) {
+                                nameError = true
+                            } catch (_: Exception) {
+                                syncError = true
+                            } finally {
+                                saving = false
+                            }
                         }
                     },
                 )
@@ -116,7 +207,15 @@ private fun EditProfileContent(currentName: String, currentPhoto: Any?, onSaved:
         ) {
             Text(stringResource(R.string.profile_username_label), color = Onb.Muted, fontSize = 18.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(10.dp))
-            OnbTextField(value = name, onValueChange = { name = it.take(32) }, placeholder = stringResource(R.string.profile_username_placeholder))
+            OnbTextField(
+                value = name,
+                onValueChange = {
+                    name = ProfileNameSyncPolicy.limitNameInput(it)
+                    nameError = false
+                    syncError = false
+                },
+                placeholder = stringResource(R.string.profile_username_placeholder),
+            )
             Spacer(Modifier.height(24.dp))
             Text(stringResource(R.string.profile_picture_label), color = Onb.Muted, fontSize = 18.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(12.dp))

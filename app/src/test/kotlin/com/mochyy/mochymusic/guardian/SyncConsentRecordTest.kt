@@ -11,6 +11,8 @@ class SyncConsentRecordTest {
     @Test fun legacyPathsStayUnchanged() {
         check(SyncConsentRecord.fileName(a, a, false) == "guardian_sync_baseline_v3")
         check(SyncConsentRecord.fileName(a, a, true) == "guardian_extended_sync_baseline_v4")
+        check(SyncConsentRecord.fileName(a, a, false, history = true) == "guardian_history_sync_baseline_v1")
+        rejects { SyncConsentRecord.fileName(a, a, true, history = true) }
     }
 
     @Test fun foreignOrUnknownOwnerCannotSelectConsentFile() {

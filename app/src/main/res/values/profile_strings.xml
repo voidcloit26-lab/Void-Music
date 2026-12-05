@@ -38,6 +38,11 @@
     <string name="profile_edit_title">Edit profile</string>
     <string name="profile_data_privacy_hint">VOID Account uses online account information. Optional library backups can store eligible library data online. Audio files stay on your device.</string>
     <string name="profile_done">Done</string>
+    <string name="profile_sync_conflict_message">A newer profile name is saved on another device: %1$s. Choose which name to keep.</string>
+    <string name="profile_sync_use_cloud_name">Use cloud name</string>
+    <string name="profile_sync_keep_local_name">Keep my name</string>
+    <string name="profile_sync_name_invalid">Use 1–32 characters. Control and direction-override characters are not allowed.</string>
+    <string name="profile_sync_retry">Could not resolve the profile sync. Check your connection and try again.</string>
     <string name="profile_username_label">username</string>
     <string name="profile_username_placeholder">username</string>
     <string name="profile_picture_label">profile picture</string>

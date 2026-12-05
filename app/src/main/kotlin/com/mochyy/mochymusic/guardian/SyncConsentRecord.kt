@@ -12,9 +12,15 @@ internal object SyncConsentRecord {
         fun encode(): String = "$account\n$revision\n$digest"
     }
 
-    fun fileName(account: String, persistedOwner: String?, extended: Boolean): String {
+    fun fileName(account: String, persistedOwner: String?, extended: Boolean,
+                  history: Boolean = false): String {
         require(accountId.matches(account) && persistedOwner == account)
-        return if (extended) "guardian_extended_sync_baseline_v4" else "guardian_sync_baseline_v3"
+        require(!(extended && history))
+        return when {
+            history -> "guardian_history_sync_baseline_v1"
+            extended -> "guardian_extended_sync_baseline_v4"
+            else -> "guardian_sync_baseline_v3"
+        }
     }
 
     fun decode(raw: String, expectedAccount: String): Record {
