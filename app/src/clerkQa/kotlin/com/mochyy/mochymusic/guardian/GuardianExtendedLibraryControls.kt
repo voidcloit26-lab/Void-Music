@@ -227,7 +227,7 @@ internal fun GuardianExtendedLibraryControls(
             text = { Text("${plan.albums.size} albums, ${plan.artists.size} artists, ${plan.history.size} listening events to add. " +
                 "${plan.missingAlbums.size + plan.missingArtists.size + plan.missingSongs.size} catalog records need fetching. " +
                 "$conflicts private-data conflicts. Existing local items will not be replaced. " +
-                "Audio is not downloaded, and saved history restores events, not aggregate play counters.") },
+                "Audio is not downloaded. Restored history adds missing events and updates listening-time totals plus monthly and lifetime play counts.") },
             confirmButton = { TextButton(onClick = {
                 restore = null
                 perform { cloud.confirmRestore(approved, confirmed = true); message = "Extended library restored." }
