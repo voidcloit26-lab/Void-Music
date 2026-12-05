@@ -88,15 +88,16 @@ class ExtendedProtocolTests(unittest.TestCase):
         self.assertEqual(self.api.execute("b", self.other_pub, nonce, sig, "extended_read", {}),
                          {"revision": 0, "library": None})
 
-    def test_device_addition_preserves_existing_device_and_prepared_request(self):
+    def test_recovery_revokes_old_device_and_prepared_request(self):
         self.activate()
         nonce, sig = self.prepare("extended_read", {})
         _, _, replacement = device()
         self.store.recover(self.account, self.recovery, replacement)
-        self.assertEqual(self.api.execute("a", self.pub, nonce, sig, "extended_read", {}),
-                         {"revision": 0, "library": None})
+        with self.assertRaises(MembershipDenied):
+            self.api.execute("a", self.pub, nonce, sig, "extended_read", {})
         self.assertEqual(self.store.resolve(ISSUER, "user_a", replacement), self.account)
-        self.assertEqual(self.store.resolve(ISSUER, "user_a", self.fp), self.account)
+        with self.assertRaises(MembershipDenied):
+            self.store.resolve(ISSUER, "user_a", self.fp)
 
 if __name__ == "__main__":
     unittest.main()
