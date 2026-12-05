@@ -559,8 +559,20 @@ internal fun GuardianAccountQaScreen(client: GuardianAccountClient, lease: Guard
                         Text("Activate my account")
                     }
                 }
+                if (onboarding == "recovery_required") {
+                    Text("Your account already exists. Link this device with your verified sign-in; your other devices will stay connected.")
+                    Button(onClick = {
+                        run {
+                            client.request("add_device", emptyMap())
+                            onboarding = "linked"
+                            refresh()
+                        }
+                    }, enabled = !busy && newRecovery == null) {
+                        Text("Link this device")
+                    }
+                }
                 if (onboarding == "recovery_required" || onboarding.isEmpty()) {
-                    Text("Recover your existing account on this device. This is not a new membership activation.")
+                    Text("Alternatively, use your existing recovery code to add this device. This will not sign out your other devices.")
                     OutlinedTextField(recovery, { recovery = it.take(43) }, label = { Text("Existing recovery code") },
                         singleLine = true, enabled = !busy, visualTransformation = PasswordVisualTransformation(),
                         modifier = Modifier.fillMaxWidth())
@@ -586,8 +598,8 @@ internal fun GuardianAccountQaScreen(client: GuardianAccountClient, lease: Guard
     }
     if (confirmRecovery) AlertDialog(
         onDismissRequest = { confirmRecovery = false },
-        title = { Text("Replace registered device?") },
-        text = { Text("The old device will lose online authorization. Save the replacement recovery code.") },
+        title = { Text("Recover this device?") },
+        text = { Text("This adds the current device to your account. Your other devices remain authorized. Save the replacement recovery code.") },
         confirmButton = {
             TextButton(onClick = {
                 confirmRecovery = false
