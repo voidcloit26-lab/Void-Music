@@ -144,6 +144,83 @@ internal class GuardianExtendedLibraryCloud(
         }
     }
 
+    suspend fun prepareHistoryAutomatic(account: String, approved: Remote): CloudSyncPolicy.Baseline {
+        requireAccount(account, active = true, local = true)
+        val remote = read(account)
+        check(remote == approved && remote.revision > 0L && remote.snapshot?.history != null) {
+            "Save and review a listening-history backup before enabling automatic history sync"
+        }
+        val local = GuardianExtendedLibrarySnapshot.capture(localDatabase.get(account), true) {
+            isCurrent() && ownsLibrary(account)
+        }
+        // Validate the full account history union before consent is persisted.
+        ExtendedHistorySyncPolicy.mergeForUpload(requireNotNull(remote.snapshot), local.snapshot)
+        check(isCurrent() && ownsLibrary(account))
+        return CloudSyncPolicy.Baseline(account, remote.revision,
+            ExtendedAutomaticSyncPolicy.digest(requireNotNull(remote.snapshot)))
+    }
+
+    /** One bounded background pass: append local events, then restore at most
+     * 250 missing events and 100 distinct song records to this installation. */
+    suspend fun automaticHistoryPass(
+        account: String,
+        baseline: CloudSyncPolicy.Baseline,
+    ): CloudSyncPolicy.Baseline {
+        requireAccount(account, active = true, local = true)
+        require(baseline.account == account && baseline.revision > 0L)
+        val active = { isCurrent() && ownsLibrary(account) }
+        var remote = read(account)
+        repeat(3) {
+            check(active())
+            val cloudSnapshot = remote.snapshot
+            check(remote.revision > 0L && cloudSnapshot?.history != null) {
+                "Cloud listening history is empty or was cleared; review before syncing again"
+            }
+            val local = GuardianExtendedLibrarySnapshot.capture(localDatabase.get(account), true, active)
+            val merged = ExtendedHistorySyncPolicy.mergeForUpload(cloudSnapshot, local.snapshot)
+            if (merged != cloudSnapshot) {
+                try {
+                    val result = client.request("extended_write", mapOf(
+                        "revision" to remote.revision,
+                        "library" to ExtendedLibraryV1.body(merged),
+                    ))
+                    check(active())
+                    require(result.keys().asSequence().toSet() == setOf("revision"))
+                    val writtenRevision = result.getLong("revision")
+                    check(writtenRevision in remote.revision..(remote.revision + 1))
+                } catch (e: GuardianAccountClient.RequestFailed) {
+                    if (e.status == 409) {
+                        remote = read(account)
+                        return@repeat
+                    }
+                    throw e
+                }
+                remote = read(account)
+                check(remote.snapshot?.history != null && active())
+            }
+
+            val latestLocal = GuardianExtendedLibrarySnapshot.capture(localDatabase.get(account), true, active)
+            val batch = ExtendedHistorySyncPolicy.restoreBatch(requireNotNull(remote.snapshot), latestLocal.snapshot)
+            if (!batch.history.isNullOrEmpty()) {
+                val database = localDatabase.get(account)
+                val plan = GuardianExtendedLibraryRestore.preview(database, batch, true, active)
+                check(plan.ready) { "Some history records conflict with private or unavailable local music" }
+                GuardianExtendedLibraryRestore.apply(
+                    database, batch, true, plan, active
+                ) {
+                    requireAccount(account, active = true, local = true)
+                    read(account) == remote && active()
+                }
+            }
+            check(active())
+            val finalRemote = read(account)
+            check(finalRemote.snapshot?.history != null)
+            return CloudSyncPolicy.Baseline(account, finalRemote.revision,
+                ExtendedAutomaticSyncPolicy.digest(requireNotNull(finalRemote.snapshot)))
+        }
+        throw IllegalStateException("Cloud history changed repeatedly; review before syncing again")
+    }
+
     data class RestorePreview(val remote: Remote, val includeHistory: Boolean,
                               val plan: ExtendedLibraryRestorePlan.Plan)
 
