@@ -111,12 +111,8 @@ object ProfileStore {
         }
     }
 
-    suspend fun acceptCloudConflict(context: Context) {
-        val prefs = context.applicationContext.dataStore.data.first()
-        val remoteName = prefs[ProfileSyncConflictRemoteNameKey].orEmpty()
-        val revision = prefs[ProfileSyncConflictRemoteRevisionKey] ?: 0L
-        if (remoteName.isNotBlank() && revision > 0L) applyCloudName(context, remoteName, revision)
-    }
+    suspend fun acceptCloudConflict(context: Context): Boolean =
+        GuardianV2Runtime.acceptCloudProfileName(context)
 
     suspend fun cloudConflictName(context: Context): String =
         context.applicationContext.dataStore.data.first()[ProfileSyncConflictRemoteNameKey].orEmpty()
