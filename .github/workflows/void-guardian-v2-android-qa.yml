@@ -24,7 +24,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: void-guardian-v2-android-qa-${{ github.event.pull_request.number || github.ref }}
+  group: void-guardian-v2-android-qa-${{ github.head_ref || github.ref_name }}
   cancel-in-progress: true
 jobs:
   qa:
