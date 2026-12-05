@@ -132,7 +132,7 @@ internal object GuardianV2Runtime {
                     ProfileStore.bindPendingEditToAccount(app, b.account, revision)
                     savedAccount = b.account
                 }
-                val localBelongsToAccount = savedAccount == null || savedAccount == b.account
+                val localBelongsToAccount = ProfileNameSyncPolicy.localNameBelongsToAccount(savedAccount, b.account)
                 if (!localBelongsToAccount && cloudName == null && !explicitSave) {
                     // Never seed a new account from the previous account's local name.
                     return@withContext false
