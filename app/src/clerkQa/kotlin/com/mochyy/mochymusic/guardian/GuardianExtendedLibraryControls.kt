@@ -125,14 +125,14 @@ internal fun GuardianExtendedLibraryControls(
         Text("Automatic backup paused: review your cloud data before enabling again.", style = MaterialTheme.typography.bodySmall)
 
     if (historyConsented) {
-        Text("Automatic listening-history sync: " +
+        Text("Automatic listening-history sync on this device: " +
             if (historyAutoStatus == GuardianHistoryAutoSync.Status.SYNCING) "syncing" else "enabled",
             style = MaterialTheme.typography.bodySmall)
         OutlinedButton(onClick = {
             stopHistoryAutomatic()
             message = "Automatic listening-history sync disabled."
         }, enabled = !parentBusy && !busy, modifier = Modifier.fillMaxWidth()) {
-            Text("Disable automatic listening-history sync")
+            Text("Disable on this device")
         }
     } else if (canModifyLocal && GuardianV2Runtime.authorizedAccount(context) == account) {
         OutlinedButton(onClick = { perform {
@@ -180,7 +180,7 @@ internal fun GuardianExtendedLibraryControls(
         val snapshot = requireNotNull(approved.snapshot)
         AlertDialog(onDismissRequest = { automaticHistory = null },
             title = { Text("Enable automatic listening-history sync?") },
-            text = { Text("VOID Music will append new eligible listening events from this device to your account and restore missing cloud events here in bounded background batches. This includes playback timestamps and durations, but never audio files or local file paths. Existing events are preserved; the 5,000-event cloud limit is not silently truncated. Clearing history only on this device will not delete the cloud copy and may be restored. To remove it across devices, clear cloud history; syncing then pauses. Sync also pauses if a safety limit is reached. Current cloud history: ${snapshot.history?.size ?: 0} events. You can disable this at any time.") },
+            text = { Text("VOID Music will append new eligible listening events from this device to your account and restore missing cloud events here in bounded background batches. This consent is stored on this device; every linked device must opt in separately. This includes playback timestamps and durations, but never audio files or local file paths. Existing events are preserved; the 5,000-event cloud limit is not silently truncated. Clearing history only on this device will not delete the cloud copy and may be restored. To remove it across devices, clear cloud history; syncing then pauses. Sync also pauses if a safety limit is reached. Current cloud history: ${snapshot.history?.size ?: 0} events. You can disable this at any time.") },
             confirmButton = { TextButton(onClick = {
                 automaticHistory = null
                 perform {
@@ -188,7 +188,7 @@ internal fun GuardianExtendedLibraryControls(
                     historyConsented = true
                     message = "Automatic listening-history sync enabled."
                 }
-            }, enabled = !busy && !parentBusy && canModifyLocal) { Text("Enable history sync") } },
+            }, enabled = !busy && !parentBusy && canModifyLocal) { Text("Enable on this device") } },
             dismissButton = { TextButton(onClick = { automaticHistory = null }) { Text("Cancel") } })
     }
     export?.let { approved ->
