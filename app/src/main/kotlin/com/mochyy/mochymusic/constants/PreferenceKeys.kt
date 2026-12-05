@@ -262,6 +262,7 @@ val ProfileSyncPendingKey = booleanPreferencesKey("profileSyncPending")
 val ProfileSyncBaseRevisionKey = longPreferencesKey("profileSyncBaseRevision")
 /** A newer cloud name that needs the user's review before resolving a local offline edit. */
 val ProfileSyncConflictRemoteNameKey = stringPreferencesKey("profileSyncConflictRemoteName")
+val ProfileSyncConflictRemoteRevisionKey = longPreferencesKey("profileSyncConflictRemoteRevision")
 val AutoDownloadOnLikeKey = booleanPreferencesKey("autoDownloadOnLike")
 val SimilarContent = booleanPreferencesKey("similarContent")
 val DontSkipOnFailureKey = booleanPreferencesKey("dontSkipOnFailure")
