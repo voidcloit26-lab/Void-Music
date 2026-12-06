@@ -218,7 +218,7 @@ extensions.configure<ApplicationExtension> {
         // Keep staging reproducible; require independent public configuration
         // before a production client can be compiled.
         val productionGuardian = System.getenv("VOID_V2_PRODUCTION_ENABLED") == "true"
-        val stageAccountOrigin = "https://void-guardian-v2-stage.onrender.com"
+        val stageAccountOrigin = "https://void-guardian-v2-stage-sync.onrender.com"
         val stageBusinessOrigin = "https://void-guardian-v2-business-stage.onrender.com"
         val stageLeaseKey = "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEQd2EkFTXZBKBZW0S2HRm2kVFUFUjS9KmxUHDa1c8RktpEJ-gcHU33Z5UmiXk5p2pVi-R1tZI4NpuEGBOV3z8Cw"
         val stageClerkKey = "pk_test_bGl2aW5nLXRhZHBvbGUtNTE4Mi5jbGVyay5hY2NvdW50cy5kZXYk"
