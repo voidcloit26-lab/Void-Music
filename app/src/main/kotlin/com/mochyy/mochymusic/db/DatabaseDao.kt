@@ -648,6 +648,9 @@ interface DatabaseDao {
     @Query("SELECT count from playCount WHERE song = :songId AND year = :year AND month = :month")
     fun getPlayCountByMonth(songId: String?, year: Int, month: Int): Flow<Int>
 
+    @Query("SELECT count FROM playCount WHERE song = :songId AND year = :year AND month = :month LIMIT 1")
+    fun getPlayCountByMonthValue(songId: String, year: Int, month: Int): Int?
+
     @Transaction
     @Query(
         """
@@ -1504,6 +1507,20 @@ interface DatabaseDao {
         incrementPlayCount(songId, time.year, time.monthValue)
     }
 
+    /** Restore one previously absent play while keeping every derived local aggregate consistent. */
+    @Transaction
+    fun recordRestoredPlay(event: Event) {
+        val inserted = insertRestoredEvent(event)
+        if (inserted == -1L) return
+        incrementTotalPlayTime(event.songId, event.playTime)
+        val year = event.timestamp.year
+        val month = event.timestamp.monthValue
+        if ((getPlayCountByMonthValue(event.songId, year, month) ?: 0) <= 0) {
+            insert(PlayCountEntity(event.songId, year, month, 0))
+        }
+        incrementPlayCount(event.songId, year, month)
+    }
+
     @Transaction
     @Query("UPDATE song SET inLibrary = :inLibrary, addedByLike = 0 WHERE id = :songId")
     fun inLibrary(
@@ -1602,6 +1619,10 @@ interface DatabaseDao {
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     fun insert(event: Event)
+
+    /** Returns -1 when an event with the same primary key was ignored. */
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    fun insertRestoredEvent(event: Event): Long
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     fun insert(event: PlaylistEvent)

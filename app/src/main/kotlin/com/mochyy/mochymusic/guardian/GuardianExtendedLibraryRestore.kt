@@ -136,7 +136,7 @@ internal object GuardianExtendedLibraryRestore {
                 val eligible = db.query("SELECT 1 FROM song WHERE id=? AND isLocal=0 AND isUploaded=0 AND localUri IS NULL",
                     arrayOf<Any?>(play.songId)).use { it.moveToFirst() }
                 check(eligible)
-                insert(Event(songId = play.songId,
+                recordRestoredPlay(Event(songId = play.songId,
                     timestamp = LocalDateTime.ofInstant(Instant.ofEpochMilli(play.timestampMs), ZoneOffset.UTC),
                     playTime = play.playedMs))
             }

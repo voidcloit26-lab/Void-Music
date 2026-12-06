@@ -6,6 +6,7 @@ on:
       - fix/multi-device-account-staging
       - fix/backend-empty-snapshot-guard-20261205
       - feat/account-profile-sync-backend-20261205
+      - feat/account-profile-sync-android-20261205
     paths:
       - 'guardian/**'
       - '.github/workflows/void-guardian-backend-tests.yml'

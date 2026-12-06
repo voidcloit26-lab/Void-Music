@@ -132,8 +132,17 @@ internal fun GuardianAccountQaScreen(client: GuardianAccountClient, lease: Guard
                     503 -> "Guardian could not verify your identity right now. Your sign-in may still be valid. Refresh before retrying. (G503)"
                     else -> "Guardian is unavailable. Refresh before retrying."
                 }
-            } catch (_: Exception) {
-                error = "Could not verify your account. Check your connection."
+            } catch (e: Exception) {
+                val failure = when (e) {
+                    is java.net.UnknownHostException -> "DNS"
+                    is java.net.SocketTimeoutException -> "TIMEOUT"
+                    is javax.net.ssl.SSLException -> "TLS"
+                    is java.io.IOException -> "NETWORK"
+                    is org.json.JSONException -> "RESPONSE"
+                    is IllegalStateException -> "SESSION"
+                    else -> e.javaClass.simpleName.take(40).ifBlank { "UNKNOWN" }
+                }
+                error = "Account verification failed ($failure). Do not use recovery; contact VOID support with this code."
             } finally {
                 busy = false
             }

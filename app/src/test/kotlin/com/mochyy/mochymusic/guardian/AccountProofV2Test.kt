@@ -4,6 +4,11 @@ import org.junit.Test
 
 class AccountProofV2Test {
     @Test
+    fun addDeviceUsesTheCanonicalEmptyBody() {
+        check(AccountProofV2.canonicalBody("add_device", emptyMap()) == "{}")
+    }
+
+    @Test
     fun reviewedCloudReplacementUsesTheCanonicalRevisionBody() {
         val body = mapOf<String, Any?>(
             "revision" to 7L,
