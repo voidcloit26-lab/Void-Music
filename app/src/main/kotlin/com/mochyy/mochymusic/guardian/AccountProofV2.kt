@@ -8,7 +8,7 @@ internal object AccountProofV2 {
     private val actions = mapOf(
         "register" to emptySet(), "recover" to setOf("recovery"),
         "register_with_code" to setOf("code"), "redeem_activation" to setOf("code"),
-        "identity_role" to emptySet(), "register_owner" to emptySet(),
+        "identity_role" to emptySet(), "add_device" to emptySet(), "register_owner" to emptySet(),
         "rotate_recovery" to emptySet(), "lease" to emptySet(),
         "lease_versioned" to setOf("version_code", "signer_sha256"),
         "status" to emptySet(), "profile" to emptySet(),
