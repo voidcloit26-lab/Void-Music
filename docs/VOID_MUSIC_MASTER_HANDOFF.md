@@ -1,0 +1,953 @@
+# VOID Music — Master Project Handoff (A–Z)
+
+> **Purpose:** This is the canonical handoff for any AI assistant, developer, reviewer, or future session continuing VOID Music. Read this entire document before proposing changes. It records the project context, audited architecture, known defects, prior work, evidence limits, phase order, safety constraints, and acceptance criteria.
+>
+> **Last consolidated:** 2026-12-26  
+> **Repository:** `voidcloit26-lab/Void-Music`  
+> **Audited integration branch:** `feat/void-two-device-sync-integration-20261205`  
+> **Audited integration HEAD:** `8f07acdd642fcdbc7bc63008b815d52ce5d2478a`  
+> **Documentation branch:** `docs/void-music-master-handoff-20261226`  
+> **Current implementation status:** Audit and documentation only. No implementation changes were made in this documentation task.
+
+---
+
+## 0. Instructions to the next AI — read first
+
+You are joining an existing Android music application project. Do not treat this as a greenfield project.
+
+1. Read this document completely before asking questions or changing code.
+2. Treat the integration branch and SHA above as the last specifically audited remote snapshot, not automatically as the current source of truth. Fetch the latest branch/PR state and compare it before work.
+3. The project owner wants a complete A–Z recovery and completion process in the phases below. ChatGPT is the primary architect/coordinator; Mercury 3, Claude, Cursor and Antigravity are supporting review resources. **Hermes is not part of this project workflow.**
+4. Perform a read-only audit and source reconciliation before implementation. The owner previously developed a local D-2 atomic profile-restore change that is not present on the remote branches inspected. Do not recreate it from memory or overwrite it.
+5. Do not make production changes, deploy, run database migrations, merge PRs, publish releases, change secrets, rotate keys, or enable production gates without separate explicit authorization.
+6. Do not ask for credentials, API keys, signing keys, passwords, cookies, session tokens, private keys, or raw production environment files. Use synthetic test accounts and redacted evidence.
+7. Do not clear app data, uninstall, reset account ownership, revoke devices, or erase local/cloud data as a debugging shortcut.
+8. Never claim a test passed unless it was actually run against the current commit and its output was inspected. Clearly label historical test evidence.
+9. Distinguish:
+   - **Source-confirmed:** the code path is present and its behavior is established by inspection.
+   - **Test-confirmed:** a relevant automated test actually passed.
+   - **Staging-confirmed:** behavior was observed against the intended staging deployment.
+   - **Device-confirmed:** behavior was reproduced/verified on physical Android installations.
+   - **Hypothesis/unverified:** plausible explanation without reproduction.
+10. Preserve existing UX, animations, navigation, playback behavior, and working features unless a change is required and agreed.
+11. Prefer free/open-source tools and zero-cost verification. Do not install tools, alter the user's machine, or incur costs without permission.
+12. Keep VOID Music isolated from the later VOID Discord bot and Roblox projects.
+13. Work in small, reviewable commits. Before each implementation phase, state scope, invariants, affected files, tests, rollback approach, and risks.
+14. No placeholders, fake implementations, swallowed exceptions, or broad catch blocks that hide failures. Preserve coroutine cancellation and account-boundary checks.
+15. If source or infrastructure facts have changed, update this handoff with dates, exact SHAs, and evidence rather than silently relying on stale notes.
+
+**Definition of done:** all P1 issues addressed, P2 issues resolved or explicitly accepted with rationale, fresh automated test evidence, PostgreSQL integration evidence, aligned staging deployment, physical two-device acceptance, and a reviewed release candidate. A green CI badge alone is not completion.
+
+---
+
+## 1. Product and architecture overview
+
+VOID Music is an Android music application with a Kotlin/Jetpack Compose client and a Python Guardian backend. The product includes music playback and library features, editable profile identity, account/device authorization, cloud profile/library synchronization, listening-history synchronization, and YouTube Music sign-in/import functionality.
+
+### Main technology areas
+
+- **Android client:** Kotlin, Jetpack Compose, Android DataStore, Room/music database, coroutines, WebView for YouTube Music sign-in.
+- **Guardian backend:** Python service under `guardian/`, account/device protocol, profile API, history/library API, staging and production entry points.
+- **Authentication:** Clerk session identity is distinct from YouTube/Google provider cookies.
+- **Cloud database:** Neon PostgreSQL, with separate staging and production projects/schemas.
+- **Hosting:** Render staging and production services.
+- **CI:** GitHub Actions for Android QA and backend test suites.
+- **Domain/CDN:** Cloudflare has been considered for future dashboard/bot-domain use; it is not a prerequisite for fixing the current Android sync defects.
+
+### Main repository
+
+`voidcloit26-lab/Void-Music`
+
+Relevant known branches:
+- `feat/void-two-device-sync-integration-20261205` — combined Android/backend integration branch inspected for this handoff.
+- `feat/account-profile-sync-backend-20261205` — PR #9 base branch.
+- `feat/account-profile-sync-android-20261205` — separate Android profile-sync branch inspected earlier.
+- `feat/clerk-profile-display-name-20261205` — another profile-related branch inspected earlier.
+- `main`, `test`, and historical QA/feature branches also exist.
+
+PR #9:
+- Pull request: https://github.com/voidcloit26-lab/Void-Music/pull/9
+- Title/intent: combined two-device sync integration.
+- Last recorded state: open draft, not merged.
+- Base SHA: `690e4fc4d5768807ab04e84766fbeedc6493d399`
+- Head SHA: `8f07acdd642fcdbc7bc63008b815d52ce5d2478a`
+- GitHub reported mergeable at the time checked; this is not release approval.
+
+---
+
+## 2. User-reported incidents and product requirements
+
+### 2.1 Two-device account/profile synchronization failure
+
+The owner has used the same Gmail/Clerk account on a phone and a PC/second installation. The phone had established profile information, listening history, playlists and listening-time data. A code-based login/link flow on the second installation caused the phone to be logged out, while the second installation displayed an empty profile/library state.
+
+Expected product behavior:
+- Both installations can remain linked to the same account, subject to the approved device policy.
+- Account-owned profile and cloud library data are visible on both devices.
+- An empty local device must not overwrite populated cloud data.
+- Local-only data must not leak into another account.
+- Profile conflicts must be surfaced for explicit user choice.
+- Listening history must sync only with explicit per-device consent and must not silently repopulate cloud-cleared history.
+
+### 2.2 Google/YouTube login page opened unexpectedly after network reconnect
+
+Owner-reported sequence:
+1. Music was playing.
+2. The internet connection was unavailable.
+3. The connection was restored.
+4. A Google account login page appeared inside VOID Music without the owner intentionally opening YouTube sign-in.
+5. The owner completed the Google login again.
+6. VOID Music then failed to verify ownership.
+
+Important separation:
+- YouTube/Google provider cookies and account details are not the same as Clerk authentication or Guardian device ownership.
+- Do not infer that a successful Google login proves Guardian ownership.
+- Do not infer that a Guardian failure means the YouTube cookie is invalid.
+- The precise trigger for the unexpected login screen remains **unverified**.
+
+Source observations:
+- `YouTubeLoginScreen.kt` defines a Google ServiceLogin URL and loads it when the WebView composable is created.
+- The normal route is Settings → Import & Sync → YouTube Sync → Sign in.
+- No explicit network-reconnect listener or timer that navigates to YouTube login was found in the inspected source.
+- `MainActivity.kt` uses `rememberNavController()`; restored navigation state after Activity recreation is one plausible explanation, not a confirmed cause.
+- The login screen creates a WebView and loads the login URL on composition.
+- Failure handling resets the local `saving` flag and shows a toast, but does not fully roll back the in-memory provider session and WebView state.
+- Cookie cleanup using `removeAllCookies()` / `flush()` was previously found not to be awaited in the relevant cleanup flow.
+
+Required reproduction matrix:
+- Wi-Fi/mobile data disconnect and reconnect while playback is active.
+- Activity recreation during the interruption.
+- Process death and process restoration.
+- Navigation backstack restoration with YouTube login route present.
+- Clerk session temporary null/loading state.
+- YouTube cookie expiry/invalid cookie.
+- Failed ownership verification after successful provider login.
+- Verify that no automatic route opens without an explicit user action or a clearly documented recovery flow.
+
+Do not clear app storage, remove all cookies, revoke the device, or sign out of the other installation merely to test this.
+
+---
+
+## 3. Prior engineering work and known implementation history
+
+The following work was previously reported or inspected in earlier project sessions. Revalidate it against the actual current source before relying on it.
+
+### 3.1 Android two-device/profile work
+
+Prior local work included:
+- A profile cloud reader abstraction (`CloudProfileReader.kt`) to isolate HTTP/JSON handling.
+- Typed profile sync outcomes and a profile sync entry point.
+- Correct extraction of the authenticated Clerk subject through `ClerkQaBridge.currentSession().subject`; an earlier invalid/undefined `auth.subject` reference was corrected.
+- Cancellation handling that rethrows `CancellationException`.
+- Account mismatch checks before accepting cloud restore.
+- An atomic compare-and-restore design in DataStore:
+  - `ProfileSyncSnapshot` consolidated username, pending flag, base revision and account binding.
+  - `pendingSyncSnapshot()` read the relevant state as one snapshot.
+  - `applyCloudRestorationIfUnchanged()` performed a compare-and-write inside one serialized `dataStore.edit`.
+  - A restore could be rejected if local state changed while the network read was in flight.
+  - Account mismatch and local snapshot race were intended to be distinct outcomes.
+- A previous test harness attempt had 17 stub tests but could not be executed as intended due to missing JDK 21/Android SDK in the user's environment.
+
+**Critical reconciliation warning:** those D-2 atomic restore changes are not present in the remote integration branch snapshot inspected for this handoff. Searches and branch inspections found no `ProfileSyncSnapshot`, `pendingSyncSnapshot()` or `applyCloudRestorationIfUnchanged()` in the checked remote versions of `ProfileStore.kt`. A guessed path for `ProfileStoreConditionalRestoreTest.kt` was not found. Do not assume the local implementation was merged or is recoverable from remote HEAD. Obtain and compare the local source ZIP/backup before replacing or reconstructing it.
+
+### 3.2 Backend and test work
+
+Prior reports included:
+- Backend suites with several batches of tests passing during earlier development.
+- PR #9 CI at one point reported 569 passing backend tests and 14 skipped PostgreSQL integration tests.
+- An earlier project summary reported 602 passed in another run. Treat that as historical until the exact run, SHA and job logs are rechecked.
+- Android QA previously built a QA-only V2 APK and ran Kotlin unit tests.
+- The combined CI run checked out a merge commit combining PR head and base; it was not a signed production release.
+- PostgreSQL-dependent tests were skipped due to unavailable integration infrastructure in that run.
+
+No result above is a fresh verification of the current branch. Re-run tests after source reconciliation.
+
+### 3.3 Earlier backend/security corrections reported
+
+Prior work reported or inspected:
+- 403 ordering correction.
+- Conflict metadata preservation concern was identified after an earlier save path still cleared the conflict name.
+- Avoiding broad `runCatching` around operations where `Error` or cancellation must propagate.
+- Atomic cloud restore design and account binding.
+- Guardian challenge/execute behavior reviewed.
+- A staging/production split and feature-gated production runtime.
+
+Do not assume all historical fixes are present on current HEAD. Verify exact files and SHAs.
+
+---
+
+## 4. Current remote-source audit findings
+
+The findings below were inspected against the integration branch at HEAD `8f07acdd642fcdbc7bc63008b815d52ce5d2478a`. They are source-level findings unless explicitly labeled otherwise.
+
+Severity and confidence are separate. A P1 label indicates potential impact, not proof of a reproduced field incident.
+
+### VGA-01 — Temporary Clerk session gap may revoke a valid Guardian lease
+
+**Priority:** P1  
+**Confidence:** Source-confirmed behavior; physical reproduction not recorded.
+
+Relevant files:
+- `app/src/main/kotlin/com/mochyy/mochymusic/guardian/GuardianGate.kt`
+- `app/src/clerkQa/kotlin/com/mochyy/mochymusic/guardian/GuardianV2Runtime.kt`
+
+Observed behavior:
+- Guardian watcher periodically calls `isAllowed()`.
+- When not allowed and V2 is enforced, it calls `GuardianV2Runtime.clearIfLocked()`.
+- `clearIfLocked()` checks `allowed()`; if false, it revokes the runtime binding and clears the local lease cache.
+- `allowed()` depends on current Clerk identity/session and Guardian lease state.
+- A temporary Clerk null/loading/session mismatch can therefore be treated as a lock condition rather than a transient authentication state.
+- The watcher does not have a demonstrated grace/debounce state for a short-lived Clerk session gap.
+
+Required fix:
+- Model authorization as typed states: authorized, temporarily unavailable/loading, authoritative revoked, account mismatch, invalid/expired lease.
+- Preserve a valid lease during bounded transient Clerk/session unavailability.
+- Only revoke on authoritative revocation or cryptographically invalid/expired lease according to policy.
+- Add deterministic tests for temporary null session, changed session, account mismatch, revoked membership and expired lease.
+- Ensure a stale observer cannot revoke a newly published binding.
+
+### VGA-02 — Challenge failures and membership denials share HTTP 403
+
+**Priority:** P1  
+**Confidence:** Source-confirmed backend/client interaction.
+
+Relevant files:
+- `guardian/account_protocol_v2.py`
+- `guardian/account_api_v2.py`
+- `app/src/main/kotlin/com/mochyy/mochymusic/guardian/GuardianAccountClient.kt`
+- `app/src/main/kotlin/com/mochyy/mochymusic/guardian/GuardianRefreshPolicy.kt`
+- `app/src/clerkQa/kotlin/com/mochyy/mochymusic/guardian/GuardianV2Runtime.kt`
+
+Observed behavior:
+- Invalid, missing, expired, mismatched or consumed challenge can become `AccessDenied`.
+- API handling maps `AccessDenied` and `MembershipDenied` to the same HTTP 403 `access_denied` response.
+- Android non-200 handling was observed to throw a status-only failure and discard the structured response body.
+- Refresh policy treats 403 as lease-invalidating.
+- A transient challenge problem can consequently be indistinguishable from authoritative membership/device revocation and trigger lease clearing.
+
+Required fix:
+- Define stable machine-readable error codes, e.g. challenge expired/invalid/replayed, authentication temporarily unavailable, membership revoked, device revoked, lease expired, malformed request.
+- Preserve HTTP semantics but do not collapse unrelated domain states.
+- Parse and validate response bodies safely in the Android client.
+- Retry or renew challenge for challenge-specific failures without revoking an otherwise valid lease.
+- Revoke only on authoritative account/device/membership revocation or a genuinely invalid lease.
+- Add backend contract tests and Android policy tests for every category.
+- Do not weaken cryptographic challenge binding, nonce replay protection, device binding or membership checks.
+
+### VGA-03 — Android API client discards error body
+
+**Priority:** P2  
+**Confidence:** Source-confirmed.
+
+Observed behavior:
+- Non-200 response handling discards response body and retains only status.
+- This prevents the caller from distinguishing challenge expiry from membership/device denial.
+
+Required fix:
+- Parse bounded, schema-validated error JSON.
+- Avoid logging tokens, personal data or raw credentials.
+- Preserve a safe typed failure category and correlation/request ID where available.
+- Keep unknown/malformed error responses fail-closed without treating every 403 as authoritative revocation.
+
+### VGA-10 — Profile sync completion can mark a stale local edit as synced
+
+**Priority:** P1  
+**Confidence:** Source-confirmed race possibility; physical reproduction not recorded.
+
+Relevant files:
+- `app/src/clerkQa/kotlin/com/mochyy/mochymusic/guardian/GuardianV2Runtime.kt`
+- `app/src/main/kotlin/com/mochyy/mochymusic/ui/screens/profile/ProfileStore.kt`
+- `app/src/main/kotlin/com/mochyy/mochymusic/guardian/ProfileNameSyncPolicy.kt`
+
+Observed path in the inspected integration branch:
+- `syncProfileName()` reads remote profile/revision and local sync metadata.
+- It decides to upload a captured local profile name.
+- After the network write returns, it calls `ProfileStore.markCloudSynced(..., effectiveLocalName)`.
+- It does not atomically verify that the local name/edit generation still matches the captured snapshot.
+- A newer local edit can be made while the request is in flight; completion can then mark the older captured value as synced or clear pending state for the newer edit.
+
+Required fix:
+- Add monotonically increasing local edit generation/revision.
+- Capture an immutable snapshot before network I/O.
+- On completion, use a single serialized DataStore transaction to compare account, local name, pending flag, base revision and edit generation.
+- Mark synced only if all captured values still match.
+- If state changed, preserve the newer pending edit and correct base revision.
+- Add deterministic concurrency tests with controllable fake network delays.
+
+### VM-06 — Normal profile save clears conflict metadata
+
+**Priority:** P2  
+**Confidence:** Source-confirmed in the inspected remote profile store.
+
+Observed behavior:
+- Ordinary `ProfileStore.save()` clears the stored remote conflict name.
+- A normal edit can therefore remove information needed for explicit conflict resolution.
+
+Required fix:
+- Preserve remote conflict name and revision through ordinary local saves.
+- Clear conflict only after explicit **Use cloud name**, explicit **Keep my name**, successful conflict resolution or account transition with deliberate semantics.
+- Test save while conflict exists, process restart while conflict exists, account switch, accept cloud and keep local.
+
+### VGA-11 — History sync can erase consent on transient 403
+
+**Priority:** P1  
+**Confidence:** Source-confirmed state-machine behavior; real-world occurrence not reproduced.
+
+Relevant files:
+- `app/src/clerkQa/kotlin/com/mochyy/mochymusic/guardian/GuardianHistoryAutoSync.kt`
+- `app/src/clerkQa/kotlin/com/mochyy/mochymusic/guardian/GuardianV2Runtime.kt`
+- `app/src/clerkQa/kotlin/com/mochyy/mochymusic/guardian/GuardianExtendedLibraryCloud.kt`
+
+Observed behavior:
+- Retryable failures include IOException, 401, 429 and 5xx.
+- Other failures, including 403, clear consent and mark review required.
+- Because challenge errors can also be 403, a temporary challenge issue can erase a user's per-device history-sync consent.
+
+Required fix:
+- Preserve consent for temporary challenge/auth/network failures.
+- Clear consent only on explicit user opt-out, authoritative account ownership change or a documented consent-invalidating condition.
+- Distinguish cloud-history clear from authentication failure.
+- Add worker state-machine tests for every failure category and verify persisted consent after process restart.
+
+### VGA-05 — YouTube login failure does not fully roll back provider state
+
+**Priority:** P2  
+**Confidence:** Source-confirmed behavior in inspected code; incident relation unverified.
+
+Relevant file:
+- `app/src/main/kotlin/com/mochyy/mochymusic/ui/screens/settings/importsync/YouTubeLoginScreen.kt`
+
+Observed behavior:
+- WebView loads Google ServiceLogin.
+- On the YouTube Music domain, it reads cookie/config values and sets in-memory `YouTube.cookie`, visitor data and data sync ID before calling account-info lookup.
+- It then writes provider data into DataStore.
+- If an exception occurs, it resets `saving` and displays an error, but the earlier in-memory provider values may remain.
+- `finished` is set after DataStore write and before invoking the signed-in callback.
+- WebView is destroyed on disposal; no full transaction-like rollback of provider state was found.
+
+Required fix:
+- Stage candidate provider credentials separately.
+- Validate the candidate session and account identity before publishing it.
+- Commit provider state atomically only after validation.
+- On failure, restore previous in-memory state and preserve previous persisted credentials.
+- Await cookie cleanup where required and handle cancellation/disposal safely.
+- Do not mix provider sign-in state with Guardian ownership state.
+- Test invalid cookie, accountInfo failure, DataStore failure, callback failure, Activity recreation and cancellation.
+
+### VGA-06 — SecretVault has a sticky failure latch
+
+**Priority:** P2  
+**Confidence:** Source-confirmed.
+
+Relevant file:
+- `app/src/main/kotlin/com/mochyy/mochymusic/utils/SecretVault.kt`
+
+Observed behavior:
+- `broken` is set after key loading fails.
+- Subsequent `dekOrNull()` / legacy key lookup calls return null while `broken` remains true.
+- This prevents retry until process restart.
+- The vault's fail-closed behavior protects against unsafe plaintext fallback in enforced builds; do not weaken that property.
+
+Required fix:
+- Replace the permanent boolean latch with a typed, concurrency-safe state and bounded retry/backoff policy where safe.
+- Do not overwrite unreadable wrapped keys or silently create a new key that would orphan encrypted data.
+- Preserve fail-closed behavior for protected builds.
+- Add tests for transient Keystore failure, permanent key loss, corrupted wrapped key, concurrent callers and process restart.
+
+### VGA-07 — Unexpected Google login route restoration
+
+**Priority:** P2 investigation item; **cause unverified**.
+
+Relevant files:
+- `app/src/main/kotlin/com/mochyy/mochymusic/ui/screens/settings/importsync/YouTubeLoginScreen.kt`
+- `app/src/main/kotlin/com/mochyy/mochymusic/MainActivity.kt`
+- `app/src/main/kotlin/com/mochyy/mochymusic/ui/screens/NavigationBuilder.kt`
+- `app/src/main/kotlin/com/mochyy/mochymusic/ui/screens/Screens.kt`
+
+Investigation so far:
+- No direct network reconnect → navigate to YouTube login trigger was identified in inspected source.
+- The route loads Google login immediately when composed.
+- Navigation restoration after Activity recreation is plausible but not proven.
+- Owner reported the event while playback was active after internet reconnect, followed by ownership verification failure.
+
+Required fix/investigation:
+- Add safe navigation telemetry for route transitions (no secrets or personal account data).
+- Establish whether login route can be restored unexpectedly.
+- Ensure provider login is opened only after explicit user action or an intentional, documented flow.
+- Test route restoration, process recreation, deep links, network loss/recovery and authorization failure.
+- Record exact build variant, app version and sanitized error category during reproduction.
+
+### VGA-08 — WebView cookie cleanup is not awaited
+
+**Priority:** P2  
+**Confidence:** Source-confirmed race possibility.
+
+Required fix:
+- Await callback completion of asynchronous cookie removal before dependent operations.
+- Use an explicit lifecycle/state transition to avoid concurrent WebView teardown and cookie reads/writes.
+- Confirm Guardian lease and Clerk state are not modified by provider-cookie cleanup.
+- Test disposal, cancellation and repeated login/logout.
+
+### VM-03 — Production Neon schema is missing required account tables
+
+**Priority:** P1  
+**Confidence:** Previously inspected infrastructure state; recheck live state before any action.
+
+Previously observed:
+- Staging schema `guardian_v2_stage` had `account_profile_v2` and `account_devices_v2`.
+- Production schema `guardian_v2_prod` did not have those two tables.
+- Production service feature gate was previously reported as `VOID_PROD_ENABLED=false`.
+- Production Render auto-deploy was disabled.
+- Do not run migrations or enable production without separate explicit approval.
+
+Required fix:
+- Reinspect staging and production schemas read-only.
+- Review SQL migration files and least-privilege grants.
+- Confirm production migration plan, backup/restore plan, schema ownership and compatibility.
+- Apply only after explicit approval from the owner/database owner.
+- Verify schema and API deployment compatibility before enabling any production feature.
+
+### VM-04 — Physical two-device acceptance is incomplete
+
+**Priority:** P1  
+**Confidence:** Confirmed missing acceptance evidence.
+
+Required:
+- Two separate Android installations using the same dedicated synthetic/test account.
+- Verify both remain linked under supported device policy.
+- Verify profile name, favourites, playlist order and listening history.
+- Verify per-device consent.
+- Verify stale/empty local state cannot erase cloud state.
+- Verify account switching does not leak previous account data.
+- Verify cloud history clear is not undone by background sync.
+- Capture sanitized evidence and exact app/backend commit SHAs.
+
+### VM-07 — Profile picture is local-only
+
+**Priority:** P2/product gap.
+
+Prior audit found the profile picture was not part of the cloud profile sync model. Confirm product requirement before designing cloud image storage. If approved, define image size/type limits, object ownership, signed access, deletion semantics and migration/backward compatibility. Do not upload arbitrary local file paths.
+
+### VM-08 — Synchronization acceptance policies are split
+
+**Priority:** P2.
+
+Profile-name sync, extended library sync and listening-history sync have different revision, consent, conflict and recovery behavior. The acceptance plan must test their interaction as one account lifecycle, while retaining separate explicit consent where required.
+
+### Production origin guard gap
+
+**Priority:** P1 release blocker.
+
+Relevant files:
+- `guardian/production_factory.py`
+- `guardian/test_production_factory.py`
+
+Observed:
+- The production origin validation rejects older stage hosts:
+  - `void-guardian-v2-stage.onrender.com`
+  - `void-guardian-v2-business-stage.onrender.com`
+- It did not reject the newer staging-sync hostname:
+  - `void-guardian-v2-stage-sync.onrender.com`
+- The test suite covered the old staging origin but not the new staging-sync origin.
+
+Required fix:
+- Centralize and reject all known non-production origins, including the current stage-sync hostname.
+- Add regression tests for every known staging hostname and unexpected staging service alias.
+- Ensure production configuration cannot accidentally point to staging.
+- Revalidate before production activation.
+
+### QA documentation stale infrastructure statement
+
+Relevant file:
+- `VOID_MUSIC_TWO_DEVICE_SYNC_QA.md`
+
+The document contains a dated 2026-12-05 infrastructure note saying staging and production lacked `account_profile_v2`. Later infrastructure inspection found staging had the tables while production still lacked them. Update the note only after a fresh read-only schema check; retain dated evidence.
+
+---
+
+## 5. Guardian protocol and account isolation — existing invariants to preserve
+
+The previous audit did not identify a confirmed backend account-isolation or device-binding bypass. Preserve these invariants while fixing error classification:
+
+- Authenticated Clerk subject must match the server-verified session.
+- Account identity must be derived from verified authentication, not a client-supplied email or account ID.
+- Device identity must be cryptographically bound to the lease/challenge.
+- Challenge nonce/replay protections must remain intact.
+- Lease signature verification must remain strict.
+- Lease expiry and trusted time-anchor checks must remain strict.
+- A local restore must not mint a new lease or bypass online authorization.
+- A different account must not inherit another account's local profile name or pending sync state.
+- Empty local library state must not overwrite populated cloud state.
+- No local audio bytes, local file paths, provider credentials, cookies or tokens may be included in cloud library/history payloads.
+- Never weaken checks just to make a test pass.
+
+Previously inspected Guardian behavior:
+- Runtime binding tracks Clerk subject, session and account.
+- Lease is signed using ECDSA P-256 and binds account/device/expiry.
+- Lease lifetime was capped at 24 hours in the inspected flow.
+- Local restore requires an existing valid same-install lease and current Clerk session; it does not issue a new lease.
+- Backend challenge TTL was 60 seconds.
+- Challenge expiry/consumption was mapped to AccessDenied/403, creating the classification defect described above.
+- Server 503 was not in the client lease-invalidation set.
+- Challenge busy was represented separately as 429 at challenge issue.
+
+These are audit notes, not a substitute for re-reading current backend code.
+
+---
+
+## 6. Infrastructure snapshot — revalidate before acting
+
+This section records the last known configuration from earlier inspection. IDs and deployment SHAs may have changed. Do not use this section as permission to deploy or mutate anything.
+
+### Staging — Render
+
+Previously observed:
+- Service name: `void-guardian-v2-stage-sync`
+- URL: `https://void-guardian-v2-stage-sync.onrender.com`
+- Branch: `feat/void-two-device-sync-integration-20261205`
+- Start command: `guardian.stage_readiness:create_app()`
+- Auto-deploy: disabled.
+- Deployed commit: `598a77a48849dc8dcac476f179ca527b4dbb4dcc`, older than the integration HEAD at the time inspected.
+- Environment variable `VOID_V2_STAGE_READINESS_ONLY` existed; its value was not exposed in the audit.
+- `guardian/stage_readiness.py` delegates to `stage_app.create_app()` when not in readiness-only mode.
+- Health check logs showed a successful `GET /healthz`; this did not prove authenticated profile/history E2E behavior.
+- Root 404 was expected.
+
+Required:
+- Read-only inspect the currently deployed commit, start command, environment mode and health.
+- Confirm service commit is exactly the intended tested commit before staging acceptance.
+- Confirm backend routes and schema are compatible.
+- Do not enable auto-deploy or change environment variables without authorization.
+
+### Production — Render
+
+Previously observed:
+- Account service: `void-guardian-v2-prod-account-wrii`
+- Business service: `void-guardian-v2-prod-business-wrii`
+- Branch: `feat/void-production-membership-20261203`
+- Auto-deploy: disabled.
+- Live commit: `2bb43b1fd6b6b222aabdaea3c412de4aa451d99a`
+- Account start command used `guardian.production_entry:create_account_entry()`.
+- Business start command used `guardian.production_entry:create_business_entry()`.
+- `VOID_PROD_ENABLED=false` was previously reported.
+
+Required:
+- Keep production feature gate disabled.
+- Verify current service commits and configuration read-only.
+- Complete production schema, origin isolation and release gate audit.
+- No deployment or activation until separate explicit authorization.
+
+### Neon
+
+Previously observed:
+- Staging project: `flat-bonus-98518766`
+- Staging branch: `br-crimson-resonance-biipjrjf`
+- Staging database: `void_guardian_v2_stage`
+- Staging schema: `guardian_v2_stage`
+- Production project: `little-bonus-72704693`
+- Production branch: `br-solitary-frog-bidcb112`
+- Production database: `void_guardian_v2_prod`
+- Production schema: `guardian_v2_prod`
+- Staging had `account_profile_v2` and `account_devices_v2`.
+- Production lacked those two tables in the prior inspection.
+
+Do not copy database credentials or connection strings into this document, issues, logs or AI prompts.
+
+---
+
+## 7. CI and test evidence — historical only
+
+Previously recorded GitHub Actions:
+- Android QA run ID: `47670794178`; job ID: `146149180752`.
+- Backend tests run ID: `47670794113`; job ID: `146149180435`.
+- Both checked out a merge commit `940e2e8`, combining PR head `8f07acd` and base `690e4fc`.
+- Android QA completed and built a QA-only V2 APK and ran Kotlin unit-test tasks.
+- Backend summary reported 569 passing tests, 14 skipped, 0 failures.
+- The 14 skipped tests required PostgreSQL integration infrastructure.
+- The QA artifact was not a signed production release APK.
+- These results are historical, not a fresh test run as of this handoff.
+
+Other earlier local test reports:
+- Python suites reported in separate batches (including 14, 14 and 22 test groups) passed at the time.
+- Kotlin atomic restore test attempt was blocked by missing JDK 21/Android SDK in the local environment.
+- Do not add these totals together or present them as a current aggregate without exact run evidence.
+
+Fresh verification required:
+- Python backend unit tests.
+- PostgreSQL integration tests against isolated test database/schema.
+- Android unit tests.
+- Android QA build.
+- Lint/static analysis.
+- Any instrumented tests feasible on the supported environment.
+- Full test matrix recorded with exact commit SHA, command, environment and result.
+- No tests should hit production data.
+
+---
+
+## 8. Phased execution plan — mandatory order
+
+The phases are ordered to resolve root causes before higher-level acceptance. Each phase must have an audit report, implementation diff, tests, review and exit criteria. Do not skip ahead because a single test is green.
+
+### Phase 0 — Establish current source of truth and recover local work
+
+**Goal:** Prevent loss of the previous D-2 implementation and ensure all agents work from the same source.
+
+Tasks:
+1. Fetch current branches, PR #9 status, PR changed files and exact commit SHAs.
+2. Identify current authoritative integration branch and whether any newer branch supersedes it.
+3. Obtain the owner's local integration ZIP and backup containing D-2 work.
+4. Inspect archive safely; map source tree, Gradle files, backend package, tests and generated files.
+5. Compare local workspace with remote HEAD using file hashes/diffs.
+6. Identify local-only, remote-only, divergent and generated files.
+7. Locate the real D-2 files and tests; do not assume guessed paths.
+8. Reconcile D-2 with later remote fixes without dropping either.
+9. Produce a source-of-truth manifest and a list of exact commits/files to retain.
+10. Confirm there are no secrets or personal data in the archive before sharing excerpts with review AIs.
+
+**Exit criteria:**
+- One authoritative branch/commit selected.
+- D-2 atomic restore code recovered or explicitly declared unavailable after exhaustive search.
+- No unreviewed overwrite of local work.
+- Build/test environment constraints documented.
+- Read-only audit complete and implementation task list approved.
+
+### Phase 1 — Guardian session, challenge and lease reliability
+
+**Goal:** Stop transient authentication conditions from destroying valid device authorization.
+
+Tasks:
+1. Model Clerk state as explicit authorized/loading/unavailable/mismatched/revoked states.
+2. Introduce typed backend challenge and authorization error codes.
+3. Preserve structured error bodies in Android client.
+4. Correct lease invalidation policy.
+5. Add bounded challenge renewal/retry without revoking a valid lease.
+6. Ensure authoritative membership/device revocation still fails closed.
+7. Review watcher concurrency, generation/epoch and stale observer behavior.
+8. Add deterministic unit/contract tests for null session, expired challenge, replay, 429, 403 domain errors, 5xx, expired lease and true revocation.
+9. Verify no stale refresh can publish/revoke a newer binding.
+
+**Exit criteria:**
+- Transient Clerk/challenge failure preserves valid lease within defined policy.
+- Authoritative revocation clears authorization.
+- All error categories tested at backend and Android layers.
+- No account/device binding invariant weakened.
+
+### Phase 2 — Profile synchronization and atomic restore
+
+**Goal:** Make profile restore and name sync safe under concurrent edits and account changes.
+
+Tasks:
+1. Recover and review D-2 atomic snapshot/conditional restore.
+2. Implement a single immutable local sync snapshot.
+3. Implement conditional cloud restore in one serialized DataStore transaction.
+4. Distinguish account mismatch, stale snapshot, invalid cloud data and network failure.
+5. Do not bind a pending edit to a new account except through an explicit, deliberate user save flow.
+6. Do not reset/rebase pending base revision after a rejected restore.
+7. Add edit generation/version to protect in-flight upload completion.
+8. Mark sync complete only if account, edit generation, name, pending state and base revision still match captured snapshot.
+9. Preserve conflict name/revision through ordinary saves.
+10. Ensure **Use cloud name** fetches latest server value and applies it only if local snapshot still matches.
+11. Ensure **Keep my name** performs a fresh remote read and compare-and-swap write.
+12. Verify a local name from account A is not silently uploaded to account B.
+13. Test DataStore serialization and process-restart behavior.
+
+**Exit criteria:**
+- Atomic restore tests pass.
+- In-flight stale upload cannot clear newer pending edit.
+- Conflicts survive ordinary saves and restart.
+- Account mismatch cannot overwrite or seed another account.
+- Profile sync works in both directions against staging.
+
+### Phase 3 — Library and listening-history synchronization
+
+**Goal:** Preserve user consent, cloud history and library integrity.
+
+Tasks:
+1. Audit extended-library backup/restore revision handling.
+2. Audit local library owner binding and account-switch behavior.
+3. Preserve per-device history consent on transient challenge/auth/network errors.
+4. Clear consent only on explicit opt-out or documented authoritative invalidation.
+5. Distinguish cloud-history clear from temporary auth failure.
+6. Prevent stale local history from re-uploading after cloud clear.
+7. Preserve bounded restore batches (previous policy: at most 250 events per pass and at most 100 distinct song metadata lookups).
+8. Preserve deduplication and idempotency.
+9. Preserve the 5,000-event union cap behavior: reject overflow; never silently truncate.
+10. Keep local-only/private tracks and audio bytes/paths/provider tokens out of cloud payloads.
+11. Ensure every device has independent explicit history-sync consent.
+12. Add worker state-machine tests covering success, retries, 401, challenge-specific 403, authoritative revocation, 429, 5xx, cloud clear, account switch and process restart.
+
+**Exit criteria:**
+- Consent is durable and account-bound.
+- Cloud clear cannot be undone by background sync.
+- History merges idempotently in both directions.
+- No silent data truncation or local-data leakage.
+- All worker state transitions tested.
+
+### Phase 4 — YouTube/Google provider login and SecretVault
+
+**Goal:** Fix provider login reliability without confusing provider auth with Guardian ownership.
+
+Tasks:
+1. Reproduce unexpected login route after network recovery.
+2. Inspect navigation state restoration and Activity/process lifecycle.
+3. Ensure YouTube login route is reached only through an intentional flow.
+4. Stage candidate cookies and visitor/data-sync metadata without publishing them prematurely.
+5. Validate account/session before committing provider state.
+6. Roll back in-memory and persisted candidate state on failure.
+7. Await WebView cookie removal before dependent operations.
+8. Make WebView disposal/cancellation race-safe.
+9. Refactor SecretVault sticky failure latch to safe typed state/retry policy.
+10. Preserve fail-closed encryption behavior and never create a replacement key that silently orphans old encrypted data.
+11. Add tests for cookie expiry, accountInfo failure, DataStore failure, callback failure, cancellation, transient Keystore failure and permanent key loss.
+
+**Exit criteria:**
+- No unexplained automatic login route.
+- Failed provider login does not partially replace a previously valid session.
+- Guardian ownership state is independent.
+- Credential storage remains fail-closed and recoverable where safe.
+
+### Phase 5 — Backend deployment and database readiness
+
+**Goal:** Ensure staging is aligned and production is isolated, without activating production prematurely.
+
+Tasks:
+1. Inspect current Render staging service commit and startup mode.
+2. Inspect current staging Neon schema, roles and grants read-only.
+3. Confirm account profile/device tables and all migration dependencies.
+4. Verify staging backend commit is the exact commit intended for QA.
+5. Inspect production schema and role grants read-only.
+6. Add regression coverage rejecting all staging hosts from production origin configuration, including `void-guardian-v2-stage-sync.onrender.com`.
+7. Review production factory validation and environment separation.
+8. Update stale QA infrastructure documentation with fresh dated evidence.
+9. Prepare migration scripts, backup/rollback and verification plan for review only.
+10. Keep production feature gate disabled and auto-deploy disabled.
+
+**Exit criteria:**
+- Staging service and schema are aligned with tested commit.
+- Staging authenticated endpoints verified.
+- Production origin guard tests pass.
+- Production migration/activation plan reviewed but not executed without explicit approval.
+
+### Phase 6 — Fresh CI, QA and physical two-device acceptance
+
+**Goal:** Establish current evidence for the complete product flow.
+
+Tasks:
+1. Run fresh backend test suite.
+2. Run PostgreSQL integration suite (no skipped integration tests).
+3. Run Android unit tests and QA build.
+4. Run lint/static analysis and inspect warnings.
+5. Run backend contract tests against staging.
+6. Install the same QA artifact on two Android devices/installations.
+7. Use a dedicated synthetic test account and non-sensitive test data.
+8. Execute every scenario in `VOID_MUSIC_TWO_DEVICE_SYNC_QA.md`.
+9. Verify account remains linked on both installations.
+10. Verify profile, favourites, playlist order and listening history.
+11. Verify offline edit conflict handling.
+12. Verify consent independence and cloud-history clear semantics.
+13. Verify account switching and local-data boundaries.
+14. Reproduce provider login recovery cases.
+15. Record sanitized logs/screenshots and exact app/backend/database migration SHAs.
+
+**Exit criteria:**
+- All P1 tests pass.
+- PostgreSQL integration tests run, not skipped.
+- Two-device acceptance matrix passes.
+- No unresolved data-loss, cross-account leakage or authorization defect.
+- Any remaining P2 item has explicit owner acceptance and mitigation.
+
+### Phase 7 — Release candidate preparation (not production activation)
+
+**Goal:** Prepare a safe candidate and evidence pack.
+
+Tasks:
+1. Freeze the tested source SHA.
+2. Review all diffs and dependency changes.
+3. Verify release signing and artifact provenance without exposing keys.
+4. Confirm production migration and deploy plans are approved separately.
+5. Confirm production gate remains disabled until explicit authorization.
+6. Generate release notes and known-issues list.
+7. Produce a reproducible QA/release evidence bundle.
+8. Obtain final review from primary architect and supporting reviewers.
+
+**Exit criteria:**
+- Candidate artifact is traceable to reviewed source.
+- No P1 defects remain.
+- Release evidence and rollback plan are complete.
+- Production activation remains a separate owner decision.
+
+---
+
+## 9. Two-device manual QA matrix
+
+The existing checklist is `VOID_MUSIC_TWO_DEVICE_SYNC_QA.md`. It is a manual QA checklist, not a release procedure. Revalidate its infrastructure preconditions before use.
+
+Use only a dedicated synthetic test account and non-sensitive test data.
+
+### Test scenarios
+
+1. **Seed device A:** sign in, set a distinct profile name, add favourites, create playlist with known order, create eligible history events, review history backup and enable history sync on A.
+2. **Link device B:** install identical QA artifact, sign in to same account, complete supported device-link flow, verify A remains linked, restore cloud profile/library.
+3. **Verify B:** profile name, favourites, playlist name/order and history are correct.
+4. **Per-device consent:** enable history sync separately on B; verify disabling on A does not disable B.
+5. **Bidirectional history:** play eligible tracks on B; verify A receives them after normal refresh and vice versa.
+6. **Offline profile conflict:** edit profile offline on A, save different name on B, reconnect A; verify conflict appears and both explicit choices work.
+7. **Stale/empty snapshot:** verify B cannot overwrite populated cloud library with empty local state.
+8. **Cloud clear:** clear cloud history through reviewed action; verify background sync does not repopulate it from stale local history.
+9. **Reviewed re-enable:** perform a new reviewed backup and explicit opt-in after clear.
+10. **Account switch:** verify account A's name/history/library are not seeded into account B.
+11. **Private/local tracks:** verify local-only tracks, audio bytes, paths, cookies and provider credentials never appear in cloud payloads.
+12. **Network interruption:** interrupt and restore network during playback and during sync; verify no unexpected login route or destructive authorization transition.
+13. **Process lifecycle:** Activity recreation/process death during pending profile/history work; verify atomic state and consent.
+14. **Authorization recovery:** temporary Clerk loading/null state, expired challenge, authoritative revocation and expired lease each produce the correct behavior.
+
+Record:
+- app version/build variant and APK SHA,
+- app source commit SHA,
+- backend service commit SHA,
+- migration/schema revision,
+- test account alias only (never email),
+- device model and Android version,
+- scenario result and sanitized evidence.
+
+Never include tokens, private keys, passwords, cookies, raw personal listening data or production identifiers in evidence.
+
+---
+
+## 10. Technical invariants and implementation rules
+
+### Account/profile
+- Never trust a client-supplied account ID as proof of identity.
+- Bind cloud profile data to the verified Clerk subject/account.
+- Account mismatch must abort restore/write unless an explicit supported account-switch flow says otherwise.
+- Local edits made during network requests must never be overwritten or marked synced by stale completions.
+- Conflict metadata must survive normal saves.
+- Cloud revision compare-and-swap must remain enforced.
+
+### Library/history
+- Never upload audio files, local paths, private/local-only track references, provider credentials, cookies or access tokens.
+- History consent is explicit and per-device.
+- A cloud-history clear is a durable semantic state, not a generic empty response.
+- Restore and merge operations must be bounded, idempotent and non-destructive.
+- Reject over-limit unions rather than silently truncating.
+
+### Guardian/authentication
+- Preserve cryptographic signature checks, challenge binding, nonce/replay prevention, device binding and expiry.
+- Distinguish transient auth/challenge failure from authoritative revocation.
+- Temporary auth state must not automatically erase valid local state.
+- Keep provider login separate from Guardian ownership.
+
+### Android/coroutines
+- Rethrow `CancellationException`.
+- Avoid broad `runCatching` where it hides fatal errors or cancellation.
+- Avoid blocking main thread.
+- Serialize DataStore compare-and-write operations.
+- Avoid holding Guardian state locks while cancelling jobs that reacquire the same lock.
+- Ensure callbacks and WebView lifecycle are guarded against disposal/races.
+
+### Backend/database
+- Enforce schema and role least privilege.
+- Never log secrets or raw credentials.
+- Keep staging and production origins, keys, databases and roles isolated.
+- Do not enable production as a shortcut for testing.
+- Use transaction-safe migrations and document rollback.
+
+---
+
+## 11. Known environment/tooling constraints
+
+Previously reported on the owner's Windows machine:
+- Windows 11 Pro.
+- Ryzen 7 5825U.
+- 15.2 GB RAM, with roughly 5.3 GB available at the time.
+- AMD Radeon integrated graphics.
+- C: drive available; no D: drive reported.
+- JDK 21 and Android SDK were not available during an earlier test attempt.
+- GitHub CLI was previously unauthenticated.
+- GitHub web connector was available for remote read/audit.
+- User has access to Mercury 3, Claude, Cursor and Antigravity as supporting resources; exact availability/limits may change.
+- Claude API access was previously unavailable; use only the user's currently available access.
+- Do not assume the local machine state is unchanged. Recheck toolchains before recommending installs.
+
+Zero-cost-first setup recommendation:
+- Use installed JDK/Android SDK if already available.
+- Prefer Gradle wrapper and repository-pinned tool versions.
+- Use GitHub Actions/available CI for reproducible Android builds when local SDK setup is unavailable.
+- Use local or free PostgreSQL test infrastructure for integration tests.
+- Do not incur Render/Neon paid usage or add external paid services without permission.
+
+---
+
+## 12. Supporting AI/reviewer workflow
+
+Primary coordinator: ChatGPT.
+
+Supporting resources:
+- **Mercury 3:** independent repository/source audit, cross-check exact file paths, test inventory and branch comparisons.
+- **Claude:** focused adversarial review of design diffs, concurrency, security and edge cases. Provide only necessary source files and sanitized context.
+- **Cursor:** local repository navigation, implementation assistance and test execution under the approved phase.
+- **Antigravity:** independent review and verification support.
+- **Hermes:** explicitly not used for VOID Music.
+
+Rules:
+1. All assistants must read this handoff first.
+2. They must report exact commit SHA and file paths.
+3. They must separate confirmed findings from hypotheses.
+4. They must not make independent changes to the same files/branch concurrently.
+5. The primary coordinator owns phase order and integration decisions.
+6. Reviewer suggestions are not implementation authorization.
+7. Do not share secrets, production environment files, private signing material or personal data with any AI.
+8. Keep a reviewer decision log: accepted/rejected, rationale, affected file and test.
+
+---
+
+## 13. Immediate next actions
+
+The next AI should do these tasks in order:
+
+1. Read this document and inspect the latest GitHub state.
+2. Confirm PR #9 status, branches, commits and current integration source.
+3. Request the current local integration ZIP and D-2 backup only if not already available in the working session; inspect it read-only.
+4. Build a source comparison report: local-only changes, remote-only changes, divergent files, missing tests, and secrets/data hygiene.
+5. Confirm the exact atomic restore implementation and its testability.
+6. Produce the Phase 0 file-by-file reconciliation plan.
+7. Do not begin Phase 1 or later code changes until Phase 0 is complete and the owner authorizes implementation.
+8. Once authorized, execute Phases 1–7 sequentially and update this document after each phase with commit SHA, files changed, test commands/results, outstanding risks and reviewer sign-off.
+
+**Do not ask the owner to repeat the history already recorded here.** Ask only for genuinely missing artifacts or a decision that blocks the next safe step.
+
+---
+
+## 14. Audit trail and document maintenance
+
+For each update, append or revise:
+- date,
+- source branch and exact SHA,
+- audit scope,
+- confirmed findings,
+- changed files,
+- test commands and results,
+- staging/device evidence,
+- remaining risks,
+- approvals and explicit non-actions.
+
+Never overwrite historical evidence without preserving the old date and context. Mark stale infrastructure observations as superseded only after a new read-only verification.
+
+### Last audit snapshot summary
+
+At the time of the 2026-12-26 handoff:
+- Integration branch audited at `8f07acdd642fcdbc7bc63008b815d52ce5d2478a`.
+- PR #9 was last recorded open/draft, not merged.
+- Remote integration source lacked the prior local D-2 atomic restore implementation.
+- Profile sync stale-completion race was source-confirmed.
+- Conflict metadata clearing on ordinary profile save was source-confirmed.
+- Challenge and membership failures shared HTTP 403 semantics.
+- History worker treated 403 as a non-retryable consent-clearing failure.
+- Production origin guard did not reject the current stage-sync hostname.
+- YouTube login route restoration cause remained unverified.
+- SecretVault sticky failure latch was source-confirmed.
+- Historical CI reported 569 backend passes and 14 PostgreSQL skips; not fresh.
+- Physical two-device acceptance remained incomplete.
+- No code, schema, deployment, merge, release or production gate was changed by this documentation task.
+
+**End of handoff.**
