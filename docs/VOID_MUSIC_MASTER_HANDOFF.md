@@ -69,7 +69,7 @@ PR #9:
 - Pull request: https://github.com/voidcloit26-lab/Void-Music/pull/9
 - Title/intent: combined two-device sync integration.
 - Last recorded state: open draft, not merged.
-- Base SHA: `690e4fc4d5768807ab04e84766fbeedc6493d399`
+- Base SHA: `690f4ec4d5768807ab04e84766fbeedc6493d399`
 - Head SHA: `8f07acdd642fcdbc7bc63008b815d52ce5d2478a`
 - GitHub reported mergeable at the time checked; this is not release approval.
 
@@ -951,3 +951,132 @@ At the time of the 2026-12-26 handoff:
 - No code, schema, deployment, merge, release or production gate was changed by this documentation task.
 
 **End of handoff.**
+
+
+---
+
+## 15. Completeness audit addendum — cross-check against earlier project records
+
+This addendum was added after a second completeness review against the earlier project notes, the PR #9 description and the repository's two-device QA checklist. It supplements Sections 1–14 and records details that were too specific to omit from a durable handoff.
+
+### 15.1 Repository/workspace history and preservation boundaries
+
+Previously identified repositories/workspaces:
+- `void-music-private-build` — private internal Android build workspace.
+- `void-music-private-releases` — private signed APK distribution repository.
+- `voidcloit26-lab/Void-Music` — source repository audited in this handoff.
+- An older public fork/repository was referred to by the owner as `4. Void-Music`. Do not delete or archive it until the owner has explicitly confirmed that both private repositories contain the required source, history and release artifacts. No deletion was authorized by the documentation work.
+
+Previously reported local working directory:
+`C:/Users/garth/JARVIS_WORKSPACE/PROJECTS/VOID_MUSIC/source/Void-Music-feat-void-two-device-sync-integration-20261205/`
+
+Previously reported backup:
+`C:/Users/garth/JARVIS_WORKSPACE/PROJECTS/VOID_MUSIC/source/Void-Music-feat-void-two-device-sync-integration-20261205.backup-d2-master/`
+
+These are historical Windows paths, not verified current runtime paths. Use the owner's current ZIP or local checkout; do not assume the paths still exist.
+
+### 15.2 Additional Android database and profile metadata notes
+
+Previously reported local/source state:
+- `MusicDatabaseVersion = 45`.
+- Profile DataStore sync keys included:
+  - `ProfileCloudRevisionKey`
+  - `ProfileSyncAccountKey`
+  - `ProfileSyncPendingKey`
+  - `ProfileSyncBaseRevisionKey`
+  - conflict metadata keys were also present in the profile sync implementation.
+- The app had a local `USR#` profile/card identifier described as a random 11-digit value.
+- These are historical observations. Re-read the current source and migrations before changing database versions, key names, migrations or identity semantics.
+- Do not treat a random local card identifier as an authenticated account identity.
+
+### 15.3 Exact prior D-2 and review checkpoints to reconcile
+
+Earlier project work tracked these labels:
+- **D-1:** a 403 handling/order correction was reported as fixed in the local working tree.
+- **D-2:** atomic profile snapshot and conditional cloud restoration; this is the important local-only implementation that must be recovered and reconciled before profile implementation proceeds.
+- **R-3:** ordinary profile save was reported in a local review as no longer clearing conflict metadata. This conflicts with the remote integration branch audit finding that `ProfileStore.save()` clears conflict metadata. Resolve by comparing exact local and remote blobs; do not mark R-3 complete until the authoritative source and a regression test prove it.
+- **R-4:** a local review reported removal of a broad `runCatching` path that could swallow `Error`. Verify exact current source and ensure cancellation/fatal errors propagate.
+- **VM-09:** typed sync outcomes/entry point were reported as added locally. Confirm the exact source files and outcome cases in the ZIP; the remote integration branch must not be assumed to contain them.
+- A prior review also flagged a `SetupWizardScreen` preflight `runCatching` path for inspection. Check whether it catches cancellation or hides an important failure; change only if confirmed.
+- `CloudProfileReader.kt` was added in the local work to isolate HTTP/JSON parsing. Confirm whether the ZIP contains it and reconcile it with the current API client.
+- Prior local test attempt included 17 stub tests for conditional profile restoration; those tests were blocked by missing JDK 21/Android SDK and were not executable evidence of production DataStore behavior.
+
+### 15.4 More precise Guardian watcher and challenge lifecycle notes
+
+Guardian watcher observations from the source audit:
+- The watcher checks the gate on a roughly 5-second loop.
+- The first successful refresh interval was approximately 60 seconds; after success the refresh cadence was approximately 15 minutes.
+- `GuardianGate.isAllowed()` combines the official client gate with `GuardianV2Runtime.allowed()`.
+- `GuardianV2Runtime.current(binding)` requires Clerk initialization and exact user/session identity agreement.
+- `allowed()` also checks the local library owner marker, active lease and current Clerk identity/session.
+- A generic missing current session by itself does not necessarily delete the lease at the point it is read. The destructive path is the separate watcher decision: false `allowed()` → `clearIfLocked()` → `revokeLocked()` → clear `GuardianLeaseCache`.
+- The watcher had no demonstrated transient-session grace/debounce in the audited path.
+- The lease runtime uses a generation/epoch concept to prevent stale work from remaining authorized; preserve and test this during changes.
+
+Challenge lifecycle observations:
+- Challenge TTL was 60 seconds in the inspected backend protocol.
+- The earlier audit separately checked challenge issue and challenge execute paths (VGA-02); challenge busy at issue could return 429.
+- Invalid/missing/mismatched/consumed challenge errors were represented as access denied and became 403, while membership denial also became 403.
+- Keep challenge issue, execute, replay/consumption, expiry and membership revocation as separate test cases. Do not conflate a successful challenge execute test with the entire lease lifecycle.
+
+### 15.5 Additional history-sync invariants from the QA/source audit
+
+- Automatic history consent is stored per device and is not a global account-wide toggle.
+- The manual extended-library backup has a separate **Include my listening history** review/preview option; automatic history consent should only be enabled after the cloud backup has been reviewed.
+- A second device must review the cloud history and separately opt in.
+- Restore is bounded oldest-first in batches of at most 250 events.
+- Distinct song metadata resolution is capped at 100 per restore pass.
+- History union above 5,000 events must be rejected rather than truncated.
+- History event identity/deduplication must be stable across repeated uploads.
+- Restored events update Room event rows and derived per-song listening-time totals plus monthly/lifetime play counts.
+- Cloud clear is distinct from an empty local list and from a transient network/auth failure.
+- Existing QA artifact name: `void-guardian-v2-qa-apk-not-release`; the QA checklist recorded a three-day artifact retention window. Recheck current Actions retention before depending on an old artifact.
+- The QA checklist requires the staging account API to include reviewed PR #2, PR #4 and PR #8 backend changes and reviewed/applied staging schema migrations. Do not assume PR numbers or their state are unchanged; inspect them before staging work.
+
+### 15.6 PR #9 included work and historical verification — clarified
+
+The fetched PR #9 description recorded this composition:
+- PR #5: profile-name client integration — account-bound editable name, cloud bootstrap, revision-aware conflict handling and explicit local/cloud choices.
+- PR #8: extended-history server safeguard — append-only merge for ordinary writes, tuple deduplication and rejection above 5,000 events rather than truncation.
+- PR #7: Android history sync — per-device consent, bounded background upload/restore, local history observation and safe pause/review behavior.
+- Restored history events update Room rows and derived listening totals/play counts.
+- The combined QA checklist was included.
+
+Historical verification recorded in the PR description (not fresh results):
+- PR #5 prior integrated profile branch checks: 602 backend tests passed, 14 skipped; Android QA passed.
+- PR #8 backend suite: 604 passed, 14 skipped.
+- PR #7 Android QA-only build passed before the latest restore-copy correction; that correction's workflow was pending at the time described.
+- PR #9 combined integration run was separately recorded in this handoff as 569 backend tests passed and 14 skipped, with Android QA workflow completed.
+- These counts belong to different branches/runs and must not be added together. Re-fetch run IDs, commit SHAs and logs before citing them as current evidence.
+- PR #9 description explicitly said no Neon migration had been applied and no Render deployment had occurred for that PR at the time of its creation. This is historical and should not replace a fresh infrastructure check.
+
+### 15.7 Backend wiring and staging QA caveats
+
+Previously inspected:
+- `guardian/account_api_v2.py` was imported by both `guardian/stage_app.py` and `guardian/production_factory.py`.
+- The staging entry path was `guardian.stage_readiness:create_app()`, which can operate in readiness-only mode depending on `VOID_V2_STAGE_READINESS_ONLY`.
+- A successful `/healthz` response is only a process/health signal, not proof that authenticated V2 profile/history routes, Clerk verification, database grants and two-device flows work.
+- The QA checklist's 2026-12-05 infrastructure gate said both stage and production lacked `account_profile_v2`. Later inspection found staging had the relevant profile/device tables while production still lacked them. The old checklist note is stale and must be superseded only by a dated fresh schema check.
+- The live smoke workflow was previously found to target the older V1 host `https://void-guardian-staging.onrender.com`, not the V2 stage-sync host. Verify workflow target before treating a green smoke workflow as V2 staging evidence.
+
+### 15.8 Product and release scope boundaries
+
+- Preserve the VOID visual identity and existing playback/UI animations and interactions unless a scoped change is required and approved.
+- The user expects the Android music app to remain the immediate priority. The later sequence is VOID Discord bot, then Roblox game; do not mix their requirements, credentials, branches or roadmaps into this repository.
+- Cloudflare was discussed as a possible future domain/DNS layer for a dashboard/bot domain, not as a dependency for the current two-device sync fixes.
+- Do not expand scope into a dashboard, bot domain or new paid service while the core account/profile/history reliability work remains incomplete.
+
+### 15.9 Second-review completeness result
+
+The second review found that the first handoff already captured the main defect inventory and all seven phases, but needed the following details added for a truly portable handoff:
+- private build/release repositories and the conditional old-fork retirement rule;
+- historical local workspace and backup paths;
+- DB version, DataStore keys and local card-ID caveat;
+- D-1/D-2/R-3/R-4/VM-09 reconciliation labels and SetupWizard preflight review;
+- more precise Guardian watcher cadence and the distinction between session-null read and watcher-triggered lease revocation;
+- manual history backup review, per-device consent, derived counters and artifact retention;
+- PR #5/#7/#8 composition and distinct historical test counts;
+- backend entry-point wiring and V1 smoke-workflow target warning;
+- UI preservation and project scope boundaries.
+
+This addendum is documentation, not proof that any historical local-only change is present in the current remote branch.
