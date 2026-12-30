@@ -49,16 +49,18 @@ Expected:
 
 1. Install the same QA build on the second device.
 2. Sign in using the exact same test account.
-3. Complete the supported device-link flow.
-4. Verify the phone remains signed in and linked.
-5. Verify the profile name after the verified account refresh. Do not assume favorites/playlists will appear automatically.
-6. In VOID Account, choose **Restore my saved library**, review the preview and confirm the base restore. This explicit action is required on a fresh device; sign-in/linking alone does not restore the base library.
-7. Open the extended-library controls and use **Review extended restore** to review and confirm albums/artists and any selected history restore. Separately enable automatic history sync on Device B only after its own consent flow succeeds.
-8. Enable automatic base-library backup on Device B only if the app confirms the local snapshot matches the remote baseline. If there are local-only differences, stop and review; do not force a baseline.
-9. Allow bounded history/catalog restore batches to finish; do not force-close the app during the initial restore.
+3. Complete the supported **Link this device** flow, which must send the `add_device` action.
+4. Do **not** use **Recover existing account** for ordinary second-device setup. The `recover` action intentionally revokes the other registered devices and rotates the recovery secret.
+5. Verify the phone remains signed in and linked.
+6. Verify the profile name after the verified account refresh. Do not assume favorites/playlists will appear automatically.
+7. In VOID Account, choose **Restore my saved library**, review the preview and confirm the base restore. This explicit action is required on a fresh device; sign-in/linking alone does not restore the base library.
+8. Open the extended-library controls and use **Review extended restore** to review and confirm albums/artists and any selected history restore. Separately enable automatic history sync on Device B only after its own consent flow succeeds.
+9. Enable automatic base-library backup on Device B only if the app confirms the local snapshot matches the remote baseline. If there are local-only differences, stop and review; do not force a baseline.
+10. Allow bounded history/catalog restore batches to finish; do not force-close the app during the initial restore.
 
 Expected:
 - Linking the second device does not revoke the phone's session.
+- Ordinary second-device setup uses `add_device`; `recover` is reserved for account recovery and intentionally revokes other devices.
 - The profile name is associated with the same verified account.
 - After the explicit **Restore my saved library** action, eligible favorites and independent playlists are present with the same order.
 - Provider-managed playlists, local/private tracks, downloads and audio bytes are not expected in the base cloud snapshot.
