@@ -1646,3 +1646,19 @@ The active QA checklist now distinguishes:
 - unsupported provider-managed playlist and local/download categories.
 
 No application source was modified. Documentation-only changes remain on the docs branch; D-2 reconciliation and the explicit implementation-start gate remain unchanged.
+
+
+## 23. Second-device link versus recovery — critical logout distinction
+
+The active audit now includes **DEVICE-01**. Latest detailed report commit: `877f483455ed14e837f4a95a5a875d40eec54c78`.
+
+The protocol has two intentionally different actions:
+
+- `add_device` → calls `register_device()`, adds the new device and does not revoke the existing phone.
+- `recover` → calls `recover_linked()`, revokes all other active device registrations and rotates the recovery secret.
+
+The account UI presents separate **Link this device** and **Recover existing account** choices and warns that recovery revokes other devices. Backend tests cover the distinction.
+
+This is a high-priority explanation candidate for the reported PC-login/phone-logout behavior. The exact action used in the historical PC flow is not yet known. During implementation/QA, trace the UI route and prove ordinary second-device setup always invokes `add_device`; never use recovery as a normal link flow. If the phone is revoked after a confirmed `add_device` request, treat it as a separate defect.
+
+The two-device QA checklist was updated to require the add-device flow and explicitly prohibit recovery during ordinary second-device acceptance.
