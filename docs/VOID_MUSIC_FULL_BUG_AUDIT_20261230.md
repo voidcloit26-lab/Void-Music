@@ -522,3 +522,24 @@ This sequence can produce the reported symptom: an unexpected account login scre
 
 **Required:** introduce explicit states such as `INITIALIZING`, `SESSION_RESTORING`, `AUTHORIZED`, `UNAUTHORIZED`, `LEASE_EXPIRED` and `REVOKED`. Lock playback immediately when authorization is uncertain, but preserve the encrypted cache and binding metadata during a bounded initialization/refresh grace period. Delete the cache only after a verified authoritative revocation, explicit sign-out, account change or other defined security event. Keep all playback fail-closed. Add deterministic tests for network loss/reconnect, Clerk user/session flow null transitions, token refresh, session-ID rotation, process death, app foreground/background, cache I/O/Keystore failure and explicit revocation.
 
+
+
+### NAV-01 — Two distinct Google sign-in routes must not be conflated
+
+**Priority:** P2 investigation / diagnostic requirement  
+**Evidence:** Source-confirmed navigation entry points; owner-reported screen identity is not yet known.
+
+- The Guardian/Clerk account activity is opened by the enforced `GuardianGate` path when MainActivity determines the account is locked. Its Clerk auth UI appears when the Clerk user or active session is null. This is the path connected to AUTH-02.
+- The YouTube Music provider login screen is a different destination. `AccountImportScreen` navigates to `YouTubeLoginRoute` from an explicit sign-in/switch-account action. During first-run setup, `SetupWizardScreen` can open the provider browser after a delay when the wizard is already on `ProviderSetup` and the import session is in `SigningIn` or `NeedsYouTubeSignIn`.
+- No direct connectivity callback that navigates from the normal playback screen to `YouTubeLoginRoute` was found in the inspected MainActivity/navigation paths.
+
+**Required:** classify the exact reported screen (Clerk account auth vs YouTube Music provider auth) using a screenshot or sanitized route/state logs during QA. Test activity recreation, setup-wizard restoration and offline→online transitions. Do not merge the two auth/session lifecycles or clear YouTube cookies when repairing Guardian account state.
+
+### QA-07 — Guardian gate, session restoration and encrypted lease cache have no direct state-machine tests
+
+**Priority:** P1 auth regression-test gap  
+**Evidence:** Recursive Android test inventory at integration SHA `8f07acdd642fcdbc7bc63008b815d52ce5d2478a`.
+
+The inspected test tree did not contain dedicated `GuardianGateTest`, `GuardianV2RuntimeTest` or `GuardianLeaseCacheTest` suites. Existing account/device-scope and lease-policy tests do not exercise the actual Android Keystore-backed cache, Clerk flow transitions, MainActivity redirect, or the destructive `clearIfLocked()` path.
+
+**Required:** add a deterministic state-machine seam and Android instrumentation coverage for AUTH-02, including transient null user/session, token refresh, same-session restoration, changed session, app process recreation, corrupted/unreadable cache, Keystore failure, explicit sign-out, account switch and verified server revocation. Assert both access remains fail-closed and the cache is preserved or cleared only according to the defined state transition.
