@@ -269,3 +269,100 @@ These are not automatically code defects. They are acceptance gaps and must be a
 4. Ask for/inspect the owner's D-2 ZIP and backup before touching restore code.
 5. Start with Phase A, read-only reconciliation. Produce a refreshed issue table with status, evidence, exact source lines, tests and next action.
 6. Wait for the owner to authorize implementation after the source-of-truth reconciliation is complete.
+
+
+## 9. Second-pass repository and subsystem audit — 2026-12-30
+
+This pass extended the source review into repository ancestry, CI wiring, Spotify import fallback, WebView session cleanup and playback recovery. It remains read-only. No application source, SQL, deployment, release or production configuration was changed.
+
+### REPO-01 — Integration branch is not a direct descendant of the default branch
+
+**Priority:** P1 integration/recovery gate  
+**Evidence:** GitHub compare API and branch metadata, rechecked 2026-12-30.
+
+- Default `main`: `5edfcfb808de8311f105b30d29208f0351a72ccb`.
+- PR #9 integration head: `8f07acdd642fcdbc7bc63008b815d52ce5d2478a`.
+- PR #9 base: `feat/account-profile-sync-backend-20261205` at `690f4ec4d5768807ab04e84766fbeedc6493d399`.
+- The intended PR #9 base-to-head comparison is cleanly **67 commits ahead, 0 behind**, with 25 changed files.
+- Comparing integration head directly to `main` returns **diverged: 939 commits ahead and 128 behind**. This is a different ancestry relationship and must not be mistaken for PR #9's own base relationship.
+- The integration head is not a safe direct merge target for `main`. Any future consolidation requires a deliberate merge-base/file-diff review and the owner's approval; do not rebase, merge or force-update refs during the audit.
+- Both `main` and the integration branch report branch protection disabled. PR #9 has no submitted reviews and no inline review threads in the current GitHub response.
+
+**Next:** preserve the intended feature-branch chain, compare each stacked PR against its declared base, and decide separately how/when the feature chain is reconciled with the default branch. Add branch protection and review requirements only with owner approval.
+
+### CI-05 — Extended-library PostgreSQL tests are not included in the dedicated PostgreSQL workflow
+
+**Priority:** P1 database-integrity test gap  
+**Evidence:** Source-confirmed workflow/test wiring.
+
+- `.github/workflows/void-guardian-postgres.yml` triggers only on pushes to branch `test` or manual `workflow_dispatch`; it has no `pull_request` trigger for PR #9.
+- That workflow sets `VOID_GUARDIAN_POSTGRES_TEST_URL` and runs only `python -m unittest guardian.test_postgres_store -v`.
+- `guardian/test_extended_postgres_v4.py` is gated by a different variable, `VOID_GUARDIAN_V2_LOCAL_TEST_URL`, and exercises `ExtendedLibraryStore` through the disposable PostgreSQL identity adapter.
+- The dedicated workflow therefore does not execute the extended-library PostgreSQL tests and is not automatically run for PR #9.
+- The historical PR #9 backend workflow reports 602 passed and 14 PostgreSQL tests skipped. That result is not a PostgreSQL pass.
+
+**Required:** provision an isolated disposable PostgreSQL service for pull requests; explicitly map the correct test URL; run both the access-store and extended-library PostgreSQL modules; include append-only union, duplicate replay, history clear, overflow, transaction rollback, CAS and concurrent writers. Never point CI fixtures at Neon, staging or production.
+
+### PROV-01 — Spotify web-player fallback is not used after a successful connection if a later playlist query fails
+
+**Priority:** P1 investigation / P2 source reliability gap  
+**Evidence:** Source-confirmed fallback structure; owner-reported Spotify playlist 403; exact runtime cause not proven.  
+**Paths:** `app/src/main/kotlin/com/mochyy/mochymusic/importer/account/SpotifyAccount.kt` (around lines 35–40 and 450–505); `AccountHttp.kt` (around lines 64–85).
+
+- `SpotifyConnector.connect()` returns the `SpotifyWebPlayerLibrary` immediately when `SpotifyWebPlayer.connect(credentials)` succeeds.
+- In `SpotifyWebPlayerLibrary.playlists()` and `tracks()`, the Web API fallback is selected when a matching web-player query is absent. If the query exists but `client.run(...)` later fails, that failure propagates; the fallback is not attempted.
+- `AccountHttp.getJson()` converts HTTP 403 into a generic `AccountImportException` message and does not parse a bounded provider error body/code.
+- This structure can explain why a web-player session that initially connects may still fail during playlist enumeration or track retrieval without switching to the Web API. It does **not** prove that this is the cause of the owner's specific 403; insufficient scope, private playlist access, provider policy or endpoint changes remain possible.
+
+**Required:** reproduce with a synthetic account; record only redacted status/error codes; distinguish authentication, permission, private-resource, rate-limit and unsupported-endpoint failures. Add a deliberate fallback policy for errors where fallback is valid. Do not turn a true permission denial into a misleading successful empty playlist.
+
+### WEB-01 — WebView sign-out does not await cookie-expiry callbacks
+
+**Priority:** P2 investigation  
+**Evidence:** Source-confirmed implementation; stale-session reproduction pending.  
+**Path:** `app/src/main/kotlin/com/mochyy/mochymusic/ui/screens/settings/importsync/CaptureWebView.kt`, `clearWebSession()` around lines 513–528.
+
+- The cleanup enumerates cookie names returned by `CookieManager.getCookie(origin)`, schedules expiry writes for host-only and parent-domain cookies at `Path=/`, deletes the origin's WebStorage and then calls `flush()`.
+- The `setCookie` calls do not supply or await completion callbacks. The caller therefore has no explicit completion barrier before a subsequent sign-in/session read.
+- Cookie names scoped to other paths/domains may not be represented by the origin-level cookie string; this needs device-level verification rather than an assumption that all provider cookies are cleared.
+
+**Required:** trace every `clearWebSession()` caller and subsequent WebView creation; test path/domain-scoped cookies, callback ordering, WebStorage deletion and immediate account switching on supported Android/WebView versions. Implement cancellation-safe completion only after proving the current race and preserving unrelated provider sessions.
+
+### PLAY-01 — Playback network recovery and provider switching lack integration-level regression evidence
+
+**Priority:** P2 test gap  
+**Evidence:** Source/test inventory; no runtime defect confirmed.  
+**Paths:** `app/src/main/kotlin/com/mochyy/mochymusic/playback/MusicService.kt` (around lines 1851–1900); `NetworkRecoveryPolicy.kt`; `NetworkRecoveryPolicyTest.kt`; `ProviderSwitch.kt`.
+
+- `MusicService.waitOnNetworkError()` uses a bounded exponential delay (3 seconds increasing to a 30-second cap), remembers the current media ID and retries only after connectivity is reported.
+- `triggerRetry()` checks that the same requested track is still current, Guardian authorization remains valid and playback is still requested before preparing the player.
+- Existing `NetworkRecoveryPolicyTest` tests the pure policy functions; it does not exercise the service's connectivity observer, retry job, player state, stream URL refresh, queue transitions or process/service lifecycle.
+- No dedicated `ProviderSwitch` unit test was present in the inspected test tree. Provider-switch cancellation, song-change-during-resolution, timeout, failed-resolution resume and stale-route behavior need direct tests.
+- The reported Google login route appearing after network reconnection remains a separate navigation/session-restoration investigation (VGA-07); no inspected playback code proves that reconnect itself opens the Google login screen.
+
+**Required:** deterministic tests with fake connectivity and player/resolver hosts for offline→online, repeated disconnect, changed track, paused playback, expired authorization, URL refresh, retry exhaustion, cancellation, service recreation and local-media bypass. Add a navigation/process-restoration test for the reported unexpected Google login route.
+
+### WEB-02 — Provider import error detail is too coarse for diagnosing HTTP 403
+
+**Priority:** P2 diagnostics gap  
+**Evidence:** Source-confirmed.  
+**Path:** `app/src/main/kotlin/com/mochyy/mochymusic/importer/account/AccountHttp.kt` around lines 64–85.
+
+The shared importer maps 403 to a generic “won't share this one” message and discards the provider response body. This is safe from leaking raw provider responses to the UI, but insufficient to distinguish missing scopes, private-resource access, endpoint deprecation and policy denials. Add a bounded, allowlisted error-code parser with redaction and tests; never log access tokens, cookies or raw response bodies.
+
+### 9.1 Current PR and CI state recheck
+
+- PRs #1–#9 are all still open, draft and unmerged.
+- PR #9 remains 67 commits ahead of its declared base and 0 behind; it has 25 changed files.
+- PR #9 has no review submissions or inline review threads returned by GitHub.
+- PR #9 backend run `47670794113` and Android QA run `47670794178` remain historical 2026-12-06 successes. The backend run skipped 14 PostgreSQL tests; the Android artifact is QA-only and not a release APK.
+- No push-event workflow run was returned for the integration head SHA.
+- The recursive integration tree contains 3,562 entries and was not truncated. This count is Git tree entries, not a count of source files manually reviewed.
+
+### 9.2 Audit coverage and explicit limits
+
+The second pass directly inspected selected Guardian, profile, history worker, SecretVault, YouTube login, WebView cleanup, Spotify importer, playback recovery, CI workflow and PostgreSQL test files. It also enumerated the recursive tree and Android test inventory. It did **not** inspect every one of the 3,562 entries line by line, run the app, execute CI, query live Render/Neon/Clerk services, or reproduce provider and device behaviors. All untested product domains in §4 remain open until evidence is collected.
+
+### 9.3 Latest owner instruction and implementation gate
+
+The owner's latest instruction is to continue the audit and update the repository handoff documents; the owner will ask for the new-account handoff prompt later. Do not interrupt the audit by asking what to send now. This instruction does not authorize application-code changes, PR merges, production changes or database migrations. The D-2 ZIP and backup are still not supplied or reconciled. Preserve the earlier requirement to reconcile those local sources before touching profile-restore code, and wait for the owner's explicit implementation-start instruction before changing application source.
