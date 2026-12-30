@@ -2,12 +2,12 @@
 
 > **Purpose:** This is the canonical handoff for any AI assistant, developer, reviewer, or future session continuing VOID Music. Read this entire document before proposing changes. It records the project context, audited architecture, known defects, prior work, evidence limits, phase order, safety constraints, and acceptance criteria.
 >
-> **Last consolidated:** 2026-12-26  
+> **Last consolidated:** 2026-12-30  
 > **Repository:** `voidcloit26-lab/Void-Music`  
 > **Audited integration branch:** `feat/void-two-device-sync-integration-20261205`  
 > **Audited integration HEAD:** `8f07acdd642fcdbc7bc63008b815d52ce5d2478a`  
 > **Documentation branch:** `docs/void-music-master-handoff-20261226`  
-> **Current implementation status:** Audit and documentation only. No implementation changes were made in this documentation task.
+> **Current implementation status:** Audit and documentation only. The 2026-12-30 refresh rechecked the live GitHub refs and selected source files; it did not change app/backend code, database state, deployments, releases, or production settings.
 
 ---
 
@@ -1099,3 +1099,145 @@ The second review found that the first handoff already captured the main defect 
 - UI preservation and project scope boundaries.
 
 This addendum is documentation, not proof that any historical local-only change is present in the current remote branch.
+
+
+---
+
+## 16. Live repository and source refresh — 2026-12-30
+
+This section supersedes older statements about the *current* GitHub ref/PR/CI state where they differ. Earlier infrastructure values and test counts remain historical unless this section explicitly revalidates them.
+
+### 16.1 Repository identity, visibility and branch state
+
+Read-only GitHub checks on 2026-12-30 established:
+
+| Item | Verified state |
+|---|---|
+| Main source repository | `voidcloit26-lab/Void-Music` |
+| Source repository visibility | **Public** (`private=false`) |
+| Default branch | `main` |
+| Default branch HEAD | `5edfcfb808de8311f105b30d29208f0351a72ccb` |
+| Integration branch | `feat/void-two-device-sync-integration-20261205` |
+| Integration branch HEAD | `8f07acdd642fcdbc7bc63008b815d52ce5d2478a` |
+| Handoff documentation branch before this refresh | `docs/void-music-master-handoff-20261226` |
+| Handoff branch HEAD before this refresh | `1140361ff27d56ff3e661298cd1a1f1f23b704cd` |
+| PR #9 | Open, draft, not merged; base `feat/account-profile-sync-backend-20261205`; head `8f07acdd642fcdbc7bc63008b815d52ce5d2478a` |
+| Private build repository | `voidcloit26-lab/void-music-private-build` — private |
+| Private release repository | `voidcloit26-lab/void-music-private-releases` — private |
+
+**Important privacy warning:** the source repository and this handoff file are public. Do not put passwords, API keys, Clerk tokens, user emails, private signing material, raw environment variables, customer records, or private incident attachments here. The private build/release repositories are separate repositories; their existence does not make this source repository private. Keep the public handoff to non-secret engineering facts. If a detail is operationally sensitive, store it only in an owner-approved private location and refer to it generically here. Do not change repository visibility or move files without explicit owner approval.
+
+The default `main` branch and the integration branch are distinct. The two-device integration work is in PR #9 and is **not merged into main**. Do not treat the default branch as containing PR #9, and do not treat PR #9 as production-ready merely because GitHub reports it mergeable.
+
+### 16.2 Current CI evidence for the integration SHA
+
+GitHub Actions lookup for integration HEAD `8f07acdd642fcdbc7bc63008b815d52ce5d2478a` returned two completed successful runs, both created 2026-12-06:
+
+- VOID Guardian Backend Tests — run [47670794113](https://github.com/voidcloit26-lab/Void-Music/actions/runs/47670794113), conclusion `success`.
+- VOID Guardian V2 Android QA — run [47670794178](https://github.com/voidcloit26-lab/Void-Music/actions/runs/47670794178), conclusion `success`.
+
+These are the latest matching runs returned for that exact SHA, but they are **24 days old as of this refresh**. They are historical CI evidence, not a fresh 2026-12-30 build, not physical-device acceptance, not PostgreSQL integration proof, and not a release sign-off. Re-run current CI after source reconciliation and before merge/release decisions.
+
+### 16.3 Product surface and inherited-project constraints
+
+The source README still contains upstream Mochy wording, while `VOID_MUSIC_BRANDING_STATUS.md` describes the VOID-facing identity. Treat these as separate concerns:
+
+- The application is a VOID-branded fork of Mochy Music, not a clean-room rewrite.
+- Keep all required upstream author/contributor credits, GPL-3.0 license notices and attribution. Do not bulk-rename legacy package names, database schemas, resource IDs, URI schemes, backup formats or pairing protocol identifiers; some are compatibility contracts.
+- `AGENTS.md` is a mandatory repository instruction file. Its hard rules include preserving upstream credit, no paywalls, and explaining work plainly. `CLAUDE.md` and `GEMINI.md` delegate to it. Every coding agent must read these files before editing.
+- The README describes the product as usable without login for search, playback, lyrics and downloads; sign-in is used for YouTube Music library sync, playlist import from Spotify/Apple Music/Tidal, and Discord status. The Android test guide also calls out queue/seek/transport, shuffle, background and lockscreen controls, Bluetooth, offline mode, album pages, playlists, downloads where permitted, lyrics, sound quality and notifications.
+- Treat that list as a **test inventory**, not proof that every provider works or that every item is complete in the current build. Verify actual code paths, supported regions/providers, terms and device behavior.
+- The branding status document says the upstream Discord-gated module store is a separate service outside our control and its endpoint is deliberately disabled. Do not replace its authentication with a community invite or build a paywall around it.
+- The repository has root-level `app/`, `guardian/`, `providers/`, `modules/`, `assets/`, `scripts/`, `.github/`, `docs/`, `fastlane/` and build/configuration files. The inspected integration tree contained 3,562 entries. Start with targeted package maps and the relevant project docs; do not assume the entire repository is only the sync subsystem.
+
+Useful project documents to read before UI/release work:
+- `VOID_MUSIC_BRANDING_STATUS.md`
+- `VOID_MUSIC_PRIVACY_INVENTORY.md`
+- `VOID_MUSIC_RELEASE_CHECKLIST.md`
+- `VOID_MUSIC_ANDROID_TESTING.md`
+- `VOID_MUSIC_TWO_DEVICE_SYNC_QA.md`
+- `VOID_MUSIC_BUILD_1306_EVIDENCE.md`
+- `VOID_MUSIC_ATTRIBUTION.md`
+- `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`
+
+Several of these contain December 1–5 snapshots. Revalidate before treating a checkbox or infrastructure statement as current.
+
+### 16.4 Revalidated source findings on integration HEAD
+
+The following files were fetched directly from `feat/void-two-device-sync-integration-20261205` on 2026-12-30. The file SHAs below identify the exact blobs inspected.
+
+| Finding | Current source evidence | Status |
+|---|---|---|
+| VGA-01 watcher can clear/revoke after `isAllowed()==false` | `GuardianGate.kt` blob `06a8479743dcbd877882034ea46a823099448f8b`; calls `GuardianV2Runtime.clearIfLocked()`. Runtime blob `3b91ba8b6e08be8208e4ee5029faf9d2f6a33053`; `clearIfLocked()` rechecks `allowed()` and calls `revokeLocked()` when false. | Still present in inspected path; test transient Clerk/session gaps and stale observers. |
+| VGA-02 challenge and membership failures share 403 | `account_api_v2.py` blob `26f174991079a4e2fcbcf7994f312db6c59315d3`; `(AccessDenied, MembershipDenied)` both map to `403 access_denied`. `account_protocol_v2.py` blob `90d00739fa002353e08d3f1a363a166fd6914d08`. | Still present. Challenge-busy has a distinct 429, but other challenge denial and membership denial remain collapsed. |
+| VGA-03 Android client discards non-200 body | `GuardianAccountClient.kt` blob `f4debb511a72ea665e34a5ffb1e9aeedd94c4e5e`; non-200 response throws `RequestFailed(status)` before parsing the error body. | Still present. |
+| VGA-10 stale profile edit can be marked synced | `GuardianV2Runtime.kt` blob `3b91ba8b6e08be8208e4ee5029faf9d2f6a33053`; upload completion calls `markCloudSynced(..., effectiveLocalName)` after network I/O without an edit-generation compare. The keep-local path has the same general completion pattern. | Still present. D-2 snapshot restore does not by itself solve this separate upload-completion race. |
+| VM-06 ordinary profile save clears conflict | `ProfileStore.kt` blob `885b1651d690ffbae35b7dc9e7e9abd1640ab498`; `save()` removes `ProfileSyncConflictRemoteNameKey`. | Still present in this branch. This directly conflicts with the earlier local R-3 report; reconcile the ZIP/backup before marking fixed. |
+| VGA-11 transient 403 clears history consent | `GuardianHistoryAutoSync.kt` blob `f66446de37c434b72415f6e1803ffa7433282f44`; retryable set is IOException, 401, 429 and 5xx. Other failures clear history consent and set `REVIEW_REQUIRED`. | Still present; 403 is not retryable here. |
+| YouTube login loads Google sign-in when screen is composed | `YouTubeLoginScreen.kt` blob `2045f59a11b3e040378195523b9e041f43aa6bd9`; `LOGIN_URL` is Google ServiceLogin and WebView factory calls `loadUrl(LOGIN_URL)`. | Source confirms behavior of the sign-in screen, not why the route unexpectedly appeared after reconnect. |
+| YouTube provider state is staged before account verification | Same `YouTubeLoginScreen.kt`; writes `YouTube.cookie`, visitor data and dataSyncId before `YouTube.accountInfo()`; failure catch resets `saving` and shows a toast but does not restore prior in-memory values. | Still needs transactional candidate-state/rollback review and tests. Do not assume accountInfo failure is harmless. |
+| VGA-06 vault failure latch | `SecretVault.kt` blob `a1d5ec1ab29ddd379e0306fa0e35ba928cd0c961`; `dekOrNull()` and `legacyKeyOrNull()` set `broken=true` on failure and short-circuit future attempts; only test-key setup resets it in the inspected file. | Still present. Preserve fail-closed behavior and never overwrite unreadable existing wrapped key material. |
+| Production origin guard gap | `guardian/production_factory.py` blob `f09b3e2b0e7d32c6119b199353afe396a353aac1`; explicit staging-host rejection list contains the older stage and business-stage hosts but not `void-guardian-v2-stage-sync.onrender.com`. | Still present. |
+| Origin guard test gap | `guardian/test_production_factory.py` blob `df1f888c6104bbfe624b9acbb30517e076a2a065`; `test_staging_origin` checks the old `void-guardian-v2-stage.onrender.com` origin only. | Add a regression case for the newer stage-sync host before considering the guard complete. |
+
+The current `GuardianRefreshPolicy.kt` blob `0702a62f69326be988165f0089e7d9860faf84c4` still defines `retryOnce(401 || 403)` and `invalidateLease(403 || 426)`. This must be reconciled with typed server error categories; a retry alone does not make every 403 safe to invalidate.
+
+**Interpretation:** the core VGA/VM findings are not merely old notes. The inspected integration source still contains the relevant patterns. No code was changed in this refresh.
+
+### 16.5 Stale or incomplete project documents
+
+- `VOID_MUSIC_TWO_DEVICE_SYNC_QA.md` still states that both staging and production lacked `account_profile_v2` as of 2026-12-05. This is a dated gate statement, not current schema evidence.
+- `Roadmap.md` still uses the upstream Mochy name and contains legacy roadmap entries. Do not treat it as the authoritative VOID Music sync/release roadmap.
+- `README.md` still has upstream Mochy product copy. The branding status document is the more relevant description of the fork's intended identity, but user-facing copy still needs a separate consistency audit.
+- Release checklist and privacy inventory contain historical build/schema evidence. Their checkboxes are not a current release approval or privacy/legal sign-off.
+- No Neon schema/grant query, Render deployment query, live authenticated staging test, or physical two-device test was run during this documentation refresh. Their current state remains **unknown / must recheck**.
+
+### 16.6 A–Z completion board — do not mark complete prematurely
+
+| Area | What is known | Remaining completion proof |
+|---|---|---|
+| Repository/source baseline | Branches, PR #9 and source blobs checked on 2026-12-30. | Reconcile local ZIP/backup; confirm one canonical implementation branch and exact merged base. |
+| App identity/attribution | VOID branding status and upstream credit rules documented. | Full English/localized string, launcher, About, package, icon, signing and attribution audit. |
+| Playback and provider features | Product/test surface listed from README and Android test guide. | Fresh build plus device matrix for playback, search, queue, downloads, lyrics, offline, imports, Discord status and provider failure modes. |
+| Clerk/Guardian authorization | VGA-01/02/03 source patterns still present. | Typed states/errors, transient-session tests, challenge/replay tests, membership/device revocation tests, lease expiry and account-switch tests. |
+| Profile sync | Account-bound revision model exists; stale upload completion and conflict metadata issues remain in inspected branch. | Recover D-2; generation-aware atomic writes; explicit conflict resolution; two-device and concurrent-edit tests. |
+| Library/history sync | Bounded append-only and per-device-consent design is documented. | Verify current tuple fields/constants, cloud-clear semantics, consent state machine, empty-snapshot safety and real PostgreSQL tests. |
+| YouTube/Google provider auth | Sign-in WebView and pre-verification state mutation confirmed. | Explicit route restoration tests, candidate-state commit/rollback, cookie lifecycle and account verification behavior. |
+| Secret storage | AES-GCM/domain separation and fail-closed existing-key protection present; sticky failure latch remains. | Safe retry design, keystore failure/recovery tests, migration tests and no-key-orphaning proof. |
+| Backend/deployment | Entry points and origin guard inspected. | Fresh Render service/deploy checks, Neon tables/indexes/grants/migrations, staging route smoke tests and corrected V2 workflow target. |
+| CI/QA | Last matching runs succeeded on 2026-12-06. | Fresh current-SHA CI, PostgreSQL integration run with zero unexplained skips, Android QA build and physical two-device evidence. |
+| Privacy/security/licensing | Privacy inventory and GPL/attribution docs exist. | Review payload minimization, consent, retention, logging, third-party terms, attribution, release signing and privacy disclosures. |
+| Release | Prior build 1306 evidence exists historically. | Rebuild from approved commit, verify permanent signer/package/version/checksum, install-over test, rollback and owner approval. |
+
+### 16.7 Updated execution protocol for every AI agent
+
+Every AI agent must follow this sequence:
+
+1. Read this handoff from top to bottom.
+2. Read `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, and the relevant project-specific docs.
+3. Report repository visibility, default branch, working branch, HEAD SHA, PR state and whether the target contains the expected source changes.
+4. Compare the current branch with the recorded integration SHA; do not assume the doc branch is the code branch.
+5. Reproduce the source findings above against the exact checked-out SHA. If a finding has changed, show the exact path, line range, blob/commit SHA and test evidence.
+6. Request/recover the owner's local D-2 ZIP/backup and compare it file-by-file with remote. Never recreate it from prose.
+7. Produce a read-only audit report: confirmed defects, false positives, new defects, missing tests, infrastructure unknowns, risk ranking and proposed patch plan.
+8. Wait for explicit implementation authorization. A reviewer recommendation, a green CI badge or a draft PR is not authorization.
+9. Implement one phase at a time with tests and small commits. Do not combine unrelated UI redesign with account/security fixes.
+10. Update this document after each completed phase with commit SHA, changed paths, test command/output, skipped tests, deployment evidence (if separately authorized), remaining risks and next phase.
+11. Never store credentials or private user data in this public repository or this public handoff.
+12. Do not claim “zero bugs.” State exactly what was tested, what passed, what failed, what was skipped and what remains unverified.
+
+**Copy/paste bootstrap prompt for a new AI:**
+
+> You are joining VOID Music as a supporting engineering agent. Read `docs/VOID_MUSIC_MASTER_HANDOFF.md` completely, then read `AGENTS.md`, `CLAUDE.md`, `GEMINI.md` and the relevant project docs. This is an existing Android music app fork; do not treat it as greenfield. First perform a read-only audit of the actual current repository state. Report default branch, target branch, exact HEAD SHA, PR status, changed files, current tests and whether each recorded finding is still present. Reconcile the owner's local D-2 ZIP/backup before changing profile-sync code. Do not invent missing source or test results. Do not edit code, merge PRs, deploy, run migrations, publish releases, alter secrets, or touch production until the owner explicitly authorizes the relevant action. Preserve upstream GPL-3.0 attribution and all `AGENTS.md` rules. Keep all work scoped to VOID Music. Return a prioritized A–Z gap report with exact file paths and tests, then wait for authorization.
+
+### 16.8 What this refresh changed
+
+- Updated the handoff's consolidation date to 2026-12-30.
+- Added verified repository visibility/default-branch/integration-branch/PR state.
+- Added the two successful but historical CI run references for the integration SHA.
+- Added the public-repository privacy warning and confirmed the two separate private repositories.
+- Added product-surface, inherited-license, attribution and mandatory AI-instruction context.
+- Revalidated the listed high-priority source findings against exact file blobs and recorded their SHAs.
+- Added an A–Z completion board and reusable AI bootstrap prompt.
+
+No Android or backend source code, workflow, database, Render service, release artifact, signing configuration, production setting or user account was modified by this documentation refresh.
