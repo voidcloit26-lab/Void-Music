@@ -1491,3 +1491,28 @@ Use current platform guidance during Phase 8 rather than inventing motion or acc
 - Android core app quality: https://developer.android.com/docs/quality-guidelines/core-app-quality — use as a regression checklist for navigation, visual quality, adaptive layouts and state preservation.
 
 These are design references, not proof that the current app meets the requirements. The implementation must be validated on the project's supported Android versions and real devices.
+
+
+### 17.10 Checkpoint recorded 2026-12-30 — implementation authorization and latest remote evidence
+
+The owner has now explicitly authorized beginning work to resolve the outstanding VOID Music errors, with a target checkpoint/handoff update on 2027-01-01. This authorizes scoped application-code work on a dedicated working branch after source reconciliation. It does **not** authorize merging, production deployment, live database migrations, production configuration changes, signing/releasing, or publishing an APK.
+
+Latest remote evidence rechecked during this checkpoint:
+
+- Repository: `voidcloit26-lab/Void-Music`.
+- PR #9 remains open and draft, head branch `feat/void-two-device-sync-integration-20261205`, head SHA `8f07acdd642fcdbc7bc63008b815d52ce5d2478a`, base branch `feat/account-profile-sync-backend-20261205`, base SHA `690f4ec4d5768807ab04e84766fbeedc6493d399`.
+- PR #9 changed-file inventory contains the QA-only Guardian client/runtime, profile name, extended-library/history sync, consent, restore and test files listed by the GitHub PR file API. Do not treat this branch as merged or released.
+- PR #9 backend workflow run `47670794113` completed successfully. Its log reports 602 Python tests passed and 14 PostgreSQL tests skipped because local PostgreSQL was not provisioned. The skipped database tests remain an unresolved verification gap.
+- PR #9 Android QA workflow run `47670794178` completed successfully; the QA-only Android build and Kotlin unit-test task succeeded and uploaded artifact `void-guardian-v2-qa-apk-not-release` (artifact ID `15996688242`). This is a QA artifact, not a release APK and not proof of physical two-device acceptance.
+- CI warnings observed: x86-only native library warning; deprecated Kotlin `CoroutineScope.launch(NonCancellable)` use in `DiscordViewModel.kt:85`; deprecated `flush()` calls in tests; unnecessary non-null assertions in skin parser tests; GitHub Actions Node.js 20 deprecation warnings. These require triage by relevance and supported build targets; do not automatically classify every warning as a runtime defect.
+- Nine PRs were still open at the checkpoint: #1 branding/update channel, #2 empty-device snapshot guard, #3 verified Clerk display name, #4 account-scoped profile sync, #5 profile editor integration, #6 append-only history writes, #7 opt-in automatic history sync, #8 extended-history append-only safeguard, #9 combined cross-device QA integration. Re-fetch status and dependencies before changing or closing any PR.
+- The owner's local D-2 ZIP and backup have **not** been supplied/reconciled in this checkpoint. This is a blocking source-of-truth dependency for any work that may overwrite or conflict with the local profile restore changes. Do not recreate or discard D-2 from memory.
+- The remote PR #9 workflow is historical (2026-12-06) and does not constitute a fresh run against any new fixes made after that SHA.
+
+Immediate authorized sequence:
+1. Obtain and compare the owner-held D-2 ZIP/backup with remote branches before changing profile restore implementation.
+2. Establish a dedicated working branch from the verified integration base; do not edit the documentation branch as an application-code branch.
+3. Re-run the full current source/PR/CI audit and classify each finding as owner-reported, source-confirmed, test-confirmed, staging-confirmed, device-confirmed, fixed or not verified.
+4. Fix the highest-risk authentication/session/Guardian and data-loss issues first; then profile/cloud/history sync, provider authentication and playback defects.
+5. Add regression tests for each confirmed defect and run fresh backend, Android unit/build, PostgreSQL integration and physical two-device checks where applicable.
+6. On 2027-01-01, update this handoff with actual commits, files, test run links, pass/fail/skip counts, unresolved issues and the exact next action. Do not mark a defect fixed merely because code was edited or a build passed.
