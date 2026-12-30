@@ -1479,3 +1479,15 @@ Do not delete older findings simply because a new agent believes they are fixed.
 > The project also requires a post-stability UI/UX revamp: colours/theme, visible app name, logo/icons, typography, component consistency, screen-by-screen usability, smooth state-driven transitions, responsive touch feedback and optional meaningful haptics. Preserve existing working animations and behavior. Do not begin this redesign before the stability gate and approved design direction. Keep package IDs, database keys/schemas, URI/deep-link contracts and protocol identifiers stable unless a separate compatibility migration is explicitly approved. Preserve all required Mochy/ViviMusic/Metrolist/third-party credits and GPL-3.0 notices.
 >
 > Do not silently fall back, fake success, swallow errors or destroy local data. Do retain deliberate graceful handling for offline, missing-artwork, unsupported-device and reduced-motion cases. Never claim literal zero bugs; report exact verification evidence. Do not edit code, merge PRs, deploy, run migrations, publish releases, change secrets or touch production without the owner's explicit authorization. Return a prioritized A–Z audit with confirmed defects, owner reports, hypotheses, unknowns, exact source paths, test gaps and a phased plan. Wait for authorization before implementation.
+
+
+### 17.9 Official Android design and accessibility references
+
+Use current platform guidance during Phase 8 rather than inventing motion or accessibility rules:
+
+- Android animation overview: https://developer.android.com/develop/ui/views/animations/overview — motion should communicate state changes; use subtle transitions and physics-based motion where it improves continuity.
+- Android accessibility foundations: https://developer.android.com/design/ui/mobile/guides/foundations/accessibility — readable contrast, scalable text, semantics, TalkBack descriptions, non-colour cues, and meaningful haptic feedback.
+- Android app accessibility guidance: https://developer.android.com/guide/topics/ui/accessibility/apps — interactive touch targets should be at least 48 dp where practical, with equivalent accessible actions rather than gesture-only flows.
+- Android core app quality: https://developer.android.com/docs/quality-guidelines/core-app-quality — use as a regression checklist for navigation, visual quality, adaptive layouts and state preservation.
+
+These are design references, not proof that the current app meets the requirements. The implementation must be validated on the project's supported Android versions and real devices.
