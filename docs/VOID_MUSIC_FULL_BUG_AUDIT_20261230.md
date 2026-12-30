@@ -458,3 +458,27 @@ The base snapshot contains eligible favorite song IDs and independent editable p
 
 **Required:** decide whether theme is in scope. If yes, add an explicit theme preference adapter and tests for system/light/dark capture, compare, restore and local override. If no, remove or clearly mark the unsupported schema field and update user-facing wording. Do not imply all settings sync.
 
+
+
+### VGA-12 — HTTP 403 (and base-sync 401) can erase persisted consent in every automatic sync lane
+
+**Priority:** P1 cross-device sync reliability / consent preservation  
+**Evidence:** Source-confirmed state transitions; physical reproduction pending.  
+**Paths:** `GuardianAutomaticSync.kt`; `GuardianExtendedAutoSync.kt`; `GuardianHistoryAutoSync.kt`; `GuardianSyncConsent.kt`; `guardian/account_api_v2.py`.
+
+- Base library sync (`GuardianAutomaticSync`) treats only `IOException`, HTTP 429 and 5xx as retryable. Other request failures, including 401 and 403, call its `onReview` callback; the runtime callback clears the persisted base-sync consent record.
+- Extended album/artist sync (`GuardianExtendedAutoSync`) treats `IOException`, 401, 429 and 5xx as retryable, but 403 is non-retryable and clears persisted extended-sync consent.
+- Listening-history sync (`GuardianHistoryAutoSync`) has the same 401/429/5xx retry list; 403 clears persisted history consent.
+- The backend adapter currently maps both `AccessDenied` (including invalid/expired challenge cases) and `MembershipDenied` to the same HTTP 403 `access_denied` response. The client cannot distinguish a transient challenge/proof failure from an authoritative membership/device denial.
+- Consequently, a challenge-related 403 can force the user to repeat consent in any of the three sync lanes. Base sync may also clear consent on 401. This is broader than VGA-11, which first identified the history lane.
+
+**Required:** introduce typed protocol error codes and one shared retry/review/revoke policy across all sync lanes. Preserve consent on transient/unknown challenge failures; pause and surface a clear review state where authorization is uncertain; clear consent only for an explicit user opt-out or a verified policy/security event. Add deterministic worker-state tests for 400/401/403/409/426/429/5xx, cancellation, account switch and explicit disable. Do not weaken the Guardian fail-closed authorization checks.
+
+### QA-06 — Cloud adapter and real Room/DataStore restore paths lack direct integration tests
+
+**Priority:** P1 cross-device data integrity test gap  
+**Evidence:** Recursive Android test inventory at integration SHA `8f07acdd642fcdbc7bc63008b815d52ce5d2478a`.
+
+The inspected test inventory contains pure policy/normalizer tests such as `CloudRemoteDataTest`, `CloudLibraryChangeTest`, `AutomaticSyncPolicyTest`, `ExtendedHistorySyncPolicyTest` and `ExtendedLibraryRestorePlanTest`, plus `GuardianAutomaticSyncConsentTest`. It did not contain dedicated adapter/Room integration tests for `GuardianQaCloud`, `GuardianCloudSnapshot`, `GuardianExtendedLibraryRestore`, or direct state-machine tests for all three automatic-sync workers. Pure policy tests do not prove the actual DataStore, Room transaction, HTTP adapter, owner binding or cancellation behavior.
+
+**Required:** add isolated fake-server and on-disk Room/DataStore tests for first backup, restore preview/apply, compare-and-swap, repeated restore, partial local state, owner/account mismatch, empty snapshot protection, cloud clear, consent persistence, bounded history restore and concurrent local edits. Never use live accounts or production data in fixtures.
