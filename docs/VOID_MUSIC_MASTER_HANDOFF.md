@@ -1241,3 +1241,241 @@ Every AI agent must follow this sequence:
 - Added an A–Z completion board and reusable AI bootstrap prompt.
 
 No Android or backend source code, workflow, database, Render service, release artifact, signing configuration, production setting or user account was modified by this documentation refresh.
+
+
+---
+
+## 17. Owner expansion — inactivity logout, complete cloud sync, and post-stability product redesign (2026-12-30)
+
+This section records the owner's additional requirements received on 2026-12-30. These are part of the project scope and must be carried forward by every AI agent. They do not replace the earlier source findings or authorize implementation.
+
+### 17.1 Newly reported issue: account appears to log out after a long period without use
+
+**Tracking ID:** AUTH-01  
+**Priority:** P1 until investigated  
+**Evidence class:** Owner-reported; exact cause and reproduction are not yet source- or device-confirmed.
+
+Owner report: when the app/account has not been used or logged into for a long time, it automatically logs out. The precise inactivity duration, exact screen/message, whether Clerk itself expires the session, and whether the app merely loses its Guardian authorization/lease have not yet been established.
+
+Do not prematurely label this a Clerk defect. Investigate these distinct states independently:
+
+1. Clerk session expiry/revocation or SDK session restoration failure.
+2. Access-token expiry where the refreshable Clerk session remains valid.
+3. Guardian lease expiry or lease/account/session binding mismatch.
+4. A transient Clerk loading/null state during process startup or network recovery.
+5. Local app code clearing its authorization binding after a failed refresh.
+6. Device clock/time-zone changes, app data restore, process death, OS background restrictions or SDK version changes.
+7. Server-side membership/device revocation or account policy.
+8. A user-initiated sign-out on another installation, if the configured session policy is single-session or otherwise restrictive.
+
+The currently inspected GuardianAccountClient.kt explicitly obtains a current SDK session, refreshes the token between challenge and execute, and checks that subject and session ID remain unchanged. GuardianV2Runtime.kt binds its local Guardian lease to Clerk subject and session ID. These are important invariants, but they do not prove the cause of the owner's inactivity logout report. A changed Clerk session ID may invalidate a session-bound Guardian binding without proving that Clerk signed the user out.
+
+Required investigation:
+- Trace every sign-out call and every path that clears Clerk/Guardian/local account state.
+- Document Clerk session lifetime, refresh behavior, SDK callbacks and the app's actual session restoration sequence from the current dependency version and configured policy. Never invent an inactivity timeout.
+- Separate UI state (loading, signed in, temporarily offline, needs reauthentication, signed out, membership/device revoked) from Guardian lease state.
+- Determine whether app restart, long background suspension, token expiry, network loss/recovery, process death or another device causes the transition.
+- Capture only redacted timestamps, state transitions, HTTP status/error codes and correlation IDs. Never log or store tokens, cookies, raw provider credentials or full private account identifiers.
+- If reauthentication is genuinely required, explain why and preserve unsynced local data. Do not silently discard account data, clear local history or invalidate another device as a side effect.
+- Do not weaken server expiry, cryptographic lease validity, device binding, membership enforcement or revocation semantics merely to keep users signed in.
+
+Required tests:
+- Fresh login followed by short, medium and long idle periods.
+- App foreground/background and process death/restart across those periods.
+- Access-token expiry while the Clerk session remains refreshable.
+- Actual Clerk session expiry/revocation.
+- Network offline during token refresh, then network restoration.
+- Guardian lease expiry with a still-valid Clerk session.
+- Clerk session temporarily unavailable during SDK initialization.
+- Account switch and session-ID change.
+- One device reauthenticates while the other device is active.
+- Device clock changes and OS background process termination.
+- Verify that no valid account data is lost and no unrelated device is logged out unless the explicitly documented security policy requires it.
+
+Acceptance: session restoration is reliable within the actual identity-provider policy; true expiry produces a clear, safe reauthentication flow; transient network/SDK/Guardian failures do not masquerade as account sign-out; local unsynced work remains intact; and two-device behavior matches the documented device policy.
+
+### 17.2 Complete cloud-sync scope — make the account experience genuinely cross-device
+
+The owner expects cloud sync to cover all supported account-owned data, not merely a profile name. Every data type must be classified as cloud-synced, local-only, provider-owned, explicit-consent, or unsupported. Do not promise sync until the data model, API, persistence, restore path and two-device tests prove it.
+
+Audit and define at minimum:
+
+- Account profile: display name and any supported profile fields.
+- Profile artwork/avatar: determine whether it is local-only or cloud-backed; VM-07 remains open until the owner requirement and implementation are verified.
+- Listening history: event records, timestamps, played duration, deduplication, clear-history semantics and per-device consent.
+- Listening-time totals: lifetime/monthly/daily totals and play counts. Establish whether these are derived from history, stored aggregates, or both; prevent double counting and stale totals.
+- Favourites/liked tracks.
+- Playlists: IDs, names, ordered track IDs, ordering changes, edits, deletion and conflict resolution.
+- Library state: albums/artists and any supported saved-library collections.
+- User preferences: theme, repeat, shuffle and other settings only where the owner-approved policy says they should follow the account across devices.
+- Device-specific preferences: output route, audio quality, downloads, local folders, notification settings and other settings that should remain per device.
+- Provider connections: YouTube/Google cookies, Spotify/Apple Music/Tidal OAuth credentials and Discord linkage must not be copied as ordinary account data. Respect provider security and reauthorization requirements.
+- Local media: never upload audio bytes, private file paths or local-only tracks unless a separate explicit product design and consent authorize it.
+- Search history and other sensitive telemetry: do not sync by assumption; follow the privacy inventory and explicit owner-approved policy.
+
+Required engineering behavior:
+- The authenticated Clerk subject is the identity authority. Gmail text, display name, local random IDs or user-entered account labels are not proof of identity.
+- Every cloud record and mutation is bound to the authenticated account and authorized device/session.
+- A fresh/empty device must never overwrite a populated cloud snapshot with defaults or empty collections.
+- Define revisioning, merge semantics, idempotency keys, conflict handling and deletion tombstones per data type.
+- Concurrent edits from two devices must converge deterministically or surface an explicit conflict. Never silently lose the newest edit.
+- Distinguish cloud-cleared data from an empty local database, a never-backed-up device, an offline response, an authorization failure and a server error.
+- Cloud deletion must not be undone by a stale device silently re-uploading old data.
+- Retry only safe/idempotent operations. Preserve pending changes across app restart, token refresh and temporary connectivity loss.
+- Show the user meaningful sync status: last successful sync, pending work, offline state, conflict requiring action and recoverable retry. Do not show false success.
+- Enforce payload and batch limits without silent truncation. Preserve the established history bounds (250-event upload/restore batches, at most 100 metadata lookups per pass, reject overflow beyond the 5,000-event history limit rather than truncating) unless a separately reviewed schema/version change replaces them.
+- Keep per-device history consent explicit. A second device reviews cloud history and separately opts in.
+- Keep local-only data and provider credentials out of cloud payloads.
+- Maintain schema versioning, migration compatibility and rollback plans. Do not run migrations against staging or production without explicit authorization.
+
+Required acceptance:
+- Seed known data on Device A, link Device B, verify no sign-out of A, and compare every supported data type on both devices.
+- Edit the same object concurrently on both devices and verify deterministic conflict handling.
+- Test offline edits, reconnect, process death, token expiry and repeated retries.
+- Delete/clear cloud data and prove stale local state does not silently repopulate it.
+- Verify history event dedupe and exact listening-time totals/play counts after bidirectional sync.
+- Test new account, existing account, empty second device, account switch, revoked device and expired session.
+- Verify provider credentials are never copied as normal cloud profile data.
+- Run real PostgreSQL integration tests against the intended staging schema and capture evidence. Skipped DB tests are not a pass.
+
+### 17.3 Post-stability UI/UX and visual identity revamp
+
+**Tracking ID:** UX-REVAMP-01  
+**Priority:** P2 product milestone after authentication, sync and core playback are stable.  
+**Timing:** Do not mix this broad redesign into the Guardian/account reliability patches. Establish a known-good functional baseline first.
+
+The owner wants a proper VOID Music visual refresh, including the app's colours/theme, visual styling, logo/app icon and potentially the displayed app name, while retaining the product's existing motion language and working interactions. This is a deliberate product-design phase, not permission for an uncontrolled rewrite.
+
+#### Brand and visual system
+- Audit every visible identity surface: launcher icon and adaptive/round icons, splash screen, app name/label, in-app logo, About screen, onboarding, notifications, widgets, Android TV banner, shortcuts, share surfaces, update UI, store/release metadata and screenshots.
+- Propose a coherent VOID Music design system before implementation: primary/secondary/accent colours, surface/background/elevation rules, semantic success/warning/error colours, typography, icon family, corner radii, spacing scale, component states and dark/light theme behavior.
+- Refresh colours, surfaces, gradients, cards, buttons, tabs, navigation, dialogs, sheets, menus, sliders, chips, player surfaces and artwork framing consistently.
+- Review dynamic album-art theming so it does not produce unreadable contrast or unstable colour changes. Provide a stable user-selected theme option.
+- Review all user-facing strings and translated locales for consistent product naming and clear copy.
+- The user has asked for a logo and app-name refresh. Prepare design options and get owner approval before replacing the current identity assets or changing the displayed name.
+- Keep the name change scoped to user-visible branding unless a separately approved technical migration proves a package/application-ID change is necessary. Do not rename Kotlin packages, database names, Room entities, DataStore keys, URI schemes, backup formats, deep links, protocol fields, service identifiers or server schema identifiers merely for visual consistency; these may be compatibility contracts.
+- Preserve all upstream Mochy Music, ViviMusic, Metrolist and third-party credits and GPL-3.0 license obligations. The existing repository's AGENTS.md requires upstream attribution to remain clear when the app is renamed or rebranded. A VOID logo/name must never imply that VOID authored upstream code. Keep the credit visible in the required About/source/license locations.
+- Check trademark, artwork and font licenses before shipping new brand assets. Do not copy another music app's identity or use unlicensed assets.
+
+#### Screen-by-screen UX audit
+Inspect and record before redesigning:
+- First launch, onboarding, permissions and guest/non-login experience.
+- Home, recommendations, recently played and content shelves.
+- Search, suggestions, results, filters and search-empty states.
+- Artist, album, song and playlist detail screens.
+- Queue, full player, mini-player, transport controls and seek interactions.
+- Lyrics, synchronized lyrics and translation states.
+- Library, favourites, downloads, local files and import flows.
+- YouTube Music sign-in/import and all external provider flows.
+- Account, profile, Guardian/device status, cloud-sync status and history consent.
+- Settings, theme selection, playback/audio settings, notifications and app information.
+- Dialogs, bottom sheets, menus, snackbars, toasts, error surfaces and permission prompts.
+- Landscape, small screens, large screens, font scaling, edge-to-edge system bars and Android TV where supported.
+
+For every screen, record visual defects, navigation inconsistencies, clipping/overflow, awkward spacing, inconsistent components, poor contrast, confusing labels, inaccessible touch targets, loading behavior, empty/error states, and performance/recomposition issues. Do not infer a screen is good from a screenshot of one device.
+
+#### Motion, touch and feedback requirements
+- Preserve existing working animations and interactions unless the approved design explicitly changes them.
+- Create a consistent motion specification for navigation transitions, shared-element transitions, bottom sheets, dialogs, content appearance, list changes, player expansion/collapse, play/pause state, queue changes, artwork transitions, loading/skeleton states and success/error feedback.
+- Animations should be smooth, interruptible, state-driven and stable under rapid repeated input. Avoid abrupt jumps, flicker, layout popping, overlapping transitions, delayed taps, animation loops that waste battery and excessive motion that harms readability.
+- Add consistent touch feedback to interactive controls: pressed/selected/disabled states, subtle scale/colour/ripple or spring response where appropriate, seek/slider feedback, tab selection, cards, queue rows and player controls.
+- Haptics may be used selectively for meaningful actions if the device supports them and the user/system settings permit them. Do not vibrate on every tap.
+- Keep touch targets usable (Android accessibility guidance recommends at least 48 dp for interactive targets), with TalkBack labels, keyboard/switch accessibility where applicable and contrast that does not rely on colour alone.
+- Respect Android system animation scale and reduced-motion preferences. When motion is reduced, preserve state feedback and usability without forcing decorative animation.
+- Profile on realistic mid-range hardware. Do not make expensive blur, shader, image decode or infinite animation work run continuously when off-screen or while the app is backgrounded.
+- Do not promise a literal "no fallback" architecture. The app still needs safe, accessible fallbacks for unsupported devices, reduced motion, missing artwork, offline operation and provider/server failure. The requirement is no jarring visual fallback, no silent downgrade and no fake success: fallback states must be deliberate, visually coherent, clearly communicated and tested. Motion should degrade gracefully without breaking the action.
+
+#### UI/UX acceptance gates
+- Approved before/after design references and a reusable component/token specification.
+- All major screens reviewed at supported screen sizes and font scales.
+- No broken navigation, clipped text, overlapping controls or inaccessible interactive elements.
+- Touch feedback works on every interactive component and does not block rapid interaction.
+- Motion remains correct under rapid taps, navigation interruption, process recreation and background/foreground transitions.
+- Reduced-motion/system animation settings are respected.
+- Contrast, TalkBack semantics, content descriptions and touch targets are tested.
+- No regression to playback, audio focus, queue, media session, lockscreen, Bluetooth, downloads, lyrics, account sync or provider integrations.
+- Branding audit passes and all upstream/third-party credits remain intact.
+- Performance and battery checks show no unacceptable regressions.
+
+### 17.4 Full product A–Z audit inventory — required before declaring the project complete
+
+The earlier handoff concentrated on Guardian and two-device synchronization because those were the critical known defects. That is not the full definition of the product. The next read-only audit must also inventory these domains and record exact source paths, test coverage, confirmed defects and unknowns:
+
+1. **Build and repository health:** Gradle wrapper, JDK/AGP/Kotlin compatibility, dependency versions, reproducible build, build variants, manifests, resource merge, lint, static analysis, CI caching and license notices.
+2. **Application lifecycle:** cold/warm start, splash, process death, state restoration, configuration changes, foreground/background, task removal, reboot and force-stop behavior.
+3. **Authentication and identity:** Clerk initialization, token/session refresh, long inactivity, sign-in/sign-out, account switch, device linking, account mismatch, expired/revoked sessions and Guardian authorization.
+4. **Playback engine:** play/pause/seek, queue, repeat/shuffle, next/previous, buffering, audio focus, interruptions, noisy-route handling, headset/Bluetooth, media session, notification controls, lockscreen, foreground service and recovery after process/network interruption.
+5. **Search and discovery:** query input, debounce, pagination, provider aggregation, rate limits, empty/error states, duplicate results, cancellation and stale-result handling.
+6. **Providers and imports:** YouTube/Innertube, YouTube Music, Spotify, Apple Music, Tidal and any other provider actually present; verify availability, terms, auth, rate limits, parser failures, fallback selection and graceful unsupported states. Do not claim support from a dependency alone.
+7. **Library and playlists:** favorites, album/artist collections, playlist CRUD, order, duplicates, import/export, local tracks, deletion and cross-device merge semantics.
+8. **Downloads and offline:** storage permission model, download lifecycle, cancellation, retry, duplicate naming, corrupt/partial files, storage full, offline playback, local-only data and data cleanup.
+9. **Lyrics and artwork:** provider precedence, timed/untimed lyrics, translation, metadata correctness, cache invalidation, missing artwork, malformed assets and image decode performance.
+10. **History and statistics:** event recording, debounce, duplicate prevention, duration accounting, time-zone boundaries, totals, pause/consent and cloud restore.
+11. **Cloud and backend:** API contracts, auth, device authorization, schema, migrations, indexes, grants, transactions, idempotency, retries, limits, observability, backups and recovery.
+12. **Settings and personalization:** theme, dynamic colour, high refresh rate, language, playback options, notification controls, privacy settings and persistence.
+13. **UI/UX and accessibility:** full inventory in §17.3, responsive layouts, TalkBack, touch targets, contrast, font scaling, reduced motion and haptics.
+14. **Privacy and security:** data minimization, local storage, encryption, Keystore failure, token handling, logging, analytics, consent, retention, deletion, export, third-party SDKs and network security.
+15. **Notifications and integrations:** media notification, update notification, Discord activity, deep links, intents, widgets, shortcuts and Android TV surfaces where supported.
+16. **Compatibility and performance:** supported Android versions, OEM variations, memory pressure, battery, startup, scroll jank, dropped frames, network latency and lower-end device behavior.
+17. **Licensing and product identity:** GPL-3.0 compliance, upstream credits, third-party provider terms, fonts/icons/artwork licenses, branding and user-facing copy.
+18. **Release engineering:** QA versus release variants, version code/name, signing continuity, checksums, artifact provenance, install/upgrade/downgrade policy, rollback and release communication.
+
+Every item must end in one of four states: **verified working**, **confirmed defect**, **known limitation/unsupported**, or **not yet verified**. "Not checked" must never be represented as "working."
+
+### 17.5 Revised phase order — stability first, redesign afterwards
+
+The previously defined Phases 0–7 remain mandatory. Extend them as follows:
+
+- **Phase 0 — Source-of-truth and recovery:** unchanged. Reconcile branches, PRs, local ZIP/backup and current source before implementation.
+- **Phase 1 — Authentication/Guardian reliability:** include AUTH-01 long-inactivity logout investigation alongside VGA-01/02/03 and session/lease state separation.
+- **Phase 2 — Profile sync and atomic restore:** include edit-generation safety, conflicts, account identity and data preservation.
+- **Phase 3 — Library/history/cloud sync:** expand to the complete approved cross-device data matrix in §17.2, not only profile name/history.
+- **Phase 4 — YouTube/provider auth and SecretVault:** transactional credential staging, rollback, cookie lifecycle and explicit navigation.
+- **Phase 5 — Backend/database/deployment readiness:** schema, grants, origin isolation, staging and operational observability. Production remains separately locked.
+- **Phase 6 — Fresh CI and physical QA:** full two-device and regression matrix; no unexplained skipped integration tests.
+- **Phase 7 — Stable functional baseline:** freeze and document the approved functional baseline, outstanding limitations and rollback point. This is not a production launch authorization.
+- **Phase 8 — UI/UX, motion and branding redesign:** execute §17.3 only after the stability gate and owner-approved design direction. Include app-facing name/logo/icon updates while preserving package/data/protocol compatibility and mandatory attribution.
+- **Phase 9 — Post-redesign full regression and release candidate:** repeat all critical functional, security, accessibility, motion, performance, provider, sync, upgrade and physical-device tests on the redesigned build. Rebuild and sign only under the separately approved release process.
+
+No phase is automatically authorized by being listed. The owner must explicitly authorize implementation. Production changes, migrations, merges, signing/release publication and distribution still require separate approval.
+
+### 17.6 New audit evidence recorded on 2026-12-30
+
+The following files were fetched from the documentation branch, which contains the integration-source snapshot described in §16. These observations are source-level only:
+
+| Area | Exact evidence | Interpretation |
+|---|---|---|
+| App label and icon surfaces | app/src/main/AndroidManifest.xml, blob c29b47cce6d6cbf4a9d3f56e12cc21802cd7885f; application label is @string/app_name, icon/roundIcon use mipmap resources, and many launcher aliases expose selectable icons. | A logo/icon refresh must update the correct default, round/adaptive and selectable aliases, not just one PNG. |
+| App-facing strings | app/src/main/res/values/strings.xml, blob ad49babf99c455818d556d4a1e8c98c1823e8ad2; includes theme labels, logout label and VOID-facing Discord copy. | Full string/locale audit is needed before changing the visible name/copy. |
+| Existing motion/theme foundation | MainActivity.kt, blob 50865613ca6b3d878efffa1a7d1826df8219ed47; imports Compose visibility/shared transitions, fade/slide transitions, spring animation, dynamic theme, selected theme colour and high-refresh-rate settings. | The app already has a motion and theme system. Revamp must audit and improve it rather than replacing it blindly. |
+| Guardian token/session checks | GuardianAccountClient.kt, blob f4debb511a72ea665e34a5ffb1e9aeedd94c4e5e; fetches current SDK session, checks JWT/session identifiers and rechecks subject/session ID around the challenge/execute operation. | These checks are important but do not yet explain AUTH-01 inactivity logout. |
+| Existing app identity rules | VOID_MUSIC_BRANDING_STATUS.md, blob 7d056d2587538d15be67e462335e04bd0c965745; identifies VOID Music and VOID as app-facing identity/maintainer while retaining upstream credit. AGENTS.md, blob 4838eaa4963086d2267b453ee61e05ad02610a97, requires clear Mochy attribution and GPL-3.0 obligations. | App-facing brand changes are allowed only with accurate, visible upstream attribution; do not erase source history or rename compatibility identifiers casually. |
+| Privacy constraints | VOID_MUSIC_PRIVACY_INVENTORY.md, blob 45e497968005f7ddbf8f7891cb875462087d4958. | Sync scope and privacy promises must be checked against the inventory; provider credentials, local-only media and account deletion must not be assumed to sync or be fully erasable. |
+| Release constraints | VOID_MUSIC_RELEASE_CHECKLIST.md, blob 51b1cb3aee822a2b58de48c5073c2e45e6c4adee. | Existing checklist has separate staging/security/production gates. A redesigned build must repeat release checks; compile success alone is not a release pass. |
+
+**Important audit limit:** this update did not identify the exact trigger for AUTH-01, did not run the app, did not query live Clerk policy, did not inspect every source file, did not test every screen/provider, and did not query live Render/Neon state. The full A–Z audit inventory above is a required work item, not a claim that every part has already been audited.
+
+### 17.7 Document-maintenance rules for all future agents
+
+Whenever an agent discovers a defect or makes a change, update this handoff with:
+- Tracking ID, severity, confidence and whether it is owner-reported, source-confirmed, test-confirmed, staging-confirmed or device-confirmed.
+- Exact affected paths, line ranges where available, commit SHA and relevant blob SHA.
+- Reproduction steps using synthetic accounts/data, expected behavior, actual behavior and logs with secrets redacted.
+- Root cause only when proven; otherwise record hypotheses separately.
+- Patch summary, tests actually run, full pass/fail/skip counts and CI run links.
+- Database schema/migration state and deployment evidence only if those were actually inspected or explicitly changed.
+- Remaining risks, rollback strategy and next owner-approved phase.
+- For UI changes, before/after screenshots or recordings, device/display/font-scale matrix, accessibility checks, motion settings and performance evidence.
+- For cloud sync, the data-type matrix, consent state, revision/merge semantics and two-device results.
+
+Do not delete older findings simply because a new agent believes they are fixed. Mark them resolved only with exact commit and regression-test evidence. Keep an audit trail of superseded assumptions.
+
+### 17.8 Updated bootstrap prompt for another AI
+
+> You are joining VOID Music as a supporting engineering agent. First read docs/VOID_MUSIC_MASTER_HANDOFF.md completely, then read AGENTS.md, CLAUDE.md, GEMINI.md and the project docs named in the handoff. This is an existing Android music application fork, not a greenfield project. ChatGPT is the primary architect/coordinator; you are a reviewer or scoped implementer only when explicitly assigned. Hermes is not used.
+>
+> Begin read-only. Report the current default branch, target branch, exact HEAD SHA, open PRs, changed files, CI status and whether every finding in the handoff is still present. Reconcile the owner's local D-2 ZIP/backup before touching profile synchronization. Investigate AUTH-01 (automatic logout after long inactivity) without assuming Clerk expiry, Guardian lease expiry and local state clearing are the same event. Audit the entire account/cloud data matrix; never allow an empty device to overwrite populated cloud state.
+>
+> The project also requires a post-stability UI/UX revamp: colours/theme, visible app name, logo/icons, typography, component consistency, screen-by-screen usability, smooth state-driven transitions, responsive touch feedback and optional meaningful haptics. Preserve existing working animations and behavior. Do not begin this redesign before the stability gate and approved design direction. Keep package IDs, database keys/schemas, URI/deep-link contracts and protocol identifiers stable unless a separate compatibility migration is explicitly approved. Preserve all required Mochy/ViviMusic/Metrolist/third-party credits and GPL-3.0 notices.
+>
+> Do not silently fall back, fake success, swallow errors or destroy local data. Do retain deliberate graceful handling for offline, missing-artwork, unsupported-device and reduced-motion cases. Never claim literal zero bugs; report exact verification evidence. Do not edit code, merge PRs, deploy, run migrations, publish releases, change secrets or touch production without the owner's explicit authorization. Return a prioritized A–Z audit with confirmed defects, owner reports, hypotheses, unknowns, exact source paths, test gaps and a phased plan. Wait for authorization before implementation.
