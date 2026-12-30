@@ -1521,3 +1521,48 @@ Immediate authorized sequence:
 ## 18. Full bug and failure audit — 2026-12-30
 
 The separate first-pass code audit is maintained at [`docs/VOID_MUSIC_FULL_BUG_AUDIT_20261230.md`](./VOID_MUSIC_FULL_BUG_AUDIT_20261230.md). It records the repository/default-branch versus integration-branch distinction, exact integration and PR SHAs, confirmed source findings (AUTH-01, VGA-01/02/03/05/06/07/08/10/11, VM-06, production-origin guard), QA/environment gaps, CI evidence, unverified product areas and the next-account bootstrap. The audit is read-only evidence, not proof that every file/device/provider has been exhaustively tested. The next AI must refresh branch refs and PR/CI state, obtain and reconcile the owner's D-2 ZIP/backup, and verify every finding before implementation. The detailed report is the active bug inventory and should be updated alongside this master handoff.
+
+
+## 19. Latest audit continuation checkpoint — 2026-12-30
+
+The full bug audit was extended with a second source-review pass. The active report is now `docs/VOID_MUSIC_FULL_BUG_AUDIT_20261230.md`, latest documentation commit `6a6a040f9763d29fd2af23722805b305ddfc62b3`. Read that report together with this handoff; it is the current detailed defect and verification-gap register.
+
+### 19.1 Repository state rechecked
+
+- Repository: `voidcloit26-lab/Void-Music`; default branch `main`.
+- `main` HEAD: `5edfcfb808de8311f105b30d29208f0351a72ccb`.
+- PR #9 integration head: `feat/void-two-device-sync-integration-20261205` at `8f07acdd642fcdbc7bc63008b815d52ce5d2478a`.
+- PR #9 base: `feat/account-profile-sync-backend-20261205` at `690f4ec4d5768807ab04e84766fbeedc6493d399`.
+- PR #9 is 67 commits ahead and 0 behind its declared base, with 25 changed files.
+- Comparing the integration head directly with `main` yields a diverged history (939 ahead, 128 behind). Do not treat this as a simple merge to main or rebase the feature chain blindly.
+- All PRs #1–#9 remain open, draft and unmerged. PR #9 currently has no review submissions or inline review threads returned by GitHub.
+- `main` and the integration branch report branch protection disabled. This is a repository-governance risk to review separately; do not change repository settings without approval.
+- The integration tree has 3,562 entries and the recursive tree response was not truncated. This is not a claim that every entry was manually inspected.
+
+### 19.2 Additional findings added to the active audit
+
+- **CI-05:** the dedicated PostgreSQL workflow only runs `guardian.test_postgres_store`, triggers on pushes to `test` or manual dispatch, and does not run automatically for PR #9. `guardian/test_extended_postgres_v4.py` uses a different environment variable and is not included in that workflow. The 14 skipped PostgreSQL tests remain a real gap.
+- **PROV-01:** Spotify Web Player fallback is used when the web-player query is absent, but a later playlist/track query failure propagates instead of falling back to the Web API. The owner's playlist 403 is reported; the specific root cause is not yet proven.
+- **WEB-01 / WEB-02:** WebView cookie cleanup does not await `setCookie` completion callbacks; provider import HTTP 403 responses are reduced to generic messages without safe structured error-code parsing.
+- **PLAY-01:** playback reconnect logic has pure policy tests but lacks direct MusicService/connectivity integration coverage and dedicated ProviderSwitch tests. The unexpected Google login after reconnect remains a separate unproven navigation/session-restoration issue.
+
+These findings are recorded with evidence labels, source paths, test requirements and confidence limits in the active audit. Do not mark them fixed without regression and integration evidence.
+
+### 19.3 Owner instruction — current scope takes precedence
+
+The latest owner instruction is to **continue the A–Z audit and update the documentation**, and the owner will ask for the new-account handoff prompt when ready. Do not ask for that prompt request now and do not prematurely switch the workflow.
+
+This latest instruction clarifies the current work mode: continue read-only source inspection and documentation updates. The earlier §17.10 checkpoint is retained as historical context, but it must not be interpreted as permission to begin application-code changes in this turn. Wait for the owner's explicit implementation-start instruction. The owner's D-2 ZIP and backup are still not supplied or reconciled; do not overwrite, reconstruct or discard their local profile-restore work.
+
+No application code, database schema/data, Render deployment, Neon setting, production configuration, PR state, signing key or release artifact was changed in this continuation. Only the documentation branch was updated.
+
+### 19.4 Remaining audit work before implementation handoff
+
+1. Continue source inspection beyond the selected Guardian/provider/playback files: full library and playlist persistence, downloads/offline, search/discovery, lyrics/artwork, notifications/media session, lifecycle, permissions, UI/accessibility, build variants and release pipeline.
+2. Trace all Clerk sign-out/session restoration and navigation entry points for the long-inactivity logout and unexpected Google login reports. Separate Clerk identity, Guardian lease, YouTube provider cookies and local app state.
+3. Reconcile the owner's D-2 ZIP and backup with the exact remote integration/base branches before touching restore code.
+4. Recheck live Render and Neon state read-only when the required connections/context are available; never infer current deployment state from December 5 documentation.
+5. Recheck all stacked PR dependencies, changed-file diffs and latest CI before proposing a working branch.
+6. Keep the 2027-01-01 checkpoint as a documentation checkpoint: record only evidence actually collected by that date, with exact SHAs, tests, skips, unresolved issues and next action.
+
+The new-account bootstrap remains in §17.8. When the owner asks for it, refresh the prompt so it points to this latest audit and explicitly instructs the new account to begin with source reconciliation, not blind implementation.
