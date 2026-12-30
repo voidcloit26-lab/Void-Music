@@ -1516,3 +1516,8 @@ Immediate authorized sequence:
 4. Fix the highest-risk authentication/session/Guardian and data-loss issues first; then profile/cloud/history sync, provider authentication and playback defects.
 5. Add regression tests for each confirmed defect and run fresh backend, Android unit/build, PostgreSQL integration and physical two-device checks where applicable.
 6. On 2027-01-01, update this handoff with actual commits, files, test run links, pass/fail/skip counts, unresolved issues and the exact next action. Do not mark a defect fixed merely because code was edited or a build passed.
+
+
+## 18. Full bug and failure audit — 2026-12-30
+
+The separate first-pass code audit is maintained at [`docs/VOID_MUSIC_FULL_BUG_AUDIT_20261230.md`](./VOID_MUSIC_FULL_BUG_AUDIT_20261230.md). It records the repository/default-branch versus integration-branch distinction, exact integration and PR SHAs, confirmed source findings (AUTH-01, VGA-01/02/03/05/06/07/08/10/11, VM-06, production-origin guard), QA/environment gaps, CI evidence, unverified product areas and the next-account bootstrap. The audit is read-only evidence, not proof that every file/device/provider has been exhaustively tested. The next AI must refresh branch refs and PR/CI state, obtain and reconcile the owner's D-2 ZIP/backup, and verify every finding before implementation. The detailed report is the active bug inventory and should be updated alongside this master handoff.
