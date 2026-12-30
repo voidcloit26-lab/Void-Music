@@ -1566,3 +1566,24 @@ No application code, database schema/data, Render deployment, Neon setting, prod
 6. Keep the 2027-01-01 checkpoint as a documentation checkpoint: record only evidence actually collected by that date, with exact SHAs, tests, skips, unresolved issues and next action.
 
 The new-account bootstrap remains in §17.8. When the owner asks for it, refresh the prompt so it points to this latest audit and explicitly instructs the new account to begin with source reconciliation, not blind implementation.
+
+
+## 20. Database migration and cancellation audit addendum — 2026-12-30
+
+The detailed audit received another update. Latest report commit: `e24fe278f6082e9ec6d22e7e29d7ca3b2fc21f3b`. The report now includes DB-01, DB-02 and CANCEL-01 in addition to the prior Guardian, provider, CI, WebView and playback findings.
+
+### New findings
+
+- **DB-01 — Room migration test gap:** database schema version 45 is declared with `exportSchema = false`; the inspected test inventory did not contain a dedicated Room migration test covering every supported upgrade path and data preservation.
+- **DB-02 — Destructive fallback risk:** non-protected database plans allow `fallbackToDestructiveMigration(dropAllTables = true)`. The visible migration registry does not provide an edge/path from every historical version to v45. Confirm the actual supported installed-version matrix before any release or migration change; do not assume a user's library can be safely upgraded.
+- **CANCEL-01 — Cancellation semantics:** backup listing and retention cleanup, plus provider switching, use broad `runCatching` around suspend calls. These can convert coroutine cancellation into an ordinary failure. The main backup/restore paths already explicitly rethrow cancellation; preserve that pattern.
+
+### Current engineering priority
+
+1. Keep the existing P1 Guardian session and cloud data-loss findings at the top.
+2. Close the PostgreSQL/extended-library CI gap and add Room migration fixtures before any staging acceptance.
+3. Fix Spotify fallback/error classification with a reproducible synthetic-account test.
+4. Add cancellation-safe cleanup and provider-switch tests.
+5. Keep WebView cookie lifecycle and playback reconnect tests in the regression suite.
+
+No application code was changed by this addendum. It is audit evidence and implementation guidance only. The D-2 ZIP/backup reconciliation and explicit implementation-start gate in §19.3 remain in force.
