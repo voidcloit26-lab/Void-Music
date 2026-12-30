@@ -1066,6 +1066,25 @@ Previously inspected:
 - Cloudflare was discussed as a possible future domain/DNS layer for a dashboard/bot domain, not as a dependency for the current two-device sync fixes.
 - Do not expand scope into a dashboard, bot domain or new paid service while the core account/profile/history reliability work remains incomplete.
 
+
+### 15.10 Final precision pass — exact owner-reported details and wording corrections
+
+The following owner-reported details were not stated precisely enough in the earlier incident summary and are recorded here explicitly:
+
+- The phone account/profile was in use from **November 27, 2026** (owner-reported).
+- The owner reported logging into the same account approximately **five times**. Treat this as context, not as a verified authentication-event count; do not infer that five independent devices or five simultaneous sessions existed.
+- The identity was described by the owner as the **same Gmail/account** across the phone and PC/second installation. The implementation must still use the authenticated Clerk subject/account binding as the authoritative identity; Gmail text or a local profile/card ID is not proof of ownership.
+- The missing second-device data specifically included the profile/name, listening hours/time totals, listening history and playlists/library state. The phone being logged out after the second installation's code-based login/link flow is owner-reported behavior; the exact server/client cause remains unproven.
+- The network-reconnect incident occurred while a song was playing: internet connectivity was lost, then restored; a Google account login page appeared inside the app without the owner intentionally navigating to the login flow; after the owner completed Google login again, ownership verification failed. Keep this separate from the Clerk/Guardian account-sync incident until logs establish a causal link.
+- The source review found that the YouTube sign-in screen can load Google's ServiceLogin page when that screen is composed. That fact does **not** establish why the route appeared unexpectedly after reconnect. Activity recreation/navigation restoration remains a hypothesis, not a confirmed root cause.
+- Do not state that listening-time totals, history or playlists are currently cloud-backed or correctly synchronized merely because they are visible locally. Their persistence/ownership and cross-device behavior require explicit acceptance tests.
+
+Additional audit precision:
+- History deduplication is tuple-based in the previously reviewed server merge path; re-check the exact tuple fields in the current source before changing the schema or merge algorithm.
+- The historical 5,000-event safeguard is a reject-on-overflow policy, not truncation. The per-pass limits previously observed were up to 250 events and up to 100 distinct metadata lookups; verify current constants and tests before relying on them.
+- Historical test counts in this document are evidence from separate PRs/runs only. They are not a current green build, not proof that PostgreSQL integration tests ran, and not proof of physical two-device acceptance.
+- The exact current branch head, PR state, CI runs, Render deploy SHAs, Neon schemas/grants and workflow targets must be refreshed before implementation or release decisions. The values elsewhere in this document are dated historical snapshots, not live state.
+
 ### 15.9 Second-review completeness result
 
 The second review found that the first handoff already captured the main defect inventory and all seven phases, but needed the following details added for a truly portable handoff:
