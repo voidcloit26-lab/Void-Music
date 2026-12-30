@@ -482,3 +482,19 @@ The base snapshot contains eligible favorite song IDs and independent editable p
 The inspected test inventory contains pure policy/normalizer tests such as `CloudRemoteDataTest`, `CloudLibraryChangeTest`, `AutomaticSyncPolicyTest`, `ExtendedHistorySyncPolicyTest` and `ExtendedLibraryRestorePlanTest`, plus `GuardianAutomaticSyncConsentTest`. It did not contain dedicated adapter/Room integration tests for `GuardianQaCloud`, `GuardianCloudSnapshot`, `GuardianExtendedLibraryRestore`, or direct state-machine tests for all three automatic-sync workers. Pure policy tests do not prove the actual DataStore, Room transaction, HTTP adapter, owner binding or cancellation behavior.
 
 **Required:** add isolated fake-server and on-disk Room/DataStore tests for first backup, restore preview/apply, compare-and-swap, repeated restore, partial local state, owner/account mismatch, empty snapshot protection, cloud clear, consent persistence, bounded history restore and concurrent local edits. Never use live accounts or production data in fixtures.
+
+
+### DEVICE-01 — Recovery intentionally revokes other devices; ordinary second-device enrollment must use add-device
+
+**Priority:** P1 investigation of the reported phone logout  
+**Evidence:** Source-confirmed protocol semantics and UI warning; the action used during the owner's earlier PC login is unknown.  
+**Paths:** `guardian/account_protocol_v2.py`; `guardian/external_identity_store.py`; `GuardianAccountQaScreen.kt`; `guardian/test_account_protocol_v2.py`.
+
+- The `add_device` action calls `register_device()`. Its implementation adds the verified device to the linked account and explicitly does not revoke any existing device.
+- The `recover` action calls `recover_linked()`. Its transaction sets `revoked_at` on every currently active device except the new device, updates the primary device and rotates the recovery secret.
+- The account screen exposes separate **Link this device** and **Recover existing account** paths and warns that recovery revokes online authorization on other devices.
+- The backend test `test_verified_sign_in_links_second_device_without_recovery` verifies the first device remains authorized after add-device. The recovery test verifies the previous device becomes unauthorized.
+- If the PC flow used **Recover existing account** or the `recover` protocol action, the phone being logged out is expected behavior, not an unexplained sync defect. If the PC flow used **Link this device** and the phone was still revoked, that is a separate P1 defect requiring request/action evidence.
+
+**Required:** inspect the exact Android/PC onboarding route and the action name sent during second-device setup. Ordinary second-device setup must call `add_device`, never `recover`. Add UI automation or protocol integration coverage for both paths and verify the phone remains authorized after link. Recovery must remain an explicit, high-friction account-recovery action with a clear revocation warning.
+
