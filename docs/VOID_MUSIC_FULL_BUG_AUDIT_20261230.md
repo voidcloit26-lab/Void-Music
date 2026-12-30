@@ -498,3 +498,27 @@ The inspected test inventory contains pure policy/normalizer tests such as `Clou
 
 **Required:** inspect the exact Android/PC onboarding route and the action name sent during second-device setup. Ordinary second-device setup must call `add_device`, never `recover`. Add UI automation or protocol integration coverage for both paths and verify the phone remains authorized after link. Recovery must remain an explicit, high-friction account-recovery action with a clear revocation warning.
 
+
+
+### AUTH-02 — A transient/unknown Clerk session state can trigger a hard lock and delete the cached lease
+
+**Priority:** P1; strongest source-level match for the reported unexpected login after reconnect  
+**Evidence:** End-to-end source path confirmed; the exact transient Clerk state on the owner's device remains unobserved.  
+**Paths:** `MainActivity.kt` around lines 485–500; `GuardianGate.kt`; `GuardianV2Runtime.kt` around lines 45–52 and 260–280; `GuardianLeaseCache.kt`; `ClerkQaBridge.kt`.
+
+**Observed code path:**
+
+1. `MainActivity.onCreate()` calls `GuardianGate.redirectIfLocked()` and starts `GuardianGate.watch()` while the activity is STARTED.
+2. `GuardianV2Runtime.current(binding)` returns false unless Clerk is initialized and both current user ID and session ID exactly match the in-memory binding.
+3. `GuardianV2Runtime.allowed()` converts any false check or exception into `false`; it does not represent “session restoring/unknown” separately from “authoritatively signed out/revoked.”
+4. `GuardianGate.watch()` immediately calls `GuardianV2Runtime.clearIfLocked()` when `isAllowed()` is false.
+5. `clearIfLocked()` calls `revokeLocked()`, which nulls the binding, revokes the work epoch and calls `GuardianLeaseCache.clear()` (deleting the encrypted, session-bound lease file). It then disables the sync workers.
+6. The gate redirects to `ClerkQaActivity`. `ClerkQaAuthScreen` shows the sign-in UI whenever the Clerk user or active session is null.
+7. The returning-user restore path calls `GuardianLeaseCache.restoreAccount(subject, session)`, which requires the exact cached account, subject, session and install timestamp. If the gate already deleted the cache, local restore cannot succeed; a fresh online authorization is required.
+
+This sequence can produce the reported symptom: an unexpected account login screen after a transient session-state gap, followed by failure of the cached ownership-restore path. It is not yet proof that the network reconnect on the owner's device caused the Clerk state gap. The separate fresh-authorization path may still recover if the server and Keystore are healthy.
+
+**Important inconsistency:** `GuardianGate.watch()` documents that temporary errors preserve the receipt, but a transient null/mismatched Clerk user/session or a cache-read failure is converted to `allowed = false` and can reach destructive `clearIfLocked()`. The current code does not distinguish an authoritative server revocation from a temporarily unavailable local identity/session state.
+
+**Required:** introduce explicit states such as `INITIALIZING`, `SESSION_RESTORING`, `AUTHORIZED`, `UNAUTHORIZED`, `LEASE_EXPIRED` and `REVOKED`. Lock playback immediately when authorization is uncertain, but preserve the encrypted cache and binding metadata during a bounded initialization/refresh grace period. Delete the cache only after a verified authoritative revocation, explicit sign-out, account change or other defined security event. Keep all playback fail-closed. Add deterministic tests for network loss/reconnect, Clerk user/session flow null transitions, token refresh, session-ID rotation, process death, app foreground/background, cache I/O/Keystore failure and explicit revocation.
+
