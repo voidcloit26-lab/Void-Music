@@ -1622,3 +1622,27 @@ The product requirement is real cross-device account sync. Decide whether the in
 Do not silently restore over local data. Add tests for empty/partial local state, provider-managed playlist exclusions, first-device upload, second-device restore, duplicate restore, local conflicts, history opt-in independence, cloud clear and offline recovery.
 
 The corrected QA checklist now explicitly separates sign-in/link, base library restore, extended restore and history consent. Run it only after rechecking current staging service SHAs and database migrations; the December 5 infrastructure note is historical, not live-state evidence.
+
+
+## 22. Cross-lane sync consent failure — 2026-12-30
+
+The latest audit added **VGA-12** and **QA-06**. Latest detailed report commit: `08e4261ccb07ee8db4bc11915ca7ca39461aa0af`.
+
+A 403 response can clear persisted consent in all three automatic-sync lanes:
+
+- Base favorites/playlist sync clears its consent for 401 and 403 because only I/O, 429 and 5xx are treated as retryable.
+- Extended album/artist sync clears its consent for 403.
+- Listening-history sync clears its consent for 403.
+- The backend currently maps challenge/access denial and membership denial to the same 403 error code, so the Android workers cannot distinguish transient challenge failures from authoritative denial.
+
+Treat this as a high-priority shared protocol/state-machine issue, not three unrelated UI bugs. The fix must introduce typed server errors and consistent retry/review/revoke policy while preserving fail-closed authorization. Add direct tests for every worker state transition.
+
+The source/test inventory also lacks direct Room/DataStore integration tests for the actual cloud adapters and restore transactions. Add those before claiming two-device synchronization is verified. Pure policy tests are not sufficient evidence.
+
+The active QA checklist now distinguishes:
+- base favorites/independent-playlist manual restore,
+- extended albums/artists reviewed restore,
+- per-device history backup/consent/automatic restore,
+- unsupported provider-managed playlist and local/download categories.
+
+No application source was modified. Documentation-only changes remain on the docs branch; D-2 reconciliation and the explicit implementation-start gate remain unchanged.
