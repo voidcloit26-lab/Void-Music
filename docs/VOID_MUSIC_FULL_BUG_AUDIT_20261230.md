@@ -406,3 +406,55 @@ The owner's latest instruction is to continue the audit and update the repositor
 - In contrast, the main backup and restore operations explicitly catch and rethrow `CancellationException`; retain that behavior.
 
 **Required:** explicitly rethrow `CancellationException` at suspend boundaries; catch only expected recoverable exceptions; never convert JVM `Error` into an ordinary provider failure. Add cancellation tests for backup listing, retention cleanup, provider resolution and job replacement. Verify cancellation cannot cause unintended backup deletion or stale playback state changes.
+
+
+### SYNC-01 — Base favorites/playlists backup is upload-only after consent; second-device restore is explicit/manual
+
+**Priority:** P1 product requirement gap / likely explanation for an empty fresh device when restore was not run  
+**Evidence:** Source-confirmed; whether the owner already completed manual restore on the affected PC is unknown.  
+**Paths:** `GuardianAutomaticSync.kt`; `CloudSyncCoordinator.kt`; `GuardianQaCloud.kt`; `GuardianAccountQaScreen.kt`.
+
+- `GuardianAutomaticSync` performs an automatic background pass after consent; its interface exposes prepare/upload passes, not a restore operation.
+- `CloudSyncCoordinator` explicitly documents “No automatic retry, restore, delete, or first upload.”
+- `GuardianQaCloud` has separate, explicit `previewRestore()`, `restoreAccountLibrary()` and `confirmRestore()` operations.
+- `GuardianAccountQaScreen` exposes a separate **Restore my saved library** action. Sign-in/device linking alone does not automatically restore favorites and independent playlists onto a new device.
+- `prepareAutomatic()` also requires the existing local and remote metadata digests to match before enabling ongoing sync. A new empty device must restore first; otherwise it cannot safely enable the same automatic backup path.
+- This can explain an empty second device if manual restore was never completed. It does not explain a failed manual restore or a phone session being revoked; those remain separate investigations.
+
+**Required:** define the intended UX contract. If the product requirement is seamless two-way sync, implement a safe post-link restore proposal with explicit preview/consent and account/owner checks; do not silently overwrite local data. Add phone→PC and PC→phone tests for first link, empty local device, partially populated local device, repeated restore and conflict cases.
+
+### SYNC-02 — Extended albums/artists restore is manual; history has a separate per-device opt-in
+
+**Priority:** P1 product requirement/consent gap  
+**Evidence:** Source-confirmed behavior.
+
+- `GuardianExtendedAutoSync` is documented as an independent album/artist backup and explicitly states “no automatic restore” and “no history upload.”
+- Extended album/artist restoration is a separate reviewed flow in `GuardianExtendedLibraryControls` / `GuardianExtendedLibraryCloud`.
+- Listening history uses `GuardianHistoryAutoSync`, requires a previously reviewed manual history backup, and requires explicit per-device consent. Its background pass appends local events and restores missing cloud events in bounded batches.
+- Therefore, enabling base favorites/playlist backup does not enable album/artist/history synchronization. Each category has separate controls, baseline and consent.
+
+**Required:** present a clear per-category sync status and first-device/second-device onboarding explanation. Test that consent on Device A does not silently enable it on Device B, and that history clear/changed cloud state pauses automatic history sync until a new reviewed backup and consent.
+
+### SYNC-03 — The base cloud library is a limited metadata snapshot, not the entire local music library
+
+**Priority:** P1 scope/expectation gap  
+**Evidence:** Source-confirmed.  
+**Path:** `app/src/main/kotlin/com/mochyy/mochymusic/guardian/GuardianCloudSnapshot.kt` and `CloudMetadata.kt`.
+
+The base snapshot contains eligible favorite song IDs and independent editable playlists (playlist ID, name and ordered track IDs), plus a small preferences map. The capture query selects playlists with `bookmarkedAt IS NOT NULL` and `isEditable = 1`; provider-managed playlists are excluded. Local/private/uploaded tracks and nonconforming IDs are excluded. The schema caps favorites at 1,000, playlists at 100 and tracks per playlist at 1,000. It does not upload audio bytes, downloads, local paths, provider tokens or a complete provider-managed library.
+
+**Required:** inventory the user's actual missing playlists by type (independent editable vs provider-managed/imported vs liked/downloaded/system lists). Do not call a playlist “synced” unless its category is supported and it appears in the remote snapshot. If broader playlist sync is a requirement, design a separate supported mapping and preserve provider ownership semantics.
+
+### SYNC-04 — Theme is accepted by the cloud metadata schema but is not part of the explicit playback-preference capture/restore flow
+
+**Priority:** P2 settings-sync completeness gap  
+**Evidence:** Source-confirmed.  
+**Paths:** `CloudMetadata.kt`; `GuardianCloudSnapshot.kt`; `GuardianPlaybackPreferences.kt`; `GuardianQaCloud.kt`.
+
+- `CloudMetadata` and `GuardianCloudSnapshot` accept a `theme` field.
+- `GuardianPlaybackPreferences.Saved` captures only repeat mode and shuffle.
+- The explicit preference backup/restore flow captures and writes repeat/shuffle while preserving any remote theme value; it does not capture or apply the local theme.
+- The initial first-library backup path calls `GuardianCloudSnapshot.capture()` without a theme/repeat/shuffle map.
+
+**Required:** decide whether theme is in scope. If yes, add an explicit theme preference adapter and tests for system/light/dark capture, compare, restore and local override. If no, remove or clearly mark the unsupported schema field and update user-facing wording. Do not imply all settings sync.
+
