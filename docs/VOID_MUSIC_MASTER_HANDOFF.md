@@ -1587,3 +1587,38 @@ The detailed audit received another update. Latest report commit: `e24fe278f6082
 5. Keep WebView cookie lifecycle and playback reconnect tests in the regression suite.
 
 No application code was changed by this addendum. It is audit evidence and implementation guidance only. The D-2 ZIP/backup reconciliation and explicit implementation-start gate in §19.3 remain in force.
+
+
+## 21. Actual cross-device sync contract — verified 2026-12-30
+
+The source audit identified a critical distinction between cloud backup, automatic upload and restore. The active bug report now contains SYNC-01 through SYNC-04. The manual QA checklist was corrected in the documentation branch at `VOID_MUSIC_TWO_DEVICE_SYNC_QA.md`; do not use the old assumption that sign-in alone automatically restores every category.
+
+### What currently syncs, and how
+
+| Data category | Current source behavior | What a second device must do |
+|---|---|---|
+| Profile name | Account-bound profile read/write during verified session refresh and explicit save | Verify after account refresh; investigate if the cloud name is not applied |
+| Favorites + independent editable playlists | Explicit first backup; automatic additive upload after consent; no automatic restore | Use **Restore my saved library** and confirm; only then consider enabling automatic backup |
+| Provider-managed/imported/system playlists | Excluded from the base cloud snapshot | Not covered by current base sync |
+| Albums/artists | Separate extended metadata backup; automatic additions upload; no automatic restore | Review and confirm extended restore |
+| Listening history | Separate reviewed backup; per-device consent; automatic bounded append upload and restore | Review backup and enable history sync separately on each device |
+| Playback preferences | Explicit preference flow captures/restores repeat and shuffle; theme is accepted by schema but not captured/applied by this flow | Do not assume theme sync |
+| Downloads, audio bytes, local paths, provider credentials | Excluded | Must remain local |
+
+### Critical implications for the reported empty second device
+
+- Linking a second device should not revoke the first device when the supported **add device** flow is used. Recovery is a separate operation and can revoke other registrations.
+- Sign-in/device linking alone does not restore base favorites and independent playlists. The second device must use the explicit **Restore my saved library** flow.
+- Automatic base backup is additive upload-only; it is not a background two-way restore mechanism. It expects the local library to match the cloud baseline before enabling.
+- Albums/artists also require a reviewed restore. History has its own manual backup and per-device opt-in.
+- This explains an empty second device only if the restore flow was not completed or the missing data falls outside the supported snapshot. If the user already performed manual restore and still sees zero data, that is a separate failure requiring backend response, revision, snapshot and device evidence.
+
+### Required implementation decision
+
+The product requirement is real cross-device account sync. Decide whether the intended UX is:
+1. preserve the current explicit/manual restore but make it unavoidable and clearly explained during second-device setup; or
+2. add a safe post-link restore proposal with preview, per-category consent, local conflict detection, account/session fencing and atomic apply.
+
+Do not silently restore over local data. Add tests for empty/partial local state, provider-managed playlist exclusions, first-device upload, second-device restore, duplicate restore, local conflicts, history opt-in independence, cloud clear and offline recovery.
+
+The corrected QA checklist now explicitly separates sign-in/link, base library restore, extended restore and history consent. Run it only after rechecking current staging service SHAs and database migrations; the December 5 infrastructure note is historical, not live-state evidence.
