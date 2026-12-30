@@ -78,8 +78,8 @@
 **Priority:** P2  
 **Evidence:** Source-confirmed in inspected integration branch; reconcile against owner's local D-2 copy.  
 **Path:** `app/src/main/kotlin/com/mochyy/mochymusic/ui/screens/profile/ProfileStore.kt` around lines 47–60.
-- Ordinary save removes `ProfileSyncConflictRemoteNameKey` while not clearly preserving the associated conflict revision.
-- A user edit can dismiss a cloud conflict before the conflict has been explicitly resolved.
+- Ordinary save removes `ProfileSyncConflictRemoteNameKey` but does not remove or reconcile `ProfileSyncConflictRemoteRevisionKey`, leaving stale/inconsistent conflict metadata.
+- A user edit can hide the cloud conflict name before the conflict has been explicitly resolved.
 - `markCloudSynced()` also removes both conflict fields; that is acceptable only after the relevant snapshot/revision has actually been resolved.
 **Fix direction:** retain conflict metadata through ordinary edits; clear it only on explicit Use Cloud / Keep Local resolution or a verified sync completion for the exact conflict revision. Reconcile R-3 local patch before implementation.
 
