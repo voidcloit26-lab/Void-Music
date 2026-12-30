@@ -119,6 +119,23 @@ Expected:
 3. Sign out and back into the same test account; verify the account-owned profile, then explicitly restore the base library again. Re-enable history sync only through that device's own consent flow.
 4. If testing a different account is supported by the installation owner flow, verify the previous account's profile name is not silently seeded into it.
 
+## G. Reconnect and session-restoration safety
+
+1. On Device A, link the test account using the supported `add_device` path and verify the local library owner marker is MATCH.
+2. Confirm the signed Guardian lease is cached and playback is authorized.
+3. While the app is active, exercise controlled offline→online transitions and token refresh/session restoration using a test build with sanitized state-transition logging.
+4. Verify a temporary Clerk initialization/user/session-flow gap locks playback safely but does not delete the encrypted cached lease or local library-owner marker.
+5. Restore the same Clerk subject/session and verify the existing lease can be revalidated without recovery or a new account registration.
+6. Separately test a true session replacement, explicit sign-out, account switch, authoritative server revocation, Keystore read failure and corrupt cache. Each must follow its explicitly defined recovery path.
+7. Verify that only explicit sign-out/account switch or an authoritative revocation clears the lease cache. Never log raw tokens, recovery codes, cookies or private profile data.
+
+Expected:
+- Unknown/initializing auth state is not treated as proof of permanent revocation.
+- Playback remains fail-closed while authorization is uncertain.
+- A transient state does not destroy the cached lease or force a new account registration.
+- Explicit revocation and sign-out still invalidate access.
+- Re-login and ownership verification succeed for the same account after a recoverable transient interruption.
+
 ## Pass criteria
 
 - Phone and second device remain linked to the same account.
