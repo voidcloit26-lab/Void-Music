@@ -1662,3 +1662,23 @@ The account UI presents separate **Link this device** and **Recover existing acc
 This is a high-priority explanation candidate for the reported PC-login/phone-logout behavior. The exact action used in the historical PC flow is not yet known. During implementation/QA, trace the UI route and prove ordinary second-device setup always invokes `add_device`; never use recovery as a normal link flow. If the phone is revoked after a confirmed `add_device` request, treat it as a separate defect.
 
 The two-device QA checklist was updated to require the add-device flow and explicitly prohibit recovery during ordinary second-device acceptance.
+
+
+## 24. Reconnect → Clerk gate → cached lease deletion — high-priority source trace
+
+The active audit now includes **AUTH-02**. Latest detailed report commit: `92ee920361652d2620f8fef739b9ee2a1f553797`.
+
+The inspected source establishes this chain:
+
+- `MainActivity` starts `GuardianGate.watch()` while active and redirects when authorization returns false.
+- `GuardianV2Runtime.allowed()` treats a null/mismatched Clerk user/session or any caught cache error as `false`.
+- `GuardianGate.watch()` calls `clearIfLocked()` on that false state.
+- `clearIfLocked()` calls `revokeLocked()`, which clears the encrypted session-bound `GuardianLeaseCache`.
+- The gate opens `ClerkQaActivity`; its auth screen displays sign-in when the Clerk user or active session is null.
+- The returning-user restore path requires the exact cached account, subject, session and install timestamp. Once the gate has deleted the cache, that restore path cannot succeed; a fresh online lease authorization is required.
+
+This is the strongest source-level match found so far for the owner's report that an account login screen appeared after reconnect and ownership verification then failed. The exact transient Clerk state on the physical device is not yet proven.
+
+**Implementation requirement:** separate transient/unknown Clerk initialization and refresh states from authoritative sign-out/revocation. Playback must remain fail-closed when authorization is uncertain, but the encrypted lease cache must not be destroyed merely because a user/session flow is temporarily null or a cache read throws. Delete it only for explicit sign-out/account switch or verified authoritative revocation. Add deterministic reconnect, session-flow, token-refresh, process-death, Keystore/I/O and explicit-revocation tests.
+
+Do not “fix” this by allowing playback during an unknown auth state, skipping signature checks, or extending an expired lease. The safe fix is state separation plus bounded recovery, not weaker authorization.
