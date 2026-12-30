@@ -1682,3 +1682,17 @@ This is the strongest source-level match found so far for the owner's report tha
 **Implementation requirement:** separate transient/unknown Clerk initialization and refresh states from authoritative sign-out/revocation. Playback must remain fail-closed when authorization is uncertain, but the encrypted lease cache must not be destroyed merely because a user/session flow is temporarily null or a cache read throws. Delete it only for explicit sign-out/account switch or verified authoritative revocation. Add deterministic reconnect, session-flow, token-refresh, process-death, Keystore/I/O and explicit-revocation tests.
 
 Do not “fix” this by allowing playback during an unknown auth state, skipping signature checks, or extending an expired lease. The safe fix is state separation plus bounded recovery, not weaker authorization.
+
+
+## 25. Distinguish Guardian login from YouTube provider login
+
+The active audit now includes **NAV-01** and **QA-07**. Latest detailed report commit: `d94bc7e6b8f0108b89ee91da043bb6344fb5f28c`.
+
+There are two different sign-in experiences:
+
+- **Clerk/Guardian account auth:** MainActivity's Guardian gate can redirect to ClerkQaActivity when account authorization fails. This is the source path tied to AUTH-02 and the cached lease deletion risk.
+- **YouTube Music provider auth:** AccountImportScreen opens the YouTube login route from an explicit sign-in/switch-account action. SetupWizard can auto-open its provider browser only while the wizard is already on ProviderSetup and the import session requires sign-in. No direct normal-playback connectivity callback navigating to that route was found in the inspected paths.
+
+During QA, identify which screen actually appears. Keep the Clerk account session, Guardian device lease and YouTube provider cookies separate. Do not “repair” one by clearing or replacing another.
+
+The test inventory also lacks direct GuardianGate/GuardianV2Runtime/GuardianLeaseCache state-machine tests. Add instrumentation coverage for transient Clerk state, cache preservation, explicit sign-out, session replacement, Keystore failure and authoritative revocation before claiming the reconnect bug is fixed.
