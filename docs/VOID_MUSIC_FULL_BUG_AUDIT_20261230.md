@@ -366,3 +366,43 @@ The second pass directly inspected selected Guardian, profile, history worker, S
 ### 9.3 Latest owner instruction and implementation gate
 
 The owner's latest instruction is to continue the audit and update the repository handoff documents; the owner will ask for the new-account handoff prompt later. Do not interrupt the audit by asking what to send now. This instruction does not authorize application-code changes, PR merges, production changes or database migrations. The D-2 ZIP and backup are still not supplied or reconciled. Preserve the earlier requirement to reconcile those local sources before touching profile-restore code, and wait for the owner's explicit implementation-start instruction before changing application source.
+
+
+### DB-01 — Room schema/migration regression coverage is insufficient
+
+**Priority:** P1 data-preservation test gap  
+**Evidence:** Source/test inventory.
+
+- `MusicDatabase.kt` declares schema version 45 and `exportSchema = false`; no Room schema snapshots are exported from this database declaration.
+- The inspected migration registry contains the explicit edges `1→2`, `21→24`, `22→24`, `24→25`, and `35→36→37→38→39→40→41→42→43→44→45`.
+- The inspected Android test tree contained `AccountDatabasePlanTest` and `AlbumOrderTest`, but no dedicated Room migration test covering the full upgrade chain and preservation of real table contents.
+- The existence of pure database-plan tests does not prove Room can migrate a user's installed database.
+
+**Required:** add synthetic on-disk Room fixtures for every supported historical starting version, migrate to v45, and assert row counts, foreign keys, indexes, playlist order, history, profile-related data and downloads metadata are preserved. Decide whether schema snapshots should be enabled. Do not test with user or production database files.
+
+### DB-02 — Non-protected builds can use destructive fallback when no migration path exists
+
+**Priority:** P1 upgrade/data-loss risk; affected upgrade paths need product-history verification  
+**Evidence:** Source-confirmed fallback configuration; affected installed versions not yet established.  
+**Paths:** `app/src/main/kotlin/com/mochyy/mochymusic/db/MusicDatabase.kt` around lines 118–175 and 201–220; `AccountDatabasePlan.kt`.
+
+- `AccountDatabasePlan.existing(..., protected = false, ...)` sets `allowDestructiveMigration = true`.
+- `InternalDatabase.open()` enables `fallbackToDestructiveMigration(dropAllTables = true)` when that plan allows it and V2 enforcement is off.
+- The current migration registry has no explicit path from every integer schema version to v45 (for example, the visible edge list does not contain a path from 2 to 21 or from 25 to 35).
+- Room may therefore take the destructive fallback for an installed database whose version is outside the supported migration graph. This is not proof that a currently supported user upgrade is affected; the supported historical-version matrix has not yet been reconciled.
+- Protected V2 builds disable destructive fallback, which is the safer behavior for the protected data path.
+
+**Required:** enumerate the database versions shipped in supported APKs, prove every supported upgrade has a non-destructive path, and test unsupported versions explicitly. Do not silently accept a destructive reset for a user-facing upgrade. If a destructive reset is intentionally permitted for a development-only variant, make the variant boundary and warning explicit.
+
+### CANCEL-01 — Broad `runCatching` wrappers can swallow coroutine cancellation in backup/provider paths
+
+**Priority:** P2 coroutine lifecycle and backup-retention integrity  
+**Evidence:** Source-confirmed suspend-call wrapping; runtime impact not yet reproduced.  
+**Paths:** `app/src/main/kotlin/com/mochyy/mochymusic/backup/CloudBackupManager.kt` around lines 68–74 and 207–213; `app/src/main/kotlin/com/mochyy/mochymusic/playback/ProviderSwitch.kt` around lines 75–84.
+
+- `CloudBackupManager.backups()` wraps a suspend cloud list call in `runCatching`, so a `CancellationException` is converted into a failed `Result` instead of being rethrown.
+- `trimOld()` wraps suspend cloud listing and each suspend delete in broad `runCatching` blocks. Cancellation during retention cleanup can be treated as an ordinary hiccup rather than terminating the cleanup coroutine.
+- `ProviderSwitch.force()` similarly wraps the suspend provider resolver in `runCatching`; cancellation and non-recoverable `Throwable` subclasses are logged as ordinary provider failures. A later delay is cancellable, but the catch itself does not preserve cancellation semantics.
+- In contrast, the main backup and restore operations explicitly catch and rethrow `CancellationException`; retain that behavior.
+
+**Required:** explicitly rethrow `CancellationException` at suspend boundaries; catch only expected recoverable exceptions; never convert JVM `Error` into an ordinary provider failure. Add cancellation tests for backup listing, retention cleanup, provider resolution and job replacement. Verify cancellation cannot cause unintended backup deletion or stale playback state changes.
