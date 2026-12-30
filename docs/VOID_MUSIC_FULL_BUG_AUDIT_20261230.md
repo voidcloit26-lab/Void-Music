@@ -1,7 +1,7 @@
 # VOID Music — Full Bug, Failure and Risk Audit
 **Audit date:** 2026-12-30  
 **Mode:** Read-only source inspection; no application code, database, deployment, release, or production setting changed.  
-**Purpose:** Establish a precise engineering backlog for the next ChatGPT account. This is a first-pass source audit, not a claim that every line of the 3,562-file integration tree or every device behavior has been exhaustively verified.
+**Purpose:** Establish a precise engineering backlog for the next ChatGPT account. This is a first-pass source audit, not a claim that every line of the 3,562-entry integration Git tree or every device behavior has been exhaustively verified.
 
 ## 1. Executive status
 
@@ -197,7 +197,7 @@ These are not automatically code defects. They are acceptance gaps and must be a
 
 ## 5. CI, repository and workflow observations
 
-- Integration tree: 3,562 tracked entries, non-truncated Git tree.
+- Integration tree: 3,562 Git tree entries, non-truncated Git tree.
 - Default branch: `main`; do not confuse with custom integration base/head.
 - PR #9: open, draft, 67 commits, 25 changed files, head `8f07acdd642fcdbc7bc63008b815d52ce5d2478a`, base `690f4ec4d5768807ab04e84766fbeedc6493d399`.
 - PRs #1–#9 were all open/draft at the check. Their scopes include branding/update channel, empty-device snapshot guard, Clerk display name, profile revision sync, profile editor, append-only history writes, opt-in automatic history sync, extended history safeguard and combined QA.
