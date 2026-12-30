@@ -12,7 +12,19 @@ This is a manual end-to-end checklist for the QA-only Guardian V2 build. It is n
 - Do not use production accounts or production data for this test.
 - Download only the Actions artifact named `void-guardian-v2-qa-apk-not-release` from the combined integration PR. It is a QA artifact, not a signed release APK, and is retained for three days.
 
-**Current infrastructure gate:** as of 2026-12-05, the live staging and production services are still on older branches and the staging/production Neon databases do not contain `account_profile_v2`. Do not expect the new profile/history endpoints to work against those live services until the staging rollout is completed and verified.
+## Verified sync behavior contract (source review: 2026-12-30)
+
+- Profile name sync is a separate account-bound operation and may apply the cloud name after a verified session refresh.
+- The base cloud library contains eligible favorites and **independent editable playlists**, not every provider-managed playlist or the entire local music library.
+- First base backup is explicitly reviewed. After consent, automatic base sync is additive upload-only; it does **not** automatically restore a new device.
+- A second device must use **Restore my saved library** in VOID Account and confirm the reviewed restore. Sign-in or device linking alone does not populate favorites/playlists.
+- Automatic base backup should be enabled on the second device only after its local snapshot matches the cloud baseline. A mismatch requires review.
+- Album/artist metadata uses a separate extended backup and reviewed restore. Its automatic mode uploads additions but does not automatically restore.
+- Listening history requires a reviewed manual history backup and separate explicit consent on each device. Its automatic pass appends local events and restores missing cloud events.
+- Explicit playback-preference sync currently covers repeat and shuffle, not theme. Downloads, audio bytes, local paths and provider credentials are excluded.
+
+
+**Historical infrastructure note (2026-12-05):** the staging/production services and Neon schemas were recorded as older than the profile/history integration at that time. This is stale evidence, not a statement about today's live state. Recheck the exact Render service commit, Neon migration state and environment before running QA. PR #9 did not itself deploy services or apply migrations. Do not run this test against production.
 
 ## Test matrix
 
@@ -23,9 +35,10 @@ This is a manual end-to-end checklist for the QA-only Guardian V2 build. It is n
 3. Add at least two favourites.
 4. Create a playlist with at least three tracks; record its name, playlist ID if visible, and exact track order.
 5. Play several eligible non-local tracks long enough to create distinct history events.
-6. Open the extended-library backup screen, enable the manual **Include my listening history** option, review the preview, and confirm the backup.
-7. Record the cloud revision and event count shown by the app.
-8. Enable automatic listening-history sync on the phone only after reviewing the cloud backup.
+6. In VOID Account, open the base library backup controls, review **Review first cloud backup**, and confirm the favorites/independent-playlist snapshot. Record its revision.
+7. Open the extended-library backup controls, enable the manual **Include my listening history** option, review the preview, and confirm the extended history backup.
+8. Record the base and extended cloud revisions and the history event count shown by the app.
+9. Enable automatic base-library backup only after the local/cloud snapshot match is confirmed. Enable automatic listening-history sync on the phone only after reviewing the history backup.
 
 Expected:
 - The cloud snapshot contains the phone's favourites, playlist order and reviewed history.
@@ -38,14 +51,19 @@ Expected:
 2. Sign in using the exact same test account.
 3. Complete the supported device-link flow.
 4. Verify the phone remains signed in and linked.
-5. Wait for the second device to read the account cloud library.
-6. Verify the profile name, favourites, playlist name and exact track order.
-7. Review the cloud history and separately enable automatic history sync on the second device.
-8. Allow bounded restore batches to finish; do not force-close the app during the initial restore.
+5. Verify the profile name after the verified account refresh. Do not assume favorites/playlists will appear automatically.
+6. In VOID Account, choose **Restore my saved library**, review the preview and confirm the base restore. This explicit action is required on a fresh device; sign-in/linking alone does not restore the base library.
+7. Open the extended-library controls and use **Review extended restore** to review and confirm albums/artists and any selected history restore. Separately enable automatic history sync on Device B only after its own consent flow succeeds.
+8. Enable automatic base-library backup on Device B only if the app confirms the local snapshot matches the remote baseline. If there are local-only differences, stop and review; do not force a baseline.
+9. Allow bounded history/catalog restore batches to finish; do not force-close the app during the initial restore.
 
 Expected:
 - Linking the second device does not revoke the phone's session.
-- The second device reads the same account-owned cloud data.
+- The profile name is associated with the same verified account.
+- After the explicit **Restore my saved library** action, eligible favorites and independent playlists are present with the same order.
+- Provider-managed playlists, local/private tracks, downloads and audio bytes are not expected in the base cloud snapshot.
+- Extended albums/artists appear only after the reviewed extended restore.
+- History appears after the reviewed restore or after Device B's own history-sync consent and a successful bounded pass.
 - An empty local second-device snapshot cannot erase the phone's cloud library.
 - Restored history contributes to listening-time totals and play counts.
 - Each device requires its own explicit history-sync consent.
@@ -96,13 +114,13 @@ Expected:
 
 1. Include a local-only/private track in the local library and confirm it is excluded from cloud history.
 2. Confirm downloaded audio bytes, local file URIs, file paths, provider tokens and credentials are never present in cloud payloads.
-3. Sign out and back into the same test account; verify the account-owned profile and cloud library restore.
+3. Sign out and back into the same test account; verify the account-owned profile, then explicitly restore the base library again. Re-enable history sync only through that device's own consent flow.
 4. If testing a different account is supported by the installation owner flow, verify the previous account's profile name is not silently seeded into it.
 
 ## Pass criteria
 
 - Phone and second device remain linked to the same account.
-- Profile name, favourites and playlist order match across devices.
+- Profile name matches after account refresh; eligible favorites and independent playlist order match after explicit base restore.
 - Listening history moves in both directions and updates derived listening totals.
 - No destructive overwrite occurs from an empty or stale device snapshot.
 - Profile conflicts require an explicit choice.
